@@ -22,7 +22,9 @@ import { parseLinkParams, fetchById } from './places.js';
 import { reverseGeocode, searchText } from './search.js';
 import { haversine } from './geo.js';
 import { fmtDistance } from './format.js';
-import { getSettings, setSetting, on, addRecent, getLastView, setLastView, pinId } from './storage.js';
+import { getSettings, setSetting, on, addRecent, getLastView, setLastView, pinId, getParking, setParking, getHome, getWork } from './storage.js';
+import { parkingPlace } from './parking.js';
+import { initWeather } from './ui/weather.js';
 import { debounce, isAbort } from './net.js';
 
 const $ = (s) => document.querySelector(s);
@@ -121,6 +123,9 @@ export async function initApp() {
     throw e;
   }
   ctx.map = map;
+  // the parked car stays on the map until it is cleared
+  map.setParking(getParking());
+  on('parking', () => map.setParking(getParking()));
   if (map.degraded) toast('Using a simpler map: the detailed map style could not be loaded.', { ms: 6000 });
 
   // attribution (required by the data licences)
@@ -215,7 +220,23 @@ export async function initApp() {
     ctx.router.open('results', inst, { replace });
   };
 
-  ctx.directionsTo = (to, { autoStart = false, from = null } = {}) => {
+  // ---- parking ----
+  ctx.parkHere = (place) => {
+    const p = setParking({ lat: place.lat, lon: place.lon, address: place.address || '' });
+    if (!p) return;
+    toast('Parking saved', { action: { label: 'View', onClick: () => ctx.openPlace(parkingPlace(p), { fly: 'focus', remember: false }) } });
+  };
+  ctx.saveParking = async () => {
+    let fix = ctx.loc.last && Date.now() - ctx.loc.last.ts < 90000 ? ctx.loc.last : null;
+    if (!fix) {
+      toast('Finding your location…', { ms: 2500 });
+      try { fix = await ctx.loc.once({ timeout: 10000 }); } catch { fix = null; }
+    }
+    if (!fix) { toast("Couldn't find your location. Turn location on and try again.", { ms: 5000 }); return; }
+    ctx.parkHere({ lat: fix.lat, lon: fix.lon });
+  };
+
+  ctx.directionsTo = (to, { autoStart = false, from = null, mode = null } = {}) => {
     const fix = ctx.loc.last;
     let origin;
     if (from) origin = toWaypoint(from);
@@ -224,7 +245,7 @@ export async function initApp() {
     else origin = null;
     ctx.dir = {
       waypoints: [origin, to ? toWaypoint(to) : null],
-      mode: getSettings().mode || 'drive',
+      mode: mode || getSettings().mode || 'drive',
       routes: [], selectedId: null, status: 'idle', est: {}, autoStart: !!autoStart,
     };
     if (autoStart) ctx.navigator.voice.unlock();
@@ -364,6 +385,11 @@ export async function initApp() {
     if (mapPick) { finishPick(dropPin(lat, lon)); return; }
     ctx.openPlace(dropPin(lat, lon), { fly: 'pan', remember: false });
   });
+  map.on('parking-click', () => {
+    if (blockPlaceTaps()) return;
+    const place = parkingPlace(getParking());
+    if (place) ctx.openPlace(place, { fly: 'focus', remember: false });
+  });
   map.on('maperror', () => toast("Having trouble loading the map. Check your connection.", { ms: 5000 }));
 
   // ---- controls ----
@@ -478,6 +504,8 @@ export async function initApp() {
   // keep the canvas sized when the layout changes (rotation, desktop/mobile)
   window.addEventListener('resize', frameThrottle(() => { map.resize(); ctx.panel.apply(false); }));
 
+  initWeather(ctx);
+
   // ---- go ----
   ctx.router.start('explore');
   await openFromLink(ctx);
@@ -498,7 +526,7 @@ export async function initApp() {
 
 async function openFromLink(ctx) {
   const plan = parseLinkParams(location.search);
-  if (!plan.place && !plan.route && !plan.q) return;
+  if (!plan.place && !plan.route && !plan.q && !plan.go) return;
   try {
     if (plan.route) {
       const [a, ...rest] = plan.route.waypoints;
@@ -513,6 +541,11 @@ async function openFromLink(ctx) {
       ctx.openPlace(place, { fly: false, remember: false });
     } else if (plan.q) {
       ctx.openSearchResults(plan.q);
+    } else if (plan.go) {
+      // app shortcuts: "Home", "Work", "Parked car"
+      const target = plan.go === 'home' ? getHome() : plan.go === 'work' ? getWork() : parkingPlace(getParking());
+      if (target) ctx.directionsTo(target, plan.go === 'parking' ? { mode: 'walk' } : {});
+      else toast(plan.go === 'parking' ? 'No parking saved yet. Tap “Park here” when you park.' : `Set your ${plan.go} address first.`, { ms: 4500 });
     }
   } catch (e) { console.warn(e); }
   // tidy the address bar so a refresh doesn't re-open the same thing forever

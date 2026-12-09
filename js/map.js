@@ -421,13 +421,26 @@ export class MapView extends Emitter {
     return el;
   }
 
+  /** The parked car: a blue badge that stays on the map. Clicking it emits 'parking-click'. */
+  setParking(p) {
+    if (this.markers.parking) { this.markers.parking.marker.remove(); this.markers.parking = null; }
+    if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return;
+    const inner = h('div', { class: 'mk-park', title: 'Parked car' }, ic('parking', { size: 18, sw: 2.4 }));
+    const m = this._mk(inner, [p.lon, p.lat], { anchor: 'center' });
+    m.root.style.zIndex = '3';
+    m.root.addEventListener('click', (e) => { e.stopPropagation(); this._markerClick = Date.now(); this.emit('parking-click'); });
+    this.markers.parking = m;
+  }
+
   /** The selected place: one big pin. */
   setPlace(place) {
     if (this.markers.place) { this.markers.place.marker.remove(); this.markers.place = null; }
     for (const [, r] of this.markers.results) r.inner.classList.remove('hide');
+    // the parked-car badge steps aside while the parked car itself is selected
+    if (this.markers.parking) this.markers.parking.inner.classList.toggle('hide', !!(place && place.isParking));
     if (!place) return;
-    const kind = place.isPin ? 'generic' : place.kind;
-    const inner = this._pinEl(kind, { color: place.isPin ? '#e5484d' : undefined });
+    const kind = place.isPin && !place.isParking ? 'generic' : place.kind;
+    const inner = this._pinEl(kind, { color: place.isPin && !place.isParking ? '#e5484d' : undefined });
     const m = this._mk(inner, [place.lon, place.lat], { anchor: 'bottom' });
     this.markers.place = m;
     const hidden = this.markers.results.get(place.id);

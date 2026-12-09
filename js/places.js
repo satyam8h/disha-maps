@@ -280,6 +280,7 @@ export function parseLinkParams(search) {
     if (wps.length >= 2) out.route = { waypoints: wps.slice(0, 8), mode: ['drive', 'moto', 'walk', 'bike'].includes(p.get('mode')) ? p.get('mode') : 'drive' };
   }
   if (p.get('q')) out.q = p.get('q').slice(0, 200);
+  if (['home', 'work', 'parking'].includes(p.get('go'))) out.go = p.get('go');
   return out;
 }
 

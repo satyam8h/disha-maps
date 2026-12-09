@@ -488,6 +488,164 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · parked car');
+  {
+    const { page, errors, context } = await fresh(browser, base);
+    const park = () => page.evaluate(() => JSON.parse(localStorage.getItem('disha:parking') || 'null'));
+    const quick = (label) => page.locator('#panel .quick button', { hasText: label });
+    await step('Park here saves my spot, puts a badge on the map, and the shortcut becomes My car', async () => {
+      assert.equal(await park(), null);
+      await quick('Park here').click();
+      await page.waitForFunction(() => document.querySelector('.mk-park'), null, { timeout: 5000 });
+      const p = await park();
+      assert.ok(Math.abs(p.lat - fx.CENTER.lat) < 0.001 && Math.abs(p.lon - fx.CENTER.lon) < 0.001, JSON.stringify(p));
+      assert.ok(/Parking saved/.test(await text(page, '#toasts')), await text(page, '#toasts'));
+      assert.equal(await quick('My car').count(), 1);
+    });
+    await step('My car opens the parked car: age, walking actions, and the badge steps aside', async () => {
+      await quick('My car').click();
+      await page.waitForFunction(() => window.__disha.router.viewName === 'place', null, { timeout: 4000 });
+      await settle(page, 300);
+      assert.equal(await text(page, '#panel .view-title'), 'Parked car');
+      assert.ok((await text(page, '#panel .view-sub')).includes('Parked just now'), await text(page, '#panel .view-sub'));
+      for (const l of ['Walk back', 'Start', 'Share', 'Clear']) assert.equal(await pill(page, l).count(), 1, l);
+      assert.equal(await pill(page, 'Save').count(), 0);
+      assert.equal(await page.evaluate(() => document.querySelector('.mk-park').classList.contains('hide')), true);
+      await shot(page, '15-parked-car');
+    });
+    await step('standing on the car says so instead of drawing a zero-length route', async () => {
+      await pill(page, 'Walk back').click();
+      await page.waitForFunction(() => /same place/.test(document.getElementById('panel').innerText), null, { timeout: 6000 });
+      await page.evaluate(() => window.__disha.router.back()); await settle(page, 400);
+    });
+    await step('Walk back plans a walking route and leaves the usual travel mode alone', async () => {
+      // the car is a few blocks away from where I am standing
+      await page.evaluate(() => window.__disha.parkHere({ lat: 12.9746, lon: 77.5978 }));
+      await page.evaluate(() => window.__disha.router.back()); await settle(page, 400);
+      await quick('My car').click(); await settle(page, 400);
+      await pill(page, 'Walk back').click();
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      assert.equal(await page.evaluate(() => document.querySelector('#panel .mode.on')?.getAttribute('title')), 'Walk');
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('disha:settings') || '{}').mode || 'drive'), 'drive');
+    });
+    await step('Clear forgets the spot: badge gone, shortcut says Park here again', async () => {
+      await page.evaluate(() => window.__disha.router.back()); await settle(page, 400);
+      assert.equal(await view(page), 'place');
+      await pill(page, 'Clear').click(); await settle(page, 400);
+      assert.equal(await park(), null);
+      assert.equal(await page.locator('.mk-park').count(), 0);
+      assert.equal(await view(page), 'explore');
+      assert.equal(await quick('Park here').count(), 1);
+    });
+    await step('tapping the badge opens the parked car; a dropped pin offers Park here', async () => {
+      // park somewhere on the visible part of the map (above the sheet), then tap its badge
+      await page.evaluate(() => { const m = window.__stub.maps[0]; const ll = m.unproject({ x: 195, y: 150 }); window.__disha.parkHere({ lat: ll.lat, lon: ll.lng }); });
+      await page.waitForFunction(() => document.querySelector('.mk-park'), null, { timeout: 3000 });
+      await page.click('.mk-park'); await settle(page, 400);
+      assert.equal(await text(page, '#panel .view-title'), 'Parked car');
+      await page.evaluate(() => window.__disha.router.back()); await settle(page, 400);
+      await page.evaluate(() => window.__disha.openPlace({ id: 'p:12.98000,77.60000', name: 'Dropped pin', address: '', lat: 12.98, lon: 77.6, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' }, { fly: false, remember: false }));
+      await settle(page, 500);
+      await pill(page, 'Park here').click(); await settle(page, 200);
+      const p = await park();
+      assert.ok(Math.abs(p.lat - 12.98) < 1e-6 && Math.abs(p.lon - 77.6) < 1e-6, JSON.stringify(p));
+    });
+    await step('app shortcut ?go=parking walks back to the car; ?go=home without a home says so', async () => {
+      await page.evaluate(() => localStorage.setItem('disha:parking', JSON.stringify({ lat: 12.975, lon: 77.595, address: '', ts: Date.now() })));
+      await page.goto(new URL('/?go=parking', base).href);
+      await waitBoot(page); await settle(page, 600);
+      assert.equal(await view(page), 'directions');
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      assert.equal(await page.evaluate(() => document.querySelector('#panel .mode.on')?.getAttribute('title')), 'Walk');
+      await page.goto(new URL('/?go=home', base).href);
+      await waitBoot(page); await settle(page, 600);
+      assert.equal(await view(page), 'explore');
+      assert.ok(/Set your home/.test(await text(page, '#toasts')), await text(page, '#toasts'));
+    });
+    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · weather and air quality');
+  {
+    const state = newState();
+    const { page, errors, context } = await fresh(browser, base, { state });
+    const chips = () => page.locator('#wx .wx-chip');
+    const setting = (k, v) => page.evaluate(async ([key, val]) => { (await import('/js/storage.js')).setSetting(key, val); }, [k, v]);
+    await step('zoomed out to a whole country: no chips and no weather request', async () => {
+      await page.waitForTimeout(2600);
+      assert.equal(await page.evaluate(() => document.getElementById('wx').hidden), true);
+      assert.ok(!state.requests.some((r) => /open-meteo/.test(r)), 'asked for weather at country zoom');
+    });
+    await step('a temperature chip and an AQI chip appear under the search bar', async () => {
+      await page.click('#c-locate');
+      await page.waitForFunction(() => document.querySelectorAll('#wx .wx-chip').length === 2, null, { timeout: 9000 });
+      assert.equal((await chips().nth(0).innerText()).trim(), '29°');
+      assert.equal((await chips().nth(1).innerText()).trim(), 'AQI 164');
+      assert.ok(state.requests.some((r) => /api\.open-meteo\.com\/v1\/forecast/.test(r)));
+      assert.ok(state.requests.some((r) => /air-quality-api\.open-meteo\.com/.test(r)));
+      assert.equal(await page.evaluate(() => document.getElementById('wx').hidden), false);
+      await shot(page, '16-weather-chips');
+    });
+    await step('tapping a chip opens the details card, and Done closes it', async () => {
+      await chips().nth(1).click();
+      await page.locator('#modal .wx-card').waitFor({ timeout: 3000 });
+      const t = await text(page, '#modal');
+      for (const want of ['Partly cloudy', 'feels like 32°', 'Humidity', '52%', 'Chance of rain today', '164', 'Unhealthy', 'US AQI', 'Open-Meteo']) assert.ok(t.includes(want), `${want} missing in: ${t}`);
+      await shot(page, '17-weather-card');
+      await page.locator('#modal .btn', { hasText: 'Done' }).click();
+      await page.waitForFunction(() => document.getElementById('modal').hidden, null, { timeout: 3000 });
+    });
+    await step('miles setting switches to Fahrenheit and mph', async () => {
+      await setting('units', 'imperial');
+      await page.waitForFunction(() => document.querySelector('#wx .wx-chip')?.innerText.trim() === '85°', null, { timeout: 3000 });
+      await chips().nth(0).click();
+      await page.locator('#modal .wx-card').waitFor({ timeout: 3000 });
+      assert.ok(/8 mph/.test(await text(page, '#modal')), await text(page, '#modal'));
+      await page.locator('#modal .btn', { hasText: 'Done' }).click();
+      await page.waitForFunction(() => document.getElementById('modal').hidden, null, { timeout: 3000 });
+      await setting('units', 'metric');
+    });
+    await step('searching hides the chips; turning the setting off removes them, on brings them back', async () => {
+      await page.click('#q'); await settle(page, 300);
+      assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('wx')).display), 'none');
+      await page.goBack(); await settle(page, 300);
+      await setting('weather', false);
+      await page.waitForFunction(() => document.getElementById('wx').hidden, null, { timeout: 3000 });
+      await setting('weather', true);
+      await page.waitForFunction(() => document.querySelectorAll('#wx .wx-chip').length === 2, null, { timeout: 5000 });
+    });
+    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+
+    const down = newState();
+    down.fail.weather = 99;
+    const o = await fresh(browser, base, { state: down });
+    await step('weather service down: no chips, no error toast, nothing broken', async () => {
+      await o.page.click('#c-locate');
+      await o.page.waitForTimeout(4500);
+      assert.ok(down.requests.some((r) => /open-meteo/.test(r)), 'never asked');
+      assert.equal(await o.page.evaluate(() => document.getElementById('wx').hidden), true);
+      assert.equal(await o.page.locator('#wx .wx-chip').count(), 0);
+      assert.equal(await text(o.page, '#toasts'), '');
+      assert.equal(await view(o.page), 'explore');
+      assert.deepEqual(o.errors, []);
+    });
+    await o.context.close();
+
+    const small = await fresh(browser, base, { device: { viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, colorScheme: 'dark' });
+    await step('320 px wide, dark: both chips fit and nothing overflows', async () => {
+      await small.page.click('#c-locate');
+      await small.page.waitForFunction(() => document.querySelectorAll('#wx .wx-chip').length === 2, null, { timeout: 9000 });
+      const fits = await small.page.evaluate(() => { const r = document.getElementById('wx').getBoundingClientRect(); return r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; });
+      assert.equal(fits, true);
+      await shot(small.page, '18-weather-small-dark');
+    });
+    await small.context.close();
+  }
+
+  // ============================================================================================
   console.log('\nPhone · when services fail');
   {
     const state = newState();

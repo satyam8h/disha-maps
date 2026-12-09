@@ -85,6 +85,8 @@ async function installMocks(context, state) {
       if (url.pathname === '/route') return json(fx.valhallaRoute(url));
       if (url.pathname === '/isochrone') return json(fx.valhallaIsochrone(url));
     }
+    if (host === 'api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoForecast(url));
+    if (host === 'air-quality-api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoAir(url));
     if (/overpass/.test(host)) {
       if (fail('overpass')) return json({ error: 'busy' }, 429);
       return json(fx.overpass(req.postData() || ''));

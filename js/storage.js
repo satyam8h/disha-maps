@@ -54,6 +54,7 @@ export function settingDefaults() {
     avoidHills: false,
     mode: 'drive',
     keepAwake: true,
+    weather: true,              // show the weather and air quality chip on the map
     haptics: true,
     allModeTimes: false,
   };
@@ -215,13 +216,28 @@ export function importGeoJSON(obj) {
   return added;
 }
 
+// ---- parked car ----
+export function getParking() {
+  const p = getJSON('parking', null);
+  return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? p : null;
+}
+export function setParking({ lat, lon, address = '' }) {
+  if (!Number.isFinite(+lat) || !Number.isFinite(+lon)) return null;
+  const p = { lat: +lat, lon: +lon, address: String(address || ''), ts: Date.now() };
+  setJSON('parking', p);
+  emit('parking');
+  return p;
+}
+export function clearParking() { removeKey('parking'); emit('parking'); }
+
 export function clearAll() {
-  for (const k of ['settings', 'recents', 'saved', 'lastview']) removeKey(k);
+  for (const k of ['settings', 'recents', 'saved', 'lastview', 'parking']) removeKey(k);
   settings = { ...settingDefaults() };
   saved = normalizeSaved(null);
   emit('settings', { settings });
   emit('saved');
   emit('recents');
+  emit('parking');
 }
 
 export const getLastView = () => getJSON('lastview', null);

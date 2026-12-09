@@ -122,6 +122,18 @@ export function wikipediaSummary(title) {
   };
 }
 
+export function openMeteoForecast(url) {
+  return {
+    latitude: +url.searchParams.get('latitude'), longitude: +url.searchParams.get('longitude'),
+    current: { time: '2026-12-10T14:00', temperature_2m: 29.4, apparent_temperature: 31.8, relative_humidity_2m: 52, wind_speed_10m: 12.4, weather_code: 2, is_day: 1 },
+    daily: { temperature_2m_max: [31.2], temperature_2m_min: [19.1], precipitation_probability_max: [15] },
+  };
+}
+
+export function openMeteoAir(url) {
+  return { latitude: +url.searchParams.get('latitude'), longitude: +url.searchParams.get('longitude'), current: { us_aqi: 164, pm2_5: 71.3, pm10: 118 } };
+}
+
 export const LIBERTY_STYLE = () => libertyBase();
 
 // 1x1 transparent PNG (stands in for any image)

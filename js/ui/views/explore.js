@@ -1,7 +1,8 @@
 // The home view: shortcuts (home, work, saved, measure), things to search for nearby, and recents.
 
 import { h, ic } from '../dom.js';
-import { getHome, getWork, getRecents, clearRecents, setHome, setWork, on } from '../../storage.js';
+import { getHome, getWork, getRecents, clearRecents, setHome, setWork, getParking, on } from '../../storage.js';
+import { parkingPlace } from '../../parking.js';
 import { CATEGORIES } from '../../kinds.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { iconBadge, placeRow, section } from '../parts.js';
@@ -9,7 +10,7 @@ import { toast } from '../dom.js';
 
 export default function explore(ctx) {
   const el = h('div', { class: 'view' });
-  const unsubs = [on('saved', render), on('recents', render)];
+  const unsubs = [on('saved', render), on('recents', render), on('parking', render)];
 
   const quick = (name, label, onClick, { soft = true, set = true } = {}) =>
     h('button', { type: 'button', onClick, 'aria-label': label },
@@ -31,9 +32,11 @@ export default function explore(ctx) {
     const home = getHome(), work = getWork();
     el.replaceChildren();
 
+    const parked = getParking();
     el.append(h('div', { class: 'quick', style: { paddingTop: '2px' } },
       quick('home', home ? 'Home' : 'Set home', () => (home ? ctx.directionsTo(home) : setPlaceFlow('home'))),
       quick('work', work ? 'Work' : 'Set work', () => (work ? ctx.directionsTo(work) : setPlaceFlow('work'))),
+      quick('parking', parked ? 'My car' : 'Park here', () => (parked ? ctx.openPlace(parkingPlace(parked), { fly: 'focus', remember: false }) : ctx.saveParking())),
       quick('star', 'Saved', () => ctx.router.open('saved')),
       quick('ruler', 'Measure', () => ctx.measure.start())));
 

@@ -10,7 +10,8 @@ import { kindInfo } from '../../kinds.js';
 import { encodeOLC } from '../../olc.js';
 import { formatCoord, haversine, bboxOf } from '../../geo.js';
 import { fmtDistance } from '../../format.js';
-import { isSaved, savePlace, on } from '../../storage.js';
+import { isSaved, savePlace, clearParking, on } from '../../storage.js';
+import { parkedAgo } from '../../parking.js';
 import { isAbort } from '../../net.js';
 import { button } from '../dom.js';
 import { kindBadge, pill, statusEl, iconBadge } from '../parts.js';
@@ -54,7 +55,8 @@ export default function placeView(ctx, params) {
     titleEl.textContent = place.name || place.label || 'Place';
     const bits = [];
     const label = info?.label || place.label;
-    if (label && place.kind !== 'street' && place.kind !== 'house') bits.push(label);
+    if (place.isParking) bits.push(`Parked ${parkedAgo(place.parkedAt)}`);
+    else if (label && place.kind !== 'street' && place.kind !== 'house') bits.push(label);
     const area = place.address ? place.address.split(',').slice(0, 2).join(',').trim() : '';
     if (area && !(PLACE_GROUPS.has(kindInfo(place.kind).group) && !place.address)) bits.push(area);
     const dist = distanceText();
@@ -70,6 +72,13 @@ export default function placeView(ctx, params) {
 
   function drawActions(info) {
     pills.replaceChildren();
+    if (place.isParking) {
+      pills.append(pill({ icon: 'walk', label: 'Walk back', primary: true, onClick: () => ctx.directionsTo(place, { mode: 'walk' }) }));
+      pills.append(pill({ icon: 'navigate', label: 'Start', go: true, onClick: () => ctx.directionsTo(place, { autoStart: true, mode: 'walk' }) }));
+      pills.append(pill({ icon: 'share', label: 'Share', onClick: () => shareLink({ title: 'My parked car', text: 'My car is parked here', url: placeLink(place) }) }));
+      pills.append(pill({ icon: 'trash', label: 'Clear', onClick: () => { clearParking(); toast('Parking cleared'); ctx.router.back(); } }));
+      return;
+    }
     pills.append(pill({ icon: 'directions', label: 'Directions', primary: true, onClick: () => ctx.directionsTo(place) }));
     pills.append(pill({ icon: 'navigate', label: 'Start', go: true, onClick: () => ctx.directionsTo(place, { autoStart: true }) }));
     const saved = isSaved(place);
@@ -81,6 +90,7 @@ export default function placeView(ctx, params) {
       }
     } }));
     pills.append(pill({ icon: 'share', label: 'Share', onClick: () => shareLink({ title: place.name || 'Place on Disha', text: [place.name, place.address].filter(Boolean).join(', '), url: placeLink(place) }) }));
+    if (place.isPin) pills.append(pill({ icon: 'parking', label: 'Park here', title: 'Remember that the car is parked here', onClick: () => ctx.parkHere(place) }));
     if (info?.phone) pills.append(h('a', { class: 'pill', href: `tel:${info.phone.replace(/[^\d+]/g, '')}` }, ic('phone', { size: 19 }), h('span', null, 'Call')));
     if (info?.website) pills.append(h('a', { class: 'pill', href: info.website, target: '_blank', rel: 'noopener noreferrer' }, ic('globe', { size: 19 }), h('span', null, 'Website')));
     pills.append(pill({ icon: 'reach', label: 'Reach', on: !!reach, title: 'Show how far you can get in 10, 20 and 30 minutes', onClick: () => toggleReach() }));

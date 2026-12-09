@@ -57,9 +57,15 @@ export const CONFIG = {
   wikipedia: 'https://{lang}.wikipedia.org/api/rest_v1/page/summary/',
   wikidata: 'https://www.wikidata.org/w/api.php',
 
+  // Weather and air quality (Open-Meteo: no key, no account).
+  weather: {
+    forecast: 'https://api.open-meteo.com/v1/forecast',
+    air: 'https://air-quality-api.open-meteo.com/v1/air-quality',
+  },
+
   // Politeness: minimum gap between requests to the same service, in milliseconds.
   // FOSSGIS (routing and Overpass) asks for at most one request per second.
-  throttle: { routing: 1100, overpass: 1100, photon: 350, nominatim: 1100, wiki: 150 },
+  throttle: { routing: 1100, overpass: 1100, photon: 350, nominatim: 1100, wiki: 150, weather: 250 },
 
   // Default camera when nothing else is known (picked from the device time zone in main.js).
   homeViews: {
