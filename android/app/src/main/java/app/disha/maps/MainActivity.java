@@ -460,7 +460,7 @@ public class MainActivity extends Activity {
                 public void onProviderDisabled(String provider) { }
             };
             locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gps, Looper.getMainLooper());
-        } catch (SecurityException | RuntimeException e) {
+        } catch (RuntimeException e) { // includes SecurityException when location is not allowed
             gps = null;
         }
     }
