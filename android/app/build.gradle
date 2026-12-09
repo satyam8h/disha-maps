@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+// CI passes -PdishaBuild=<run number> so every build can install over the last one.
+def dishaBuild = (project.findProperty('dishaBuild') ?: '1').toString().toInteger()
+
+android {
+    namespace 'app.disha.maps'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.disha.maps'
+        minSdk 26
+        targetSdk 34
+        versionCode dishaBuild
+        versionName '1.0'
+    }
+
+    buildTypes {
+        debug {
+            debuggable false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -155,6 +155,11 @@ export async function copyText(text) {
 
 /** Native share sheet where there is one, otherwise copy the link. */
 export async function shareLink({ title, text, url }) {
+  // Inside the Android app the page hands the text to the phone's own share sheet.
+  const app = typeof window !== 'undefined' ? window.DishaAndroid : null;
+  if (app && typeof app.share === 'function') {
+    try { app.share(title || '', [text, url].filter(Boolean).join('\n')); return 'shared'; } catch { /* fall back to the web way */ }
+  }
   if (navigator.share) {
     try { await navigator.share({ title, text, url }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
   }

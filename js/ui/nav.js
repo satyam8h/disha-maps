@@ -458,6 +458,8 @@ export class Navigator {
 
   async _wake() {
     try {
+      const app = window.DishaAndroid;
+      if (app && typeof app.keepAwake === 'function') { app.keepAwake(!!this.ctx.settings().keepAwake); return; }
       if (!this.ctx.settings().keepAwake || !navigator.wakeLock) return;
       if (this.lock && !this.lock.released) return;
       this.lock = await navigator.wakeLock.request('screen');
@@ -465,6 +467,7 @@ export class Navigator {
   }
 
   _release() {
+    try { if (window.DishaAndroid && typeof window.DishaAndroid.keepAwake === 'function') window.DishaAndroid.keepAwake(false); } catch { /* ignore */ }
     try { this.lock?.release(); } catch { /* ignore */ }
     this.lock = null;
   }

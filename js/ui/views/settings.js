@@ -62,10 +62,15 @@ export default function settingsView(ctx) {
       h('div', { class: 's-block', style: { color: 'var(--text-2)', fontSize: '13.5px' } }, 'Saved places, recent searches and settings stay on this device. There is no account and no tracking.'),
       h('button', { type: 'button', class: 'setting', onClick: () => {
         const n = getSavedPlaces().length;
-        const blob = new Blob([JSON.stringify(exportGeoJSON(), null, 2)], { type: 'application/geo+json' });
-        const a = h('a', { href: URL.createObjectURL(blob), download: 'disha-saved-places.geojson' });
-        document.body.append(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        const json = JSON.stringify(exportGeoJSON(), null, 2);
+        let savedByApp = false;
+        try { savedByApp = !!(window.DishaAndroid && typeof window.DishaAndroid.saveFile === 'function' && window.DishaAndroid.saveFile('disha-saved-places.geojson', 'application/geo+json', json)); } catch { savedByApp = false; }
+        if (!savedByApp) {
+          const blob = new Blob([json], { type: 'application/geo+json' });
+          const a = h('a', { href: URL.createObjectURL(blob), download: 'disha-saved-places.geojson' });
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        }
         toast(`Exported ${n} saved place${n === 1 ? '' : 's'}`);
       } }, ic('download', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, 'Export saved places'), h('div', { class: 's-sub' }, 'A GeoJSON file you can keep or open in other map tools'))),
       h('button', { type: 'button', class: 'setting', onClick: () => fileInput.click() }, ic('upload', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, 'Import saved places'), h('div', { class: 's-sub' }, 'From a Disha export or any GeoJSON points file'))),

@@ -74,6 +74,18 @@ Netlify, Cloudflare Pages, Vercel, or any static host work the same way: point t
 
 Before you share a public site widely, read [Services and usage policies](#services-and-usage-policies). The defaults are meant for personal use and small audiences.
 
+## Android app
+
+`android/` is a small Android project: a full-screen WebView around the live site, plus the phone features a web page cannot reach on its own (location permission prompt, the share sheet, keeping the screen on while navigating, saving exports to Downloads, status-bar colours that follow the theme). Because it opens the website, site updates reach the app without a new APK.
+
+GitHub builds it: the **Android app** workflow runs on every change under `android/` (or by hand from the Actions tab) and attaches `Disha.apk` to the `android-latest` release:
+
+`https://github.com/<you>/disha-maps/releases/download/android-latest/Disha.apk`
+
+It is signed with a debug key, not a Play Store key, so Android asks you to allow installs from your browser and Play Protect may warn. The app URL is set in `MainActivity.java` (`HOME`, `HOST`, `PATH`); change those if you host the site elsewhere. To build locally, open `android/` in Android Studio.
+
+Like the website, the app cannot keep navigating once Android suspends it in the background.
+
 ## Services and usage policies
 
 Everything the app talks to is listed in [`js/config.js`](js/config.js). Every request goes straight from your browser to the service; Disha has no server of its own. The app rate-limits itself per service.
@@ -126,6 +138,7 @@ js/
   geoloc.js, storage.js, pwa.js, net.js, format.js, geo.js, olc.js, openinghours.js, kinds.js
   ui/                 bottom sheet, router, search UI, navigation UI, voice, dialogs
   ui/views/           explore, results, place, directions, saved, settings, layers
+android/              Android app (WebView wrapper) built by GitHub Actions
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
 tests/                unit tests and a headless browser smoke test
 ```
