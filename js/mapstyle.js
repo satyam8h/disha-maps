@@ -1,0 +1,287 @@
+// Builds the map style. It downloads OpenFreeMap's "Liberty" style (OpenMapTiles schema) and
+// restyles it in place: Disha's own light and dark palettes, a satellite hybrid, our coloured
+// POI badges, optional terrain shading, 3D buildings and a railway overlay.
+//
+// Everything keys off layer ids and source-layer names from Liberty. Layers that are not
+// recognised are left exactly as the style defines them.
+
+import { CONFIG } from './config.js';
+import { OMT_CLASS_TO_KIND, poiImages } from './kinds.js';
+
+const LIGHT = {
+  land: '#f3f0ea', residential: '#ece8df', park: '#cbe6bf', grass: '#d3eac4', wood: '#bddbb0', cemetery: '#d2e2c7',
+  pitch: '#cde5be', hospital: '#f7dddd', school: '#efe8d0', sand: '#f2e8ca', ice: '#e7f0f3', wetland: '#c3e1d2',
+  water: '#a3cdf0', building: '#e7e2d8', buildingLine: '#d8d2c5', building3d: '#e0dbd0',
+  aeroway: '#e4e1ec', runway: '#d4d0e0', boundary: '#a99dc0',
+  road: {
+    motorway: ['#fbb552', '#dc8d22'], primary: ['#ffe5a6', '#d9b45a'], secondary: ['#ffffff', '#d0c9b9'],
+    minor: ['#ffffff', '#e1dcd1'], path: ['#cfc8ba', '#cfc8ba'], rail: '#b8b3a7',
+  },
+  text: { country: '#4a4d55', state: '#7c8089', city: '#26282c', place: '#484b51', road: '#5a5d65', water: '#3a76ab', poi: '#4a4d54' },
+  halo: 'rgba(255,255,255,0.92)', waterHalo: 'rgba(222,238,250,0.85)',
+  hill: { shadow: 'rgba(70,58,40,0.55)', highlight: 'rgba(255,255,255,0.5)', accent: 'rgba(70,58,40,0.3)' },
+};
+
+const DARK = {
+  land: '#16181c', residential: '#1b1e23', park: '#1a2a20', grass: '#1c2b22', wood: '#19281f', cemetery: '#1d2a21',
+  pitch: '#1e2d23', hospital: '#2a1f22', school: '#25231c', sand: '#29261e', ice: '#222a2f', wetland: '#1b2a26',
+  water: '#0d2234', building: '#22252b', buildingLine: '#2b2f36', building3d: '#2a2e35',
+  aeroway: '#1f2129', runway: '#2b2e39', boundary: '#5d5675',
+  road: {
+    motorway: ['#b3862f', '#3a2a0d'], primary: ['#7d6736', '#2a2315'], secondary: ['#4b5059', '#13151a'],
+    minor: ['#393d45', '#13151a'], path: ['#4b5059', '#4b5059'], rail: '#454a55',
+  },
+  text: { country: '#e9ebee', state: '#9ea3ac', city: '#f2f3f5', place: '#cdd1d7', road: '#a9afb9', water: '#69a1d6', poi: '#bec3cb' },
+  halo: 'rgba(16,18,21,0.9)', waterHalo: 'rgba(13,34,52,0.85)',
+  hill: { shadow: 'rgba(0,0,0,0.7)', highlight: 'rgba(80,90,105,0.35)', accent: 'rgba(0,0,0,0.4)' },
+};
+
+const FILL_COLOR = {
+  park: 'park', landuse_residential: 'residential', landcover_wood: 'wood', landcover_grass: 'grass', landcover_ice: 'ice',
+  landcover_wetland: 'wetland', landuse_pitch: 'pitch', landuse_track: 'pitch', landuse_cemetery: 'cemetery',
+  landuse_hospital: 'hospital', landuse_school: 'school', landcover_sand: 'sand', water: 'water', aeroway_fill: 'aeroway',
+};
+const FILL_OPACITY = { park: 0.9, landuse_residential: 0.85, landcover_wood: 0.6, landcover_grass: 0.55, landcover_wetland: 0.5 };
+
+const ROAD_CORE = {
+  motorway: 'motorway', motorway_link: 'motorway', trunk_primary: 'primary', secondary_tertiary: 'secondary', link: 'secondary',
+  street: 'minor', minor: 'minor', service_track: 'minor', path_pedestrian: 'path', major_rail: 'rail', transit_rail: 'rail',
+};
+
+function roadInfo(id) {
+  const m = id.match(/^(tunnel|bridge|road)_(.+)$/);
+  if (!m) return null;
+  let rest = m[2];
+  const casing = rest.endsWith('_casing');
+  const hatching = rest.endsWith('_hatching');
+  rest = rest.replace(/_(casing|hatching)$/, '');
+  const group = ROAD_CORE[rest];
+  return group ? { group, casing, hatching, tunnel: m[1] === 'tunnel' } : null;
+}
+
+// ---- tiny colour maths, used only as a fallback for layers we do not know ----
+function parseColor(s) {
+  if (typeof s !== 'string') return null;
+  let m = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (m) {
+    let h = m[1];
+    if (h.length === 3) h = [...h].map((c) => c + c).join('');
+    return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: 1 };
+  }
+  m = s.match(/^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?\s*\)$/i);
+  if (m) return { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] };
+  return null;
+}
+function darkenColor(s) {
+  const c = parseColor(s);
+  if (!c) return s;
+  const r = c.r / 255, g = c.g / 255, b = c.b / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  const nl = 0.1 + (1 - l) * 0.2; // light things become dark, dark things stay low
+  const k = nl / Math.max(l, 0.001);
+  const f = (v) => Math.round(Math.min(255, Math.max(0, v * 255 * (l > 0.5 ? k : 1))));
+  return `rgba(${f(r)},${f(g)},${f(b)},${c.a})`;
+}
+function mapColors(v, fn) {
+  if (typeof v === 'string') return fn(v);
+  if (Array.isArray(v)) return v.map((x) => mapColors(x, fn));
+  return v;
+}
+
+function setLang(layer, lang) {
+  if (lang === 'both') return;
+  const tf = layer.layout && layer.layout['text-field'];
+  if (!tf) return;
+  const s = JSON.stringify(tf);
+  if (!/name/.test(s) || /"ref"|"ele"|housenumber/.test(s)) return;
+  layer.layout['text-field'] = lang === 'local'
+    ? ['coalesce', ['get', 'name'], ['get', 'name:latin']]
+    : ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
+}
+
+function restyleLayer(layer, P, o, sat) {
+  const id = layer.id;
+  layer.paint = layer.paint || {};
+  layer.layout = layer.layout || {};
+  const paint = layer.paint;
+  const hide = () => { layer.layout.visibility = 'none'; };
+  const dark = o.theme === 'dark';
+
+  if (id === 'natural_earth' || id.startsWith('poi_') || id === 'park_outline') return hide();
+
+  if (layer.type === 'background') { paint['background-color'] = sat ? '#0b1b2b' : P.land; return; }
+
+  if (layer.type === 'symbol') {
+    setLang(layer, o.lang);
+    if (/^road_one_way_arrow/.test(id)) { paint['icon-opacity'] = sat ? 0 : 0.35; return; }
+    if (/shield/.test(id)) { if (sat) hide(); else if (dark) paint['icon-opacity'] = 0.85; return; }
+    let color = P.text.place, halo = P.halo;
+    if (/^(waterway_line_label|water_name)/.test(id)) { color = P.text.water; halo = P.waterHalo; }
+    else if (/^highway-name/.test(id)) color = P.text.road;
+    else if (/^label_country/.test(id)) color = P.text.country;
+    else if (id === 'label_state') color = P.text.state;
+    else if (/^label_(city|town)/.test(id) || id === 'label_city_capital') color = P.text.city;
+    else if (id === 'airport') color = P.text.poi;
+    if (sat) { color = /^(waterway_line_label|water_name)/.test(id) ? '#cfe6ff' : '#ffffff'; halo = 'rgba(0,0,0,0.78)'; }
+    paint['text-color'] = color;
+    paint['text-halo-color'] = halo;
+    if (!paint['text-halo-width']) paint['text-halo-width'] = 1.2;
+    return;
+  }
+
+  if (sat) {
+    // Satellite hybrid: hide the drawn map, keep a faint network of main roads for orientation.
+    const r = roadInfo(id);
+    if (r && !r.casing && !r.hatching && !r.tunnel && (r.group === 'motorway' || r.group === 'primary' || r.group === 'secondary')) {
+      paint['line-color'] = '#ffffff';
+      paint['line-opacity'] = 0.55;
+      return;
+    }
+    return hide();
+  }
+
+  if (layer.type === 'fill-extrusion') {
+    paint['fill-extrusion-color'] = P.building3d;
+    paint['fill-extrusion-opacity'] = dark ? 0.9 : 0.88;
+    if (!o.buildings3d) hide();
+    return;
+  }
+
+  if (id === 'building') { paint['fill-color'] = P.building; paint['fill-outline-color'] = P.buildingLine; return; }
+
+  if (FILL_COLOR[id] && layer.type === 'fill') {
+    paint['fill-color'] = P[FILL_COLOR[id]];
+    if (id === 'park') paint['fill-outline-color'] = 'rgba(0,0,0,0)';
+    if (FILL_OPACITY[id] !== undefined) paint['fill-opacity'] = dark && id === 'landcover_wetland' ? 0.25 : FILL_OPACITY[id];
+    if (id === 'landcover_wetland') delete paint['fill-pattern'];
+    return;
+  }
+
+  if (/^waterway_/.test(id)) { paint['line-color'] = P.water; return; }
+  if (id === 'aeroway_runway' || id === 'aeroway_taxiway') { paint['line-color'] = P.runway; return; }
+  if (/^boundary_/.test(id)) { paint['line-color'] = P.boundary; return; }
+
+  const r = roadInfo(id);
+  if (r && layer.type === 'line') {
+    if (r.group === 'rail') { paint['line-color'] = P.road.rail; return; }
+    const pair = P.road[r.group];
+    paint['line-color'] = r.casing ? pair[1] : pair[0];
+    if (r.tunnel) paint['line-opacity'] = 0.55;
+    return;
+  }
+
+  // Unknown layer: in dark mode, at least stop it glaring.
+  if (dark) {
+    for (const k of Object.keys(paint)) if (/-color$/.test(k)) paint[k] = mapColors(paint[k], darkenColor);
+  }
+}
+
+// Classes that deserve an icon from a distance (stations, hospitals, universities, landmarks).
+const MAJOR = ['railway', 'hospital', 'college', 'museum', 'attraction', 'stadium', 'zoo', 'castle', 'ferry_terminal', 'harbor', 'airport'];
+
+function poiLayers(P, o, sat) {
+  const imgs = poiImages();
+  const icon = ['match', ['get', 'class'], ...imgs.flatMap((i) => [i.classes, i.name]), 'poi-generic-dot'];
+  const known = Object.keys(OMT_CLASS_TO_KIND);
+  const label = o.lang === 'local'
+    ? ['coalesce', ['get', 'name'], ['get', 'name:latin']]
+    : ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
+  const textColor = sat ? '#ffffff' : P.text.poi;
+  const halo = sat ? 'rgba(0,0,0,0.78)' : P.halo;
+  const make = (id, minzoom, filter, scale) => ({
+    id, type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom, filter,
+    layout: {
+      'icon-image': icon,
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5 * scale, 16, 0.72 * scale, 19, 0.92 * scale],
+      'icon-padding': 2,
+      'text-field': label,
+      'text-font': ['Noto Sans Regular'],
+      'text-size': ['step', ['zoom'], 0, 15.6, 11, 18, 12.5],
+      'text-anchor': 'top',
+      'text-offset': [0, 1.1],
+      'text-max-width': 7,
+      'text-optional': true,
+      'text-padding': 2,
+      'symbol-sort-key': ['coalesce', ['get', 'rank'], 99],
+    },
+    paint: { 'text-color': textColor, 'text-halo-color': halo, 'text-halo-width': 1.3, 'text-halo-blur': 0.3 },
+  });
+  const isMajor = ['in', ['get', 'class'], ['literal', MAJOR]];
+  const isBus = ['==', ['get', 'class'], 'bus'];
+  const isKnown = ['in', ['get', 'class'], ['literal', known]];
+  return [
+    make('disha-poi-major', 12.5, isMajor, 1),
+    make('disha-poi', 15, ['all', ['!', isMajor], ['!', isBus], ['any', isKnown, ['has', 'name']]], 0.9),
+    make('disha-poi-bus', 16.5, isBus, 0.8),
+  ];
+}
+
+/** Everything is derived from the base style JSON, which is never modified. */
+export function buildStyle(base, options = {}) {
+  const o = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, rail: false, globe: false, ...options };
+  const style = JSON.parse(JSON.stringify(base));
+  const P = o.theme === 'dark' ? DARK : LIGHT;
+  const sat = o.basemap === 'satellite';
+
+  style.sources['disha-imagery'] = { type: 'raster', tiles: CONFIG.imagery.tiles, tileSize: 256, maxzoom: CONFIG.imagery.maxzoom, attribution: CONFIG.imagery.attribution };
+  style.sources['disha-dem'] = { type: 'raster-dem', tiles: CONFIG.terrain.tiles, tileSize: 256, maxzoom: CONFIG.terrain.maxzoom, encoding: CONFIG.terrain.encoding, attribution: CONFIG.terrain.attribution };
+  style.sources['disha-rail'] = { type: 'raster', tiles: CONFIG.rail.tiles, tileSize: 256, maxzoom: CONFIG.rail.maxzoom, attribution: CONFIG.rail.attribution };
+
+  for (const layer of style.layers) restyleLayer(layer, P, o, sat);
+
+  const layers = style.layers;
+  const indexOf = (id) => layers.findIndex((l) => l.id === id);
+  const insertAt = (i, layer) => layers.splice(i < 0 ? layers.length : i, 0, layer);
+
+  // satellite imagery right above the background
+  insertAt(Math.max(1, indexOf('background') + 1), {
+    id: 'disha-imagery', type: 'raster', source: 'disha-imagery',
+    layout: { visibility: sat ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 200 },
+  });
+
+  // terrain shading under the water layers
+  let at = indexOf('waterway_tunnel');
+  if (at < 0) at = indexOf('water');
+  insertAt(at, {
+    id: 'disha-hillshade', type: 'hillshade', source: 'disha-dem',
+    layout: { visibility: o.hillshade && !sat ? 'visible' : 'none' },
+    paint: {
+      'hillshade-exaggeration': 0.45,
+      'hillshade-shadow-color': P.hill.shadow,
+      'hillshade-highlight-color': P.hill.highlight,
+      'hillshade-accent-color': P.hill.accent,
+    },
+  });
+
+  // POI badges replace Liberty's own icons (kept hidden above)
+  const poiAt = indexOf('poi_r20');
+  poiLayers(P, o, sat).forEach((l, i) => insertAt(poiAt < 0 ? -1 : poiAt + i, l));
+
+  // railway overlay just under the labels
+  let firstLabel = layers.length;
+  while (firstLabel > 0 && layers[firstLabel - 1].type === 'symbol') firstLabel--;
+  insertAt(firstLabel, {
+    id: 'disha-rail', type: 'raster', source: 'disha-rail',
+    layout: { visibility: o.rail ? 'visible' : 'none' }, paint: { 'raster-opacity': 0.85 },
+  });
+
+  if (o.globe) style.projection = { type: 'globe' };
+  return style;
+}
+
+/** Id of the first label layer, so custom overlays (routes, isochrones) can sit beneath labels. */
+export function labelAnchor(layers) {
+  let i = layers.length;
+  while (i > 0 && layers[i - 1].type === 'symbol') i--;
+  return layers[i] ? layers[i].id : undefined;
+}
+
+/** Minimal raster fallback if the vector style cannot be downloaded. */
+export const FALLBACK_STYLE = {
+  version: 8,
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources: {
+    osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors' },
+  },
+  layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+};

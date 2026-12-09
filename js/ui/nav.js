@@ -1,0 +1,471 @@
+// Turn-by-turn navigation: the banner and bottom bar, the follow camera, voice prompts,
+// re-routing when you leave the route, and a simulated drive for previews.
+//
+// The maths lives in ../navigation.js (NavSession). This file connects it to the GPS, the map
+// and the screen.
+
+import { h, ic, button, haptic, confirmDialog, toast } from './dom.js';
+import { icon } from './icons.js';
+import { NavSession, Simulator } from '../navigation.js';
+import { fetchRoutes } from '../routing.js';
+import { CONFIG } from '../config.js';
+import { fmtDistance, fmtDuration, fmtClock } from '../format.js';
+import { lerpAngle, sliceLine, haversine } from '../geo.js';
+import { setSetting } from '../storage.js';
+import { Voice } from './voice.js';
+
+const PITCH = { drive: 58, moto: 58, bike: 52, walk: 45 };
+
+export function zoomForSpeed(mode, speed, distToNext) {
+  if (mode === 'walk') return 18.3;
+  if (mode === 'bike') return 17.7;
+  let z;
+  if (speed <= 2) z = 18;
+  else if (speed <= 8) z = 17.4;
+  else if (speed <= 14) z = 16.8;
+  else if (speed <= 22) z = 16;
+  else z = 15.4;
+  if (distToNext < 160 && speed < 16) z += 0.4;
+  return Math.round(z * 5) / 5;
+}
+
+export class Navigator {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.host = document.getElementById('nav');
+    this.voice = new Voice();
+    this.active = false;
+    this.ending = false;
+    this._build();
+    document.addEventListener('visibilitychange', () => { if (this.active && !document.hidden) this._wake(); });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // DOM
+
+  _build() {
+    const ui = (this.ui = {});
+    ui.turn = h('div', { class: 'nav-turn' });
+    ui.dist = h('div', { class: 'nav-dist' });
+    ui.street = h('div', { class: 'nav-street' });
+    ui.then = h('div', { class: 'nav-then', hidden: true });
+    ui.notice = h('div', { class: 'nav-notice', hidden: true, role: 'status' });
+    ui.top = h('div', { class: 'nav-top', 'aria-live': 'polite' },
+      h('div', { class: 'nav-main' }, ui.turn, h('div', { style: { minWidth: '0' } }, ui.dist, ui.street)), ui.then, ui.notice);
+
+    ui.eta = h('div', { class: 'nav-eta' });
+    ui.rem = h('div', { class: 'nav-rem' });
+    ui.end = h('button', { type: 'button', class: 'btn danger', onClick: () => this.askEnd(), 'aria-label': 'End navigation' }, ic('close', { size: 20 }), 'End');
+    ui.bottom = h('div', { class: 'nav-bottom' }, h('div', { class: 'nav-stats' }, ui.eta, ui.rem), ui.end);
+
+    ui.mute = button({ icon: 'volume', cls: 'fab', title: 'Mute voice', onClick: () => this.toggleMute() });
+    ui.overview = button({ icon: 'route', cls: 'fab', title: 'Route overview', onClick: () => this.toggleOverview() });
+    ui.recenter = button({ icon: 'navigate', cls: 'fab on', title: 'Re-center', onClick: () => this.recenter() });
+    ui.recenter.hidden = true;
+    ui.fabs = h('div', { class: 'nav-fabs' }, ui.recenter, ui.overview, ui.mute);
+
+    ui.speed = h('div', { class: 'nav-speed' });
+    ui.simRow = h('div', { class: 'nav-sim', hidden: true }, h('span', null, 'Simulated drive'));
+    this.simButtons = [1, 2, 4, 8].map((m) => h('button', { type: 'button', onClick: () => this.setSimSpeed(m) }, `${m}×`));
+    this.simButtons.forEach((b) => ui.simRow.append(b));
+
+    ui.arrive = h('div', { class: 'nav-arrive', hidden: true, role: 'dialog', 'aria-label': 'You have arrived' });
+    ui.low = h('div', { class: 'nav-low' }, ui.speed, ui.simRow);
+    this.host.append(ui.top, ui.fabs, ui.low, ui.bottom, ui.arrive);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // lifecycle
+
+  start({ route, waypoints, mode, simulate = false }) {
+    if (this.active) this._teardown();
+    const ctx = this.ctx;
+    const s = ctx.settings();
+    this.active = true;
+    this.ending = false;
+    this.arrived = false;
+    this.route = route;
+    this.wps = waypoints;
+    this.mode = mode;
+    this.simulate = simulate;
+    this.units = s.units;
+    this.follow = false;      // switches on with the first position
+    this.overview = false;
+    this.fix = null;
+    this.state = null;
+    this.heading = null;
+    this.lastEase = 0;
+    this.lastUserMove = 0;
+    this.zoomSet = null;
+    this.rerouting = false;
+    this.lastReroute = 0;
+    this.noticeTimer = 0;
+
+    this.session = new NavSession(route, { mode, units: s.units, lang: s.voiceLang });
+    this.voice.enabled = !!s.voice;
+    this.voice.setLang(s.voiceLang);
+    this.voice.unlock();
+    this._muteIcon();
+
+    ctx.enterNav();
+    this.host.hidden = false;
+    this.ui.simRow.hidden = !simulate;
+    this.ui.arrive.hidden = true;
+    this._setSimButtons(1);
+    this.ui.recenter.hidden = true;
+
+    ctx.map.setRoutes([route], route.id, { bubbles: false });
+    ctx.map.setWaypoints(waypoints.map((w, i) => (i === 0 ? { ...w, isMe: true } : w)), { draggable: false });
+    this._renderIdle();
+    this._overviewCamera();
+
+    this.unsubs = [ctx.map.on('userinteract', () => this._onUserMove())];
+    this.recenterTimer = setInterval(() => {
+      if (this.active && !this.follow && !this.overview && Date.now() - this.lastUserMove > CONFIG.nav.recenterAfterMs) this.recenter();
+    }, 2000);
+
+    if (simulate) {
+      this.sim = new Simulator(route, { mode });
+      this.simSpeed = 1;
+      this.timer = setInterval(() => { if (!this.arrived) this._onFix(this.sim.tick(1000, this.simSpeed)); }, 1000);
+      this._onFix(this.sim.tick(0));
+    } else {
+      this._notice('Waiting for GPS…', 0);
+      ctx.loc.watch({ high: true });
+      this.unsubs.push(ctx.loc.on('fix', (f) => this._onFix(f)));
+      this.unsubs.push(ctx.loc.on('error', (e) => this._onGpsError(e)));
+      if (ctx.loc.last && Date.now() - ctx.loc.last.ts < 8000) this._onFix(ctx.loc.last);
+      this.gpsTimer = setTimeout(() => { if (this.active && !this.fix) this._notice('Still looking for GPS. Go outside or check that location is on.', 0); }, 20000);
+    }
+
+    this._wake();
+    ctx.router.overlay('nav', () => { if (this.active && !this.ending) this._onBack(); });
+    const first = route.steps[0];
+    if (first && !simulate) { /* the first prompt is spoken when the first position arrives */ }
+  }
+
+  /** Back pressed (or swiped): ask before ending. */
+  async _onBack() {
+    const ok = await confirmDialog({ title: 'End navigation?', confirmLabel: 'End', danger: true });
+    if (!this.active) return;
+    if (ok) { this.ending = true; this._finish(); }
+    else this.ctx.router.overlay('nav', () => { if (this.active && !this.ending) this._onBack(); });
+  }
+
+  askEnd() {
+    if (this.arrived) { this.end(); return; }
+    confirmDialog({ title: 'End navigation?', confirmLabel: 'End', danger: true }).then((ok) => { if (ok) this.end(); });
+  }
+
+  /** End navigation from a button: remove our history entry first so Back stays consistent. */
+  async end() {
+    if (!this.active) return;
+    this.ending = true;
+    await this.ctx.router.closeOverlay('nav');
+    this._finish();
+  }
+
+  _finish() {
+    this._teardown();
+    this.ctx.exitNav();
+  }
+
+  _teardown() {
+    this.active = false;
+    clearInterval(this.timer);
+    clearInterval(this.recenterTimer);
+    clearTimeout(this.gpsTimer);
+    clearTimeout(this.noticeTimer);
+    cancelAnimationFrame(this.raf);
+    (this.unsubs || []).forEach((u) => u());
+    this.unsubs = [];
+    this.voice.cancel();
+    this._release();
+    this.host.hidden = true;
+    this.sim = null;
+    this.puckPos = null;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // position updates
+
+  _onFix(fix) {
+    if (!this.active) return;
+    clearTimeout(this.gpsTimer);
+    const wasFirst = !this.fix;
+    this.fix = fix;
+    const st = this.session.update(fix);
+    this.state = st;
+    if (wasFirst) { this.follow = true; this.overview = false; this._hideNotice(); }
+    this._render(st, fix);
+    this._movePuck(st, fix);
+    this._camera(st, fix);
+    this.ctx.map.setRouteProgress(st.progress);
+    for (const p of st.prompts) this._say(p);
+    if (st.offRoute && !this.simulate) this._reroute(fix);
+    if (st.arrivedNow) this._arrive();
+  }
+
+  _onGpsError(err) {
+    if (!this.active) return;
+    if (err && err.code === 1) this._notice('Location permission is off. Allow it for this site to get directions.', 0);
+    else if (!this.fix) this._notice('Waiting for GPS…', 0);
+  }
+
+  _say(p) {
+    this.voice.speak(p.text, { interrupt: p.kind !== 'post' });
+    if (p.kind === 'now' || p.kind === 'arrive') haptic(30);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // drawing
+
+  _renderIdle() {
+    const first = this.route.steps[0];
+    this.ui.turn.innerHTML = icon(first ? first.icon : 'arrow-up', { size: 60, sw: 2.2, flip: !!first?.flip });
+    this.ui.dist.textContent = fmtDistance(this.route.distance, this.units);
+    this.ui.street.textContent = first ? first.text : 'Starting…';
+    this.ui.then.hidden = true;
+    this._renderBottom(this.route.duration, this.route.distance);
+  }
+
+  _renderBottom(sec, meters, arrived = false) {
+    const label = fmtClock(new Date(Date.now() + sec * 1000));
+    const m = /\s?(AM|PM)$/i.exec(label);
+    this.ui.eta.replaceChildren(m ? label.slice(0, m.index) : label, m ? h('small', null, m[1]) : '');
+    // At the destination "1 min · 0 m" reads oddly (durations round up), so say what happened.
+    if (arrived) this.ui.rem.replaceChildren(h('b', null, 'Arrived'));
+    else this.ui.rem.replaceChildren(h('b', null, fmtDuration(sec)), ' · ', fmtDistance(meters, this.units));
+  }
+
+  _render(st, fix) {
+    const next = st.next;
+    const stepForIcon = next || st.step;
+    if (st.arrived) {
+      this.ui.turn.innerHTML = icon('flag', { size: 60, sw: 2.2 });
+      this.ui.dist.textContent = 'Arrived';
+      this.ui.street.textContent = this._destName();
+      this.ui.then.hidden = true;
+    } else {
+      this.ui.turn.innerHTML = icon(stepForIcon.icon || 'arrow-up', { size: 60, sw: 2.2, flip: !!stepForIcon.flip });
+      this.ui.dist.textContent = fmtDistance(st.distToNext, this.units);
+      this.ui.street.textContent = next ? (next.text || next.street || '') : (st.step.text || '');
+      const after = st.after;
+      if (next && after && next.distance < 320 && next.kind !== 'arrive') {
+        this.ui.then.hidden = false;
+        this.ui.then.replaceChildren(h('span', null, 'Then'), ic(after.icon || 'arrow-up', { size: 22, flip: !!after.flip }), h('span', { style: { flex: '1', minWidth: '0' } }, after.text || ''));
+      } else this.ui.then.hidden = true;
+    }
+    this._renderBottom(st.remainingTime, st.remaining, !!st.arrived);
+    const sp = Number.isFinite(fix.speed) ? fix.speed : null;
+    if (sp !== null) {
+      const v = this.units === 'imperial' ? sp * 2.23694 : sp * 3.6;
+      this.ui.speed.replaceChildren(String(Math.round(v)), h('small', null, this.units === 'imperial' ? 'mph' : 'km/h'));
+    } else this.ui.speed.replaceChildren('–', h('small', null, this.units === 'imperial' ? 'mph' : 'km/h'));
+  }
+
+  _destName() {
+    const last = this.wps[this.wps.length - 1];
+    return last ? (last.name || last.address || 'Your destination') : 'Your destination';
+  }
+
+  _notice(text, ms = 4000) {
+    clearTimeout(this.noticeTimer);
+    this.ui.notice.hidden = false;
+    this.ui.notice.textContent = text;
+    if (ms) this.noticeTimer = setTimeout(() => this._hideNotice(), ms);
+  }
+
+  _hideNotice() { this.ui.notice.hidden = true; }
+
+  // ---------------------------------------------------------------------------------------------
+  // puck and camera
+
+  _movePuck(st, fix) {
+    const onRoute = st.distFromRoute < 30;
+    const target = onRoute ? { lon: st.snapped[0], lat: st.snapped[1] } : { lon: fix.lon, lat: fix.lat };
+    const moving = (Number.isFinite(fix.speed) ? fix.speed : 0) > 1.2 || fix.simulated;
+    let target_hd = this.heading;
+    if (onRoute && moving) target_hd = st.routeBearing;
+    else if (Number.isFinite(fix.heading) && moving) target_hd = fix.heading;
+    else if (this.ctx.loc.compass !== null && this.ctx.loc.compass !== undefined && !moving) target_hd = this.ctx.loc.compass;
+    if (target_hd !== null && target_hd !== undefined) this.heading = this.heading === null ? target_hd : lerpAngle(this.heading, target_hd, 0.45);
+
+    const from = this.puckPos || target;
+    const t0 = performance.now();
+    const dur = 950;
+    const hd = this.heading;
+    cancelAnimationFrame(this.raf);
+    const step = (now) => {
+      if (!this.active) return;
+      const k = Math.min(1, (now - t0) / dur);
+      const lon = from.lon + (target.lon - from.lon) * k;
+      const lat = from.lat + (target.lat - from.lat) * k;
+      this.puckPos = { lon, lat };
+      this.ctx.map.setUser({ lat, lon, accuracy: fix.accuracy, heading: hd }, { nav: true });
+      if (k < 1) this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  }
+
+  _padding() {
+    const el = document.getElementById('app');
+    const h_ = el.clientHeight || window.innerHeight;
+    const desktop = window.matchMedia('(min-width: 700px)').matches;
+    return { top: Math.round(h_ * 0.4), bottom: 0, left: desktop ? 420 : 0, right: 0 };
+  }
+
+  _camera(st, fix) {
+    if (!this.follow || this.overview) return;
+    const now = Date.now();
+    if (now - this.lastEase < 700) return;
+    this.lastEase = now;
+    const speed = Number.isFinite(fix.speed) ? fix.speed : (this.sim ? this.sim.lastSpeed : 0);
+    let zoom = zoomForSpeed(this.mode, speed, st.distToNext);
+    if (this.zoomSet !== null && Math.abs(zoom - this.zoomSet) < 0.3) zoom = this.zoomSet;
+    this.zoomSet = zoom;
+    const target = this.puckPos && st.distFromRoute < 30 ? [st.snapped[0], st.snapped[1]] : [fix.lon, fix.lat];
+    this.ctx.map.ease({
+      center: target,
+      bearing: this.heading ?? st.routeBearing,
+      zoom,
+      pitch: PITCH[this.mode] ?? 55,
+      padding: this._padding(),
+      duration: 950,
+      easing: (t) => t,
+    });
+  }
+
+  _overviewCamera() {
+    const st = this.state;
+    const coords = st ? sliceLine(this.route.coords, this.route.cum, st.along, st.total) : this.route.coords;
+    this.ctx.map.fitCoords(coords.length > 1 ? coords : this.route.coords, { maxZoom: 17, padding: { top: 150, bottom: 120, left: window.matchMedia('(min-width: 700px)').matches ? 440 : 30, right: 60 }, duration: 700 });
+    this.ctx.map.ease({ pitch: 0, bearing: 0, duration: 700 });
+  }
+
+  _onUserMove() {
+    if (!this.active) return;
+    this.lastUserMove = Date.now();
+    if (!this.fix) return;
+    this.follow = false;
+    this.ui.recenter.hidden = false;
+  }
+
+  recenter() {
+    if (!this.active) return;
+    this.overview = false;
+    this.follow = true;
+    this.zoomSet = null;
+    this.lastEase = 0;
+    this.ui.recenter.hidden = true;
+    this.ui.overview.classList.remove('on');
+    if (this.state && this.fix) this._camera(this.state, this.fix);
+  }
+
+  toggleOverview() {
+    if (!this.active) return;
+    if (this.overview) { this.recenter(); return; }
+    this.overview = true;
+    this.follow = false;
+    this.ui.overview.classList.add('on');
+    this.ui.recenter.hidden = false;
+    this._overviewCamera();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // re-routing
+
+  _passedWaypoints() {
+    if (!this.state) return 0;
+    let n = 0;
+    this.route.steps.forEach((s, i) => { if (s.kind === 'waypoint' && i <= this.state.stepIndex) n++; });
+    return n;
+  }
+
+  async _reroute(fix) {
+    if (this.rerouting || Date.now() - this.lastReroute < CONFIG.nav.rerouteMinGapMs) return;
+    this.rerouting = true;
+    this.lastReroute = Date.now();
+    this._notice('Rerouting…', 0);
+    this.voice.speak('Rerouting.');
+    const rest = this.wps.slice(1 + this._passedWaypoints());
+    const o = this.ctx.settings();
+    try {
+      const { routes } = await fetchRoutes({
+        waypoints: [{ lat: fix.lat, lon: fix.lon }, ...rest.map((w) => ({ lat: w.lat, lon: w.lon }))],
+        mode: this.mode,
+        options: { avoidTolls: o.avoidTolls, avoidHighways: o.avoidHighways, avoidFerries: o.avoidFerries, avoidHills: o.avoidHills },
+        lang: o.voiceLang,
+        alternatives: false,
+      });
+      if (!this.active) return;
+      const r = routes[0];
+      this.route = r;
+      this.wps = [{ ...this.wps[0], lat: fix.lat, lon: fix.lon, isMe: true }, ...rest];
+      this.session.setRoute(r);
+      this.ctx.map.setRoutes([r], r.id, { bubbles: false });
+      this.ctx.map.setWaypoints(this.wps.map((w, i) => (i === 0 ? { ...w, isMe: true } : w)), { draggable: false });
+      if (this.ctx.dir) { this.ctx.dir.routes = [r]; this.ctx.dir.selectedId = r.id; }
+      this._notice('New route found', 2500);
+      this._onFix(fix);
+    } catch (e) {
+      if (!this.active) return;
+      this._notice("Can't find a new route right now. Retrying…", 4000);
+      this.lastReroute = Date.now() - CONFIG.nav.rerouteMinGapMs + 5000; // try again in ~5 s
+    } finally {
+      this.rerouting = false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // arrival, mute, simulation, wake lock
+
+  _arrive() {
+    this.arrived = true;
+    this.follow = false;
+    const a = this.ui.arrive;
+    a.hidden = false;
+    a.replaceChildren(
+      h('div', { class: 'badge' }, ic('flag', { size: 28 })),
+      h('h3', null, 'You have arrived'),
+      h('p', null, this._destName()),
+      h('button', { type: 'button', class: 'btn primary', style: { width: '100%' }, onClick: () => this.end() }, 'Done'));
+    if (!this.simulate) this.ctx.loc.watch({ high: false });
+    clearInterval(this.timer);
+    this.ctx.map.ease({ pitch: 0, duration: 800 });
+  }
+
+  toggleMute() {
+    this.voice.enabled = !this.voice.enabled;
+    setSetting('voice', this.voice.enabled);
+    if (!this.voice.enabled) this.voice.cancel();
+    this._muteIcon();
+    toast(this.voice.enabled ? 'Voice guidance on' : 'Voice guidance muted', { ms: 1800 });
+  }
+
+  _muteIcon() {
+    const b = this.ui.mute;
+    b.replaceChildren(ic(this.voice.enabled ? 'volume' : 'volume-off', { size: 22 }));
+    b.setAttribute('aria-label', this.voice.enabled ? 'Mute voice' : 'Unmute voice');
+  }
+
+  setSimSpeed(m) {
+    this.simSpeed = m;
+    this._setSimButtons(m);
+  }
+
+  _setSimButtons(m) { this.simButtons.forEach((b, i) => b.classList.toggle('on', [1, 2, 4, 8][i] === m)); }
+
+  async _wake() {
+    try {
+      if (!this.ctx.settings().keepAwake || !navigator.wakeLock) return;
+      if (this.lock && !this.lock.released) return;
+      this.lock = await navigator.wakeLock.request('screen');
+    } catch { /* not allowed right now */ }
+  }
+
+  _release() {
+    try { this.lock?.release(); } catch { /* ignore */ }
+    this.lock = null;
+  }
+}

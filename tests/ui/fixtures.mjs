@@ -1,0 +1,128 @@
+// Fake responses for every online service Disha talks to, shaped like the real ones, so the UI
+// can be exercised end to end with no network. The data is a handful of made-up places around
+// central Bengaluru. Nothing here is real map data.
+
+import { libertyBase } from '../fixtures/liberty.js';
+import { encodePolyline, haversine } from '../../js/geo.js';
+
+export const CENTER = { lat: 12.9716, lon: 77.5946 };
+
+export const PLACES = [
+  { id: 1001, type: 'node', name: 'Third Wave Coffee', key: 'amenity', value: 'cafe', lat: 12.9722, lon: 77.5948, street: 'Church Street', housenumber: '12', postcode: '560001',
+    tags: { cuisine: 'coffee_shop', opening_hours: 'Mo-Su 08:00-23:00', phone: '+91 80 4000 1234', website: 'https://example.com/thirdwave', wheelchair: 'yes', outdoor_seating: 'yes', 'addr:street': 'Church Street', 'addr:housenumber': '12', 'addr:city': 'Bengaluru' } },
+  { id: 1002, type: 'way', name: 'Cubbon Park', key: 'leisure', value: 'park', lat: 12.9763, lon: 77.5929, extent: [77.5900, 12.9800, 77.5990, 12.9700],
+    tags: { wikipedia: 'en:Cubbon Park', opening_hours: 'Mo-Su 05:30-20:00', 'addr:city': 'Bengaluru' } },
+  { id: 1003, type: 'way', name: 'Lalbagh Botanical Garden', key: 'tourism', value: 'attraction', lat: 12.9507, lon: 77.5848,
+    tags: { wikipedia: 'en:Lalbagh', fee: 'yes', opening_hours: 'Mo-Su 06:00-19:00' } },
+  { id: 1004, type: 'node', name: 'Apollo Pharmacy', key: 'amenity', value: 'pharmacy', lat: 12.9698, lon: 77.6001, street: 'MG Road',
+    tags: { opening_hours: '24/7', phone: '+91 80 4000 5678', 'addr:street': 'MG Road' } },
+  { id: 1005, type: 'node', name: 'Indian Oil Petrol Pump', key: 'amenity', value: 'fuel', lat: 12.9740, lon: 77.5970,
+    tags: { 'fuel:diesel': 'yes', 'fuel:octane_95': 'yes', opening_hours: '24/7', brand: 'Indian Oil' } },
+  { id: 1006, type: 'node', name: 'Bengaluru City Junction', key: 'railway', value: 'station', lat: 12.9784, lon: 77.5707, tags: { operator: 'Indian Railways' } },
+  { id: 1007, type: 'node', name: 'State Bank ATM', key: 'amenity', value: 'atm', lat: 12.9731, lon: 77.6012, tags: { operator: 'State Bank of India' } },
+  { id: 1008, type: 'node', name: 'Truffles', key: 'amenity', value: 'restaurant', lat: 12.9719, lon: 77.6411, tags: { cuisine: 'burger;american', opening_hours: 'Mo-Su 11:00-23:30', takeaway: 'yes' } },
+];
+
+function photonFeature(p) {
+  return {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
+    properties: {
+      osm_id: p.id, osm_type: { node: 'N', way: 'W', relation: 'R' }[p.type], osm_key: p.key, osm_value: p.value, name: p.name,
+      street: p.street, housenumber: p.housenumber, postcode: p.postcode, city: 'Bengaluru', state: 'Karnataka', country: 'India', countrycode: 'IN',
+      ...(p.extent ? { extent: p.extent } : {}),
+    },
+  };
+}
+
+export function photon(url) {
+  const q = (url.searchParams.get('q') || '').toLowerCase();
+  const hits = q ? PLACES.filter((p) => p.name.toLowerCase().includes(q) || p.value.includes(q) || q.includes(p.value)) : [];
+  if (q === 'bengaluru' || q === 'bangalore') hits.push({ id: 2001, type: 'relation', name: 'Bengaluru', key: 'place', value: 'city', lat: 12.9716, lon: 77.5946, extent: [77.46, 13.14, 77.78, 12.83] });
+  return { type: 'FeatureCollection', features: hits.map(photonFeature) };
+}
+
+export function nominatimReverse(url) {
+  const lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon');
+  return {
+    place_id: 555, osm_type: 'way', osm_id: 7001, lat: String(lat), lon: String(lon), category: 'highway', type: 'residential', name: '',
+    display_name: '27, 2nd Cross Road, Shivajinagar, Bengaluru, Karnataka, 560001, India',
+    address: { house_number: '27', road: '2nd Cross Road', suburb: 'Shivajinagar', city: 'Bengaluru', state: 'Karnataka', postcode: '560001', country: 'India', country_code: 'in' },
+  };
+}
+
+function element(p) {
+  const e = { type: p.type, id: p.id, tags: { name: p.name, [p.key]: p.value, ...p.tags } };
+  if (p.type === 'node') { e.lat = p.lat; e.lon = p.lon; } else e.center = { lat: p.lat, lon: p.lon };
+  return e;
+}
+
+export function overpass(body) {
+  const q = decodeURIComponent((body.match(/data=([^&]*)/) || [])[1] || '').replace(/\+/g, ' ');
+  const byId = q.match(/(node|way|relation)\((\d+)\)/);
+  if (byId) return { elements: PLACES.filter((p) => p.id === +byId[2]).map(element) };
+  const named = q.match(/\["name"~"\^(.*?)\$"/);
+  if (named) { const re = new RegExp(named[1].replace(/\\(.)/g, '$1'), 'i'); return { elements: PLACES.filter((p) => re.test(p.name)).map(element) }; }
+  // category search: pick places whose tag appears in the selector text
+  const keep = PLACES.filter((p) => q.includes(`"${p.key}"`) && (q.includes(p.value)));
+  const extra = q.includes('"amenity"~') ? PLACES.filter((p) => p.key === 'amenity') : [];
+  const set = new Set([...keep, ...extra]);
+  const list = set.size ? [...set] : PLACES.slice(0, 4);
+  // a nameless one, like real data has
+  return { elements: [...list.map(element), { type: 'node', id: 9999, lat: 12.9710, lon: 77.5955, tags: { [list[0]?.key || 'amenity']: list[0]?.value || 'cafe' } }] };
+}
+
+/** A route from first to last location: east, then north, with a turn in between. */
+function makeTrip(locs, { lengthScale = 1, speed = 8, via = 'Church Street' } = {}) {
+  const a = locs[0], b = locs[locs.length - 1];
+  const corner = { lat: a.lat, lon: b.lon };
+  const dense = (p, q, n) => Array.from({ length: n }, (_, i) => [p.lon + (q.lon - p.lon) * (i / n), p.lat + (q.lat - p.lat) * (i / n)]);
+  const pts = [...dense(a, corner, 12), ...dense(corner, b, 12), [b.lon, b.lat]];
+  const d1 = haversine(a.lat, a.lon, corner.lat, corner.lon), d2 = haversine(corner.lat, corner.lon, b.lat, b.lon);
+  const left = b.lat > a.lat ? (b.lon > a.lon) : (b.lon < a.lon);
+  const t = (d) => Math.round((d * lengthScale) / speed);
+  const km = (d) => +((d * lengthScale) / 1000).toFixed(3);
+  return {
+    summary: { time: t(d1 + d2), length: km(d1 + d2), has_toll: false, has_highway: false, has_ferry: false },
+    legs: [{
+      shape: encodePolyline(pts, 6),
+      maneuvers: [
+        { type: 1, instruction: `Drive ${b.lon > a.lon ? 'east' : 'west'} on ${via}.`, verbal_pre_transition_instruction: `Drive ${b.lon > a.lon ? 'east' : 'west'} on ${via}.`, verbal_post_transition_instruction: 'Continue for 1 kilometer.', street_names: [via], length: km(d1), time: t(d1), begin_shape_index: 0, end_shape_index: 12 },
+        { type: left ? 15 : 10, instruction: `Turn ${left ? 'left' : 'right'} onto Residency Road.`, verbal_transition_alert_instruction: `Turn ${left ? 'left' : 'right'} onto Residency Road.`, verbal_pre_transition_instruction: `Turn ${left ? 'left' : 'right'} onto Residency Road.`, street_names: ['Residency Road'], length: km(d2), time: t(d2), begin_shape_index: 12, end_shape_index: pts.length - 1 },
+        { type: 4, instruction: 'You have arrived at your destination.', verbal_pre_transition_instruction: 'You have arrived at your destination.', length: 0, time: 0, begin_shape_index: pts.length - 1, end_shape_index: pts.length - 1 },
+      ],
+    }],
+  };
+}
+
+export function valhallaRoute(url) {
+  const req = JSON.parse(url.searchParams.get('json'));
+  const mode = req.costing;
+  const speed = { auto: 9, motorcycle: 9, pedestrian: 1.35, bicycle: 4.2 }[mode] || 9;
+  const trip = makeTrip(req.locations, { speed });
+  const out = { trip: { ...trip, status: 0, units: 'kilometers', language: 'en-US' } };
+  if ((req.alternates || 0) > 0 && mode === 'auto') out.alternates = [{ trip: makeTrip(req.locations, { speed: speed * 0.9, lengthScale: 1.12, via: 'Richmond Road' }) }];
+  return out;
+}
+
+export function valhallaIsochrone(url) {
+  const req = JSON.parse(url.searchParams.get('json'));
+  const { lat, lon } = req.locations[0];
+  const ring = (r) => { const pts = []; for (let i = 0; i <= 24; i++) { const a = (i / 24) * 2 * Math.PI; pts.push([lon + r * Math.cos(a), lat + r * 0.9 * Math.sin(a)]); } return pts; };
+  return { type: 'FeatureCollection', features: req.contours.map((c) => ({ type: 'Feature', properties: { contour: c.time, metric: 'time' }, geometry: { type: 'Polygon', coordinates: [ring(c.time * 0.003)] } })) };
+}
+
+export function wikipediaSummary(title) {
+  const t = decodeURIComponent(title).replace(/_/g, ' ');
+  return {
+    type: 'standard', title: t, description: 'Public park in Bengaluru',
+    extract: `${t} is a well-known green space in the middle of the city, popular for morning walks, with old trees, lawns and several heritage buildings inside.`,
+    thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/test.jpg/320px-test.jpg', width: 320, height: 213 },
+    content_urls: { desktop: { page: `https://en.wikipedia.org/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}` } },
+  };
+}
+
+export const LIBERTY_STYLE = () => libertyBase();
+
+// 1x1 transparent PNG (stands in for any image)
+export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');

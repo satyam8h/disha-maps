@@ -1,0 +1,12 @@
+{
+  "name": "disha-maps",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Disha: a free, open-source maps app built on OpenStreetMap. Search, places, directions and turn-by-turn navigation. No API keys.",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test"
+  },
+  "license": "MIT"
+}

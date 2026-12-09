@@ -1,0 +1,78 @@
+// Disha configuration. Every online service used by the app is listed here, so you can point
+// it at your own servers (or a paid provider) without touching the rest of the code.
+//
+// All defaults are free, keyless public services built on OpenStreetMap data. They are shared
+// community infrastructure: please keep traffic modest and read the usage policies in README.md.
+
+export const CONFIG = {
+  name: 'Disha',
+
+  // MapLibre GL JS is loaded from a CDN in index.html (with an automatic fallback CDN).
+  maplibreVersion: '5.24.0',
+
+  // Vector basemap. OpenFreeMap serves OpenMapTiles-schema tiles and the "Liberty" style
+  // with no key or sign-up. The app restyles it for its own light, dark and satellite looks.
+  style: 'https://tiles.openfreemap.org/styles/liberty',
+
+  // Satellite imagery (Esri World Imagery) and terrain (AWS Terrain Tiles, Terrarium encoding).
+  imagery: {
+    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+    maxzoom: 19,
+    attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+  },
+  terrain: {
+    tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+    encoding: 'terrarium',
+    maxzoom: 15,
+    attribution: 'Terrain © Mapzen, Tilezen, SRTM, USGS',
+  },
+  // Railway lines overlay for the "Transit" layer.
+  rail: {
+    tiles: ['https://a.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', 'https://b.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png'],
+    maxzoom: 19,
+    attribution: '© OpenRailwayMap',
+  },
+
+  // Search (geocoding). Photon is used for search-as-you-type, Nominatim as a fallback.
+  photon: 'https://photon.komoot.io',
+  nominatim: 'https://nominatim.openstreetmap.org',
+
+  // Routing. Valhalla first (alternatives, spoken instructions, many travel modes), OSRM as backup.
+  valhalla: 'https://valhalla1.openstreetmap.de',
+  osrm: {
+    car: 'https://routing.openstreetmap.de/routed-car',
+    bike: 'https://routing.openstreetmap.de/routed-bike',
+    foot: 'https://routing.openstreetmap.de/routed-foot',
+    demo: 'https://router.project-osrm.org',
+  },
+
+  // Points of interest and place details (Overpass API mirrors, tried in order).
+  overpass: [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+  ],
+
+  // Photos and descriptions for landmarks.
+  wikipedia: 'https://{lang}.wikipedia.org/api/rest_v1/page/summary/',
+  wikidata: 'https://www.wikidata.org/w/api.php',
+
+  // Politeness: minimum gap between requests to the same service, in milliseconds.
+  // FOSSGIS (routing and Overpass) asks for at most one request per second.
+  throttle: { routing: 1100, overpass: 1100, photon: 350, nominatim: 1100, wiki: 150 },
+
+  // Default camera when nothing else is known (picked from the device time zone in main.js).
+  homeViews: {
+    india: { center: [78.9629, 22.5937], zoom: 4.4 },
+    world: { center: [10, 25], zoom: 1.6 },
+  },
+
+  // Navigation tuning.
+  nav: {
+    offRouteMeters: 45,       // distance from the route before we call it "off route"
+    offRouteFixes: 3,         // consecutive off-route readings required
+    rerouteMinGapMs: 12000,   // never re-route more often than this
+    arriveMeters: { drive: 30, moto: 25, bike: 20, walk: 15 },
+    recenterAfterMs: 12000,   // go back to follow mode this long after the user stops panning
+  },
+};

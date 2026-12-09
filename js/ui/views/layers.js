@@ -1,0 +1,32 @@
+// The map layers dialog: map type, extra details, and theme.
+
+import { h, ic, openModal, closeModal } from '../dom.js';
+import { getSettings, setSetting } from '../../storage.js';
+import { segmented, switchRow } from '../parts.js';
+
+export function openLayers(ctx) {
+  const s = getSettings();
+  const type = s.basemap === 'satellite' ? 'sat' : s.hillshade && s.terrain3d ? 'terrain' : 'map';
+
+  const choose = (id) => {
+    if (id === 'map') { setSetting('basemap', 'map'); setSetting('hillshade', false); setSetting('terrain3d', false); }
+    if (id === 'sat') { setSetting('basemap', 'satellite'); }
+    if (id === 'terrain') {
+      setSetting('basemap', 'map'); setSetting('hillshade', true); setSetting('terrain3d', true);
+      if (ctx.map.view().pitch < 20) ctx.map.ease({ pitch: 55, duration: 700 });
+    }
+    closeModal();
+  };
+
+  const opt = (id, label, cls) => h('button', { type: 'button', class: `layer-opt${type === id ? ' on' : ''}`, onClick: () => choose(id), 'aria-pressed': String(type === id) },
+    h('span', { class: `sw ${cls}` }), h('span', null, label));
+
+  const body = h('div', null,
+    h('div', { class: 'layer-grid' }, opt('map', 'Default', 'map'), opt('sat', 'Satellite', 'sat'), opt('terrain', 'Terrain', 'terrain')),
+    h('div', { style: { margin: '14px -18px 0' } },
+      switchRow({ icon: 'train', title: 'Transit lines', checked: s.rail, onChange: (v) => setSetting('rail', v) }),
+      switchRow({ icon: 'cube', title: '3D buildings', checked: s.buildings3d, onChange: (v) => setSetting('buildings3d', v) })),
+    h('div', { style: { marginTop: '10px' } }, segmented([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], s.theme, (v) => setSetting('theme', v))),
+    h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn', onClick: () => closeModal() }, 'Done')));
+  return openModal(body, { title: 'Map layers' });
+}

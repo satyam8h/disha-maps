@@ -1,0 +1,160 @@
+// A small, dependency-free parser and evaluator for the common subset of OpenStreetMap's
+// `opening_hours` syntax. Anything it cannot read safely is reported as `ok: false`, and the
+// caller shows the raw text instead of guessing.
+//
+// Supported: "24/7", weekday lists and ranges (Mo-Fr, Sa,Su, Fr-Mo), several time ranges
+// per day, overnight spans (18:00-02:00), "off"/"closed", "open", rules separated by ";"
+// (later rules override earlier ones for the days they name). "PH"/"SH" rules are ignored.
+// Not supported: months, week numbers, dates, sunrise/sunset, conditions.
+
+import { dayLabel, fmtClock } from './format.js';
+
+const DAYS = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'];
+const SEL_TOKEN = '(?:mo|tu|we|th|fr|sa|su|ph|sh)(?:\\s*-\\s*(?:mo|tu|we|th|fr|sa|su))?';
+const SELECTOR_RE = new RegExp(`^(${SEL_TOKEN}(?:\\s*,\\s*${SEL_TOKEN})*)\\s*(.*)$`, 'i');
+const TIME_RANGE_RE = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/;
+const TIME_OPEN_END_RE = /^(\d{1,2}):(\d{2})\s*\+$/;
+
+const emptyDays = () => Array.from({ length: 7 }, () => []);
+
+function expandDays(selector) {
+  const set = new Set();
+  let holidays = false;
+  for (const tok of selector.split(',')) {
+    const t = tok.trim().toLowerCase();
+    if (t === 'ph' || t === 'sh') { holidays = true; continue; }
+    const [a, b] = t.split('-').map((x) => DAYS.indexOf(x.trim()));
+    if (b === undefined || Number.isNaN(b)) { set.add(a); continue; }
+    for (let i = a; ; i = (i + 1) % 7) { set.add(i); if (i === b) break; }
+  }
+  return { days: [...set], holidays };
+}
+
+function parseTimes(text) {
+  const out = [];
+  for (const part of text.split(',')) {
+    const p = part.trim();
+    let m = p.match(TIME_RANGE_RE);
+    if (m) {
+      const s = +m[1] * 60 + +m[2];
+      let e = +m[3] * 60 + +m[4];
+      if (+m[1] > 24 || +m[3] > 24 || +m[2] > 59 || +m[4] > 59) return null;
+      if (e <= s) e += 1440; // runs past midnight (18:00-02:00), or 24:00
+      out.push([s, e]);
+      continue;
+    }
+    m = p.match(TIME_OPEN_END_RE);
+    if (m) { out.push([+m[1] * 60 + +m[2], 1440]); continue; }
+    return null;
+  }
+  return out;
+}
+
+export function parseOpeningHours(input) {
+  const raw = String(input ?? '').trim();
+  const res = { raw, ok: false, is247: false, days: emptyDays() };
+  if (!raw) return res;
+  const s = raw.replace(/[–—−]/g, '-').replace(/\s+/g, ' ').replace(/\|\|/g, ';').replace(/;\s*$/, '').trim();
+  if (/^24\/7$/i.test(s)) {
+    res.ok = true; res.is247 = true;
+    res.days = DAYS.map(() => [[0, 1440]]);
+    return res;
+  }
+  if (/(sunrise|sunset|dawn|dusk|week|easter|unknown|\d{4}|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b)/i.test(s)) return res;
+
+  let sawRule = false;
+  for (const part of s.split(';')) {
+    const rule = part.replace(/"[^"]*"/g, '').trim();
+    if (!rule) continue;
+    let days = [0, 1, 2, 3, 4, 5, 6];
+    let rest = rule;
+    const m = rule.match(SELECTOR_RE);
+    if (m) {
+      const sel = expandDays(m[1]);
+      rest = m[2].trim();
+      if (!sel.days.length) { sawRule = true; continue; } // PH-only rule: ignore
+      days = sel.days;
+    }
+    let intervals;
+    if (/^(off|closed)$/i.test(rest)) intervals = [];
+    else if (/^open$/i.test(rest)) intervals = [[0, 1440]];
+    else {
+      intervals = parseTimes(rest);
+      if (!intervals) return { ...res, ok: false };
+    }
+    for (const d of days) res.days[d] = intervals.map((x) => x.slice());
+    sawRule = true;
+  }
+  res.ok = sawRule;
+  return res;
+}
+
+function merge(spans) {
+  const sorted = spans.slice().sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const sp of sorted) {
+    const last = out[out.length - 1];
+    if (last && sp[0] <= last[1]) last[1] = Math.max(last[1], sp[1]);
+    else out.push([sp[0], sp[1]]);
+  }
+  return out;
+}
+
+/**
+ * Is the place open at `now`? Returns { state: 'open' | 'closed' | 'unknown', text, soon, changeAt }.
+ * Times use the device clock, so they are only exact when you are in the place's time zone.
+ */
+export function openStatus(parsed, now = new Date(), locale) {
+  if (!parsed || !parsed.ok) return { state: 'unknown', text: '', soon: false, changeAt: null };
+  if (parsed.is247) return { state: 'open', text: 'Open 24 hours', soon: false, changeAt: null };
+
+  const dayIdx = (now.getDay() + 6) % 7;
+  const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const spans = [];
+  for (let off = -1; off <= 7; off++) {
+    const di = (((dayIdx + off) % 7) + 7) % 7;
+    for (const [s, e] of parsed.days[di]) spans.push([off * 1440 + s, off * 1440 + e]);
+  }
+  const merged = merge(spans);
+  const at = (min) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, Math.round(min), 0, 0);
+  const cur = merged.find(([s, e]) => s <= nowMin && nowMin < e);
+
+  if (cur) {
+    if (cur[1] - nowMin > 6 * 1440) return { state: 'open', text: 'Open 24 hours', soon: false, changeAt: null };
+    const closes = at(cur[1]);
+    const when = dayLabel(closes, now, locale);
+    const t = fmtClock(closes, locale) + (when === 'today' ? '' : ` ${when}`);
+    const soon = cur[1] - nowMin <= 60;
+    return { state: 'open', text: soon ? `Closing soon · ${t}` : `Open · Closes ${t}`, soon, changeAt: closes };
+  }
+  const next = merged.find(([s]) => s > nowMin);
+  if (!next) return { state: 'closed', text: 'Closed', soon: false, changeAt: null };
+  const opens = at(next[0]);
+  const when = dayLabel(opens, now, locale);
+  const soon = next[0] - nowMin <= 60;
+  return {
+    state: 'closed',
+    text: `Closed · Opens ${fmtClock(opens, locale)}${when === 'today' ? '' : ` ${when}`}`,
+    soon,
+    changeAt: opens,
+  };
+}
+
+/** Seven rows Monday..Sunday for display: [{ day: 'Monday', text: '9:00 AM – 5:00 PM', today: true }]. */
+export function weeklyTable(parsed, now = new Date(), locale) {
+  const todayIdx = (now.getDay() + 6) % 7;
+  const fmt = new Intl.DateTimeFormat(locale, { weekday: 'long' });
+  const clock = (min) => fmtClock(new Date(2024, 0, 1, 0, min % 1440), locale);
+  return DAYS.map((_, i) => {
+    const day = fmt.format(new Date(2024, 0, 1 + i)); // 1 Jan 2024 was a Monday
+    let text;
+    if (parsed.is247) text = 'Open 24 hours';
+    else {
+      const spans = merge(parsed.days[i]);
+      if (!spans.length) text = 'Closed';
+      else if (spans.length === 1 && spans[0][0] === 0 && spans[0][1] >= 1440) text = 'Open 24 hours';
+      else text = spans.map(([s, e]) => `${clock(s)} – ${clock(e)}`).join(', ');
+    }
+    return { day, text, today: i === todayIdx };
+  });
+}

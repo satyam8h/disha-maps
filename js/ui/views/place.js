@@ -1,0 +1,297 @@
+// The place card: name, status, quick actions, photo and description, address, hours, phone,
+// website, facilities. Details load after the card appears so tapping a pin feels instant.
+
+import { h, ic, toast, copyText, shareLink } from '../dom.js';
+import { fetchDetails, placeLink } from '../../places.js';
+import { reverseGeocode } from '../../search.js';
+import { fetchIsochrone, MODES } from '../../routing.js';
+import { openStatus, weeklyTable } from '../../openinghours.js';
+import { kindInfo } from '../../kinds.js';
+import { encodeOLC } from '../../olc.js';
+import { formatCoord, haversine, bboxOf } from '../../geo.js';
+import { fmtDistance } from '../../format.js';
+import { isSaved, savePlace, on } from '../../storage.js';
+import { isAbort } from '../../net.js';
+import { button } from '../dom.js';
+import { kindBadge, pill, statusEl, iconBadge } from '../parts.js';
+import { listPicker } from '../dialogs.js';
+import { GROUP_COLORS } from '../../kinds.js';
+
+const REACH_MINUTES = { drive: [10, 20, 30], moto: [10, 20, 30], bike: [10, 20, 30], walk: [5, 10, 15] };
+const REACH_DOTS = ['#12b886', '#fab005', '#fd7e14', '#e03131'];
+const PLACE_GROUPS = new Set(['place']);
+
+export default function placeView(ctx, params) {
+  let place = { ...params.place };
+  const units = ctx.settings().units;
+  const el = h('div', { class: 'view' });
+  const ctl = new AbortController();
+  const unsubs = [];
+  let reach = null; // { mode } while the reachable-area overlay is on
+
+  ctx.state.place = place;
+  ctx.map.setPlace(place);
+
+  // ---- header ----
+  const titleEl = h('div', { class: 'view-title' });
+  const subEl = h('div', { class: 'view-sub' });
+  const statusEl_ = h('div', { class: 'view-sub', style: { fontWeight: '600' } });
+  const head = h('div', { class: 'view-head', style: { alignItems: 'flex-start', paddingTop: '4px' } },
+    h('div', { style: { flex: '1', minWidth: '0', paddingTop: '6px' } }, titleEl, subEl, statusEl_),
+    button({ icon: 'close', cls: 'icon-btn', title: 'Close', onClick: () => ctx.router.back() }));
+  const pills = h('div', { class: 'pills' });
+  const reachHost = h('div');
+  const body = h('div');
+  el.append(head, pills, reachHost, body);
+
+  function distanceText() {
+    const f = ctx.loc.last;
+    if (!f) return '';
+    return `${fmtDistance(haversine(f.lat, f.lon, place.lat, place.lon), units)} away`;
+  }
+
+  function drawHeader(info) {
+    titleEl.textContent = place.name || place.label || 'Place';
+    const bits = [];
+    const label = info?.label || place.label;
+    if (label && place.kind !== 'street' && place.kind !== 'house') bits.push(label);
+    const area = place.address ? place.address.split(',').slice(0, 2).join(',').trim() : '';
+    if (area && !(PLACE_GROUPS.has(kindInfo(place.kind).group) && !place.address)) bits.push(area);
+    const dist = distanceText();
+    if (dist) bits.push(dist);
+    subEl.textContent = bits.join(' · ');
+    statusEl_.replaceChildren();
+    const parsed = info?.hours;
+    if (parsed && parsed.ok) {
+      const st = openStatus(parsed, new Date());
+      if (st.state !== 'unknown') statusEl_.append(statusEl(st));
+    }
+  }
+
+  function drawActions(info) {
+    pills.replaceChildren();
+    pills.append(pill({ icon: 'directions', label: 'Directions', primary: true, onClick: () => ctx.directionsTo(place) }));
+    pills.append(pill({ icon: 'navigate', label: 'Start', go: true, onClick: () => ctx.directionsTo(place, { autoStart: true }) }));
+    const saved = isSaved(place);
+    pills.append(pill({ icon: saved ? 'star-fill' : 'star', label: saved ? 'Saved' : 'Save', on: saved, onClick: () => {
+      if (isSaved(place)) listPicker(place);
+      else {
+        savePlace(place, ['fav']);
+        toast('Saved to Favorites', { action: { label: 'Change', onClick: () => listPicker(place) } });
+      }
+    } }));
+    pills.append(pill({ icon: 'share', label: 'Share', onClick: () => shareLink({ title: place.name || 'Place on Disha', text: [place.name, place.address].filter(Boolean).join(', '), url: placeLink(place) }) }));
+    if (info?.phone) pills.append(h('a', { class: 'pill', href: `tel:${info.phone.replace(/[^\d+]/g, '')}` }, ic('phone', { size: 19 }), h('span', null, 'Call')));
+    if (info?.website) pills.append(h('a', { class: 'pill', href: info.website, target: '_blank', rel: 'noopener noreferrer' }, ic('globe', { size: 19 }), h('span', null, 'Website')));
+    pills.append(pill({ icon: 'reach', label: 'Reach', on: !!reach, title: 'Show how far you can get in 10, 20 and 30 minutes', onClick: () => toggleReach() }));
+  }
+
+  // ---- reachable area ----
+  async function showReach(mode) {
+    reach = { mode };
+    drawReach();
+    drawActions(lastInfo);
+    const mins = REACH_MINUTES[mode];
+    try {
+      const fc = await fetchIsochrone({ lat: place.lat, lon: place.lon, mode, minutes: mins, signal: ctl.signal });
+      if (!reach || reach.mode !== mode) return;
+      ctx.map.setIsochrone(fc);
+      const pts = [];
+      for (const f of fc.features || []) {
+        const g = f.geometry;
+        if (!g) continue;
+        const rings = g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : [];
+        for (const r of rings) pts.push(...r);
+      }
+      if (pts.length) ctx.map.fitCoords(pts, { maxZoom: 15, padding: ctx.map.padding({ top: 20, bottom: 20, left: 20, right: 20 }) });
+    } catch (e) {
+      if (isAbort(e)) return;
+      toast("Couldn't work out the reachable area right now");
+      hideReach();
+    }
+  }
+
+  function hideReach() {
+    reach = null;
+    ctx.map.setIsochrone(null);
+    reachHost.replaceChildren();
+    drawActions(lastInfo);
+  }
+
+  function toggleReach() {
+    if (reach) hideReach();
+    else showReach(ctx.settings().mode || 'drive');
+  }
+
+  function drawReach() {
+    reachHost.replaceChildren();
+    if (!reach) return;
+    const mins = REACH_MINUTES[reach.mode];
+    const modes = h('div', { class: 'segmented', style: { margin: '2px 16px 8px' } });
+    for (const id of ['walk', 'bike', 'moto', 'drive']) {
+      modes.append(h('button', { type: 'button', class: id === reach.mode ? 'on' : '', onClick: () => showReach(id) }, MODES[id].label));
+    }
+    const legend = h('div', { class: 'facts', style: { paddingTop: '0' } });
+    mins.forEach((m, i) => legend.append(h('span', { class: 'fact' }, h('span', { style: { width: '10px', height: '10px', borderRadius: '50%', background: REACH_DOTS[i], display: 'inline-block' } }), `${m} min`)));
+    reachHost.append(modes, legend);
+  }
+
+  // ---- details ----
+  let lastInfo = null;
+  let lastDetails = null;
+  let reversing = false;
+
+  function kv({ icon: name, main, sub, onClick, href, end, newTab }) {
+    const inner = [ic(name, { size: 22 }), h('div', { class: 'kv-main' }, main, sub ? h('div', { class: 'kv-sub' }, sub) : null)];
+    if (end) inner.push(h('span', { class: 'end' }, end));
+    if (href) return h('a', { class: 'kv', href, target: newTab ? '_blank' : null, rel: newTab ? 'noopener noreferrer' : null, style: { color: 'inherit', textDecoration: 'none' } }, ...inner);
+    if (onClick) return h('button', { type: 'button', class: 'kv', onClick }, ...inner);
+    return h('div', { class: 'kv' }, ...inner);
+  }
+
+  const copyRow = (name, text, label, sub) => kv({ icon: name, main: text, sub, end: ic('copy', { size: 18 }), onClick: async () => { toast((await copyText(text)) ? `${label} copied` : 'Could not copy'); } });
+
+  function hoursRow(info) {
+    const parsed = info.hours;
+    if (!parsed) return null;
+    if (!parsed.ok) return kv({ icon: 'clock', main: 'Opening hours', sub: info.hoursRaw });
+    const now = new Date();
+    const st = openStatus(parsed, now);
+    const table = h('table', { class: 'hours-table', hidden: true });
+    for (const r of weeklyTable(parsed, now)) table.append(h('tr', { class: r.today ? 'today' : '' }, h('td', null, r.day), h('td', null, r.text)));
+    const chev = ic('chev-down', { size: 18 });
+    const row = h('button', { type: 'button', class: 'kv', onClick: () => {
+      table.hidden = !table.hidden;
+      chev.style.transform = table.hidden ? '' : 'rotate(180deg)';
+    } }, ic('clock', { size: 22 }), h('div', { class: 'kv-main' }, statusEl(st) || 'Opening hours', table), h('span', { class: 'end' }, chev));
+    return row;
+  }
+
+  function drawDetails(d) {
+    lastDetails = d;
+    body.replaceChildren();
+    const info = d?.info || null;
+    lastInfo = info;
+    const wiki = d?.wiki;
+
+    if (wiki && wiki.image) {
+      body.append(h('div', { class: 'hero' },
+        h('img', { src: wiki.image, alt: place.name || '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (e) => e.target.closest('.hero').remove() }),
+        wiki.commonsOnly ? null : h('span', { class: 'credit' }, 'Wikipedia')));
+    }
+    if (wiki && wiki.extract) {
+      const about = h('div', { class: 'about' }, wiki.extract.length > 360 ? `${wiki.extract.slice(0, 340).replace(/\s+\S*$/, '')}…` : wiki.extract);
+      if (wiki.url) about.append(h('div', { class: 'src' }, h('a', { href: wiki.url, target: '_blank', rel: 'noopener noreferrer' }, 'Read more on Wikipedia')));
+      body.append(about);
+    } else if (info?.description) body.append(h('div', { class: 'about' }, info.description));
+
+    if (info) {
+      const facts = [];
+      if (info.cuisine.length) facts.push({ icon: 'restaurant', text: info.cuisine.join(' · ') });
+      if (info.fuels.length) facts.push({ icon: 'fuel', text: info.fuels.join(' · ') });
+      if (info.sockets.length) facts.push({ icon: 'bolt', text: info.sockets.join(' · ') });
+      for (const f of info.facts) facts.push(f);
+      if (facts.length) {
+        const wrap = h('div', { class: 'facts' });
+        for (const f of facts) wrap.append(h('span', { class: `fact${f.icon === 'warn' ? ' warn' : ''}` }, ic(f.icon === 'check' ? 'check' : f.icon, { size: 15, sw: 2.4 }), f.text));
+        body.append(wrap);
+      }
+    }
+
+    const rows = h('div');
+    const address = place.address || info?.address;
+    if (address) rows.append(copyRow('pin', address, 'Address'));
+    else if (reversing) rows.append(kv({ icon: 'pin', main: h('span', { class: 'skel', style: { display: 'inline-block', width: '60%', height: '14px' } }) }));
+    if (info) {
+      const hr = hoursRow(info);
+      if (hr) rows.append(hr);
+      for (const ph of info.phones.slice(0, 3)) rows.append(kv({ icon: 'phone', main: ph, href: `tel:${ph.replace(/[^\d+]/g, '')}` }));
+      if (info.website) rows.append(kv({ icon: 'globe', main: info.websiteLabel, href: info.website, newTab: true }));
+      if (info.email) rows.append(kv({ icon: 'mail', main: info.email, href: `mailto:${info.email}` }));
+      if (info.operator && info.operator !== place.name) rows.append(kv({ icon: 'info', main: info.operator, sub: 'Operator' }));
+    }
+    const olc = encodeOLC(place.lat, place.lon);
+    rows.append(copyRow('crosshair', olc, 'Plus code', 'Plus code'));
+    rows.append(copyRow('mappin', formatCoord(place.lat, place.lon), 'Coordinates', 'Latitude, longitude'));
+    if (place.osmType && place.osmId) {
+      rows.append(kv({ icon: 'edit', main: 'Edit on OpenStreetMap', sub: 'Fix a wrong or missing detail for everyone', href: `https://www.openstreetmap.org/${place.osmType}/${place.osmId}`, newTab: true, end: ic('external', { size: 18 }) }));
+    }
+    body.append(rows);
+
+    if (d?.error) {
+      body.append(h('div', { class: 'notice' }, ic('info', { size: 20 }), h('span', null, "Couldn't load more details."), h('button', { type: 'button', onClick: () => load() }, 'Retry')));
+    }
+    body.append(h('div', { class: 'about', style: { paddingTop: '14px' } }, h('div', { class: 'src' }, 'Place data © OpenStreetMap contributors')));
+    drawHeader(info);
+    drawActions(info);
+  }
+
+  function skeleton() {
+    body.replaceChildren(h('div', { style: { padding: '8px 16px' }, 'aria-hidden': 'true' },
+      ...[70, 45, 60].map((w) => h('div', { class: 'skel', style: { height: '14px', width: `${w}%`, margin: '12px 0' } }))));
+  }
+
+  async function load() {
+    skeleton();
+    try {
+      const d = await fetchDetails(place, { signal: ctl.signal });
+      if (d.resolved) {
+        place = { ...place, id: d.resolved.id, osmType: d.resolved.osmType, osmId: d.resolved.osmId, address: place.address || d.resolved.address || '' };
+        if (place.kind === 'generic' || place.source === 'map') { place.kind = d.resolved.kind || place.kind; place.label = d.resolved.label || place.label; }
+        if (d.info?.name && (place.unnamed || !place.name)) place.name = d.info.name;
+        ctx.state.place = place;
+      }
+      drawDetails(d);
+      maybeReverse();
+    } catch (e) {
+      if (isAbort(e)) return;
+      drawDetails({ error: true });
+    }
+  }
+
+  async function maybeReverse() {
+    if (place.address || place.reversed) return;
+    const group = kindInfo(place.kind).group;
+    if (!place.isPin && group === 'place') return;
+    place.reversed = true;
+    reversing = true;
+    if (lastDetails) drawDetails(lastDetails);
+    try {
+      const r = await reverseGeocode(place.lat, place.lon, { signal: ctl.signal });
+      reversing = false;
+      if (r.address) place = { ...place, address: r.address };
+      ctx.state.place = place;
+    } catch (e) {
+      reversing = false;
+      if (isAbort(e)) return;
+      console.warn(e);
+    }
+    drawDetails(lastDetails || { info: lastInfo });
+  }
+
+  // header first, so the card is useful immediately
+  drawHeader(null);
+  drawActions(null);
+  if (place.isPin) {
+    drawDetails({ info: null });
+    maybeReverse();
+  } else load();
+
+  unsubs.push(on('saved', () => drawActions(lastInfo)));
+  unsubs.push(ctx.loc.on('fix', () => drawHeader(lastInfo)));
+
+  return {
+    el, snap: 'half', peek: 188,
+    onShow() {
+      if (params.fly === false) return;
+      if (params.fly === 'pan') ctx.map.goTo(place.lon, place.lat, { duration: 500 });
+      else ctx.map.focus(place);
+    },
+    dispose() {
+      ctl.abort();
+      unsubs.forEach((u) => u());
+      ctx.map.setIsochrone(null);
+      ctx.map.setPlace(null);
+    },
+  };
+}

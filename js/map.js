@@ -1,0 +1,640 @@
+// The map controller. Wraps MapLibre GL JS and owns everything drawn on the map: the restyled
+// basemap, route lines, search-result pins, the selected-place pin, the "you are here" puck,
+// reachable-area polygons and the measuring tool.
+//
+// Overlays are GeoJSON sources plus layers that are re-created every time the style is rebuilt
+// (theme, satellite and so on), from state kept here. DOM markers are not part of the style, so
+// they survive a rebuild untouched.
+
+import { CONFIG } from './config.js';
+import { getJSON } from './net.js';
+import { buildStyle, labelAnchor, FALLBACK_STYLE } from './mapstyle.js';
+import { GROUP_COLORS, KINDS, OMT_CLASS_TO_KIND, kindInfo, labelFor, poiImages } from './kinds.js';
+import { makeBadge, makeRouteArrow, icon } from './ui/icons.js';
+import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, snapToRoute, pointAlong, sliceLine, fitCamera } from './geo.js';
+import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
+import { fmtDuration } from './format.js';
+
+const EMPTY = { type: 'FeatureCollection', features: [] };
+const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus'];
+const LABEL_LAYERS = ['label_city_capital', 'label_city', 'label_town', 'label_village', 'label_other', 'label_state', 'label_country_1', 'label_country_2', 'label_country_3', 'airport'];
+const LABEL_KIND = { label_city_capital: 'city', label_city: 'city', label_town: 'town', label_village: 'village', label_other: 'suburb', label_state: 'state', label_country_1: 'country', label_country_2: 'country', label_country_3: 'country', airport: 'airport' };
+const ISO_COLORS = ['#12b886', '#fab005', '#fd7e14', '#e03131', '#9c36b5'];
+
+function routePalette(theme, satellite) {
+  if (satellite) return { sel: '#4d94ff', selCasing: '#ffffff', alt: '#c9d2e3', altCasing: '#2a3342', done: '#9aa7bd' };
+  if (theme === 'dark') return { sel: '#5b9bff', selCasing: '#0b2a66', alt: '#7c879b', altCasing: '#262d38', done: '#6b7689' };
+  return { sel: '#2f7bff', selCasing: '#1450c4', alt: '#a4afc2', altCasing: '#6f7c93', done: '#9aa7bd' };
+}
+
+const lineWidth = (a, b, c, d) => ['interpolate', ['linear'], ['zoom'], 5, a, 11, b, 15, c, 19, d];
+
+export class MapView extends Emitter {
+  /** @param opts { style: {...style options}, getInsets: () => ({top,right,bottom,left}), center, zoom } */
+  static async create(container, opts = {}) {
+    const ml = await window.__ml;
+    const view = new MapView(ml, container, opts);
+    await view.init();
+    return view;
+  }
+
+  constructor(ml, container, opts) {
+    super();
+    this.ml = ml;
+    this.container = container;
+    this.opts = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, terrain3d: false, rail: false, globe: false, ...(opts.style || {}) };
+    this.getInsets = opts.getInsets || (() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
+    this.start = { center: opts.center || [78.96, 22.59], zoom: opts.zoom ?? 4.4 };
+    this.units = opts.units || 'metric';
+    this.data = {};            // overlay source id -> latest GeoJSON
+    this.routes = [];          // routes on the map
+    this.selectedRouteId = null;
+    this.progress = 0;
+    this.styleReady = false;
+    this.degraded = false;
+    this.markers = { place: null, results: new Map(), wps: [], bubbles: [], me: null, measure: [] };
+    this.user = null;          // last position fix shown
+    this.userHeading = null;
+    this.userNav = false;
+    this.measuring = false;
+    this.errorCount = 0;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // setup
+
+  async loadBase() {
+    for (const timeout of [12000, 16000]) {
+      try { return await getJSON(CONFIG.style, { timeout }); } catch { /* try again once */ }
+    }
+    return null;
+  }
+
+  async init() {
+    this.base = await this.loadBase();
+    let style;
+    if (this.base) style = buildStyle(this.base, this.opts);
+    else { style = FALLBACK_STYLE; this.degraded = true; }
+
+    const ml = this.ml;
+    const map = new ml.Map({
+      container: this.container,
+      style,
+      center: this.start.center,
+      zoom: this.start.zoom,
+      minZoom: 1,
+      maxPitch: 80,
+      attributionControl: false,
+      fadeDuration: 120,
+      localIdeographFontFamily: "'Noto Sans','Noto Sans Devanagari',sans-serif",
+      canvasContextAttributes: { antialias: true },
+      dragRotate: true,
+      touchPitch: true,
+      pitchWithRotate: true,
+    });
+    this.map = map;
+    this.canvas = map.getCanvasContainer();
+
+    map.on('style.load', () => this._onStyleLoad());
+    map.on('styleimagemissing', (e) => this._onImageMissing(e.id));
+    map.on('click', (e) => this._onClick(e));
+    map.on('contextmenu', (e) => this._emitLongPress(e.lngLat, e.point));
+    map.on('movestart', (e) => { if (e.originalEvent) this.emit('userinteract'); });
+    map.on('moveend', () => this.emit('moveend', this.view()));
+    const rotate = frameThrottle(() => { this._refreshPuck(); this._updateScale(); this.emit('rotate', { bearing: map.getBearing(), pitch: map.getPitch() }); });
+    map.on('move', rotate);
+    map.on('error', (e) => this._onError(e));
+    map.on('mousemove', frameThrottle((e) => this._hover(e)));
+    this._bindLongPress();
+
+    await new Promise((resolve) => {
+      let done = false;
+      const fin = () => { if (!done) { done = true; resolve(); } };
+      map.once('load', fin);
+      setTimeout(fin, 15000);
+    });
+    if (map.isStyleLoaded() && !this.styleReady) this._onStyleLoad();
+    this._updateScale();
+  }
+
+  _onError(e) {
+    const msg = String(e?.error?.message || e?.message || '');
+    if (/AbortError|aborted/i.test(msg)) return;
+    this.errorCount++;
+    if (this.errorCount === 4 || this.errorCount % 25 === 0) this.emit('maperror', msg);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // style, images and overlays
+
+  _onStyleLoad() {
+    this.styleReady = true;
+    this._ensureImages();
+    this._addOverlays();
+    this._applyTerrain();
+    this._renderAll();
+    this.emit('style');
+  }
+
+  _ensureImages() {
+    const map = this.map;
+    if (!map.hasImage('disha-route-arrow')) map.addImage('disha-route-arrow', makeRouteArrow(32), { pixelRatio: 2 });
+  }
+
+  /** POI badge images are drawn on demand, the first time the map asks for one. */
+  _onImageMissing(id) {
+    const m = /^poi-([a-z]+)-([a-z]+)$/.exec(id);
+    if (!m || this.map.hasImage(id)) return;
+    const color = GROUP_COLORS[m[1]] || GROUP_COLORS.generic;
+    this.map.addImage(id, makeBadge(m[2], color, { px: 52 }), { pixelRatio: 2 });
+  }
+
+  _before() {
+    try { return labelAnchor(this.map.getStyle().layers); } catch { return undefined; }
+  }
+
+  _addOverlays() {
+    const map = this.map;
+    const sat = this.opts.basemap === 'satellite';
+    const C = routePalette(this.opts.theme, sat);
+    const sources = {
+      'd-route-alt': { type: 'geojson', data: EMPTY },
+      'd-route': { type: 'geojson', data: EMPTY, lineMetrics: true },
+      'd-iso': { type: 'geojson', data: EMPTY },
+      'd-measure': { type: 'geojson', data: EMPTY },
+      'd-acc': { type: 'geojson', data: EMPTY },
+    };
+    for (const [id, def] of Object.entries(sources)) if (!map.getSource(id)) map.addSource(id, def);
+    const before = this._before();
+    const add = (layer) => { if (!map.getLayer(layer.id)) map.addLayer(layer, before); };
+    const round = { 'line-join': 'round', 'line-cap': 'round' };
+
+    add({ id: 'd-acc-fill', type: 'fill', source: 'd-acc', paint: { 'fill-color': '#1a6df0', 'fill-opacity': 0.12 } });
+    add({ id: 'd-iso-fill', type: 'fill', source: 'd-iso', paint: { 'fill-color': ['get', '_c'], 'fill-opacity': 0.2 } });
+    add({ id: 'd-iso-line', type: 'line', source: 'd-iso', layout: round, paint: { 'line-color': ['get', '_c'], 'line-width': 2.2, 'line-opacity': 0.95 } });
+    add({ id: 'd-route-alt-casing', type: 'line', source: 'd-route-alt', layout: round, paint: { 'line-color': C.altCasing, 'line-width': lineWidth(3, 6, 10, 15) } });
+    add({ id: 'd-route-alt', type: 'line', source: 'd-route-alt', layout: round, paint: { 'line-color': C.alt, 'line-width': lineWidth(1.8, 3.6, 6.4, 10) } });
+    add({ id: 'd-route-casing', type: 'line', source: 'd-route', layout: round, paint: { 'line-color': C.selCasing, 'line-width': lineWidth(5, 8, 12, 18) } });
+    add({ id: 'd-route', type: 'line', source: 'd-route', layout: round, paint: { 'line-gradient': this._gradient(this.progress, C), 'line-width': lineWidth(3, 5.4, 8, 12) } });
+    add({
+      id: 'd-route-arrows', type: 'symbol', source: 'd-route',
+      layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'icon-image': 'disha-route-arrow', 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.4, 18, 0.7], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.95] },
+    });
+    add({ id: 'd-measure-line', type: 'line', source: 'd-measure', layout: round, filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#e8590c', 'line-width': 3.5, 'line-dasharray': [1.5, 1.2] } });
+  }
+
+  _gradient(p, C = routePalette(this.opts.theme, this.opts.basemap === 'satellite')) {
+    if (!(p > 0.0005)) return ['interpolate', ['linear'], ['line-progress'], 0, C.sel, 1, C.sel];
+    return ['step', ['line-progress'], C.done, Math.min(p, 0.9999), C.sel];
+  }
+
+  _setData(id, fc) {
+    this.data[id] = fc;
+    if (!this.styleReady) return;
+    const src = this.map.getSource(id);
+    if (src) src.setData(fc);
+  }
+
+  _renderAll() {
+    for (const [id, fc] of Object.entries(this.data)) {
+      const src = this.map.getSource(id);
+      if (src) src.setData(fc);
+    }
+  }
+
+  _applyTerrain() {
+    if (!this.styleReady || this.degraded) return;
+    try {
+      if (this.opts.terrain3d && this.opts.basemap !== undefined) this.map.setTerrain({ source: 'disha-dem', exaggeration: 1.25 });
+      else this.map.setTerrain(null);
+    } catch { /* terrain source not ready yet */ }
+  }
+
+  /** Change theme, basemap, language or layers. Cheap toggles are applied in place. */
+  setStyleOptions(partial) {
+    const prev = this.opts;
+    const next = { ...prev, ...partial };
+    this.opts = next;
+    if (this.degraded) return;
+    const rebuild = ['theme', 'basemap', 'lang', 'globe'].some((k) => prev[k] !== next[k]);
+    if (rebuild) {
+      this.styleReady = false;
+      this.map.setStyle(buildStyle(this.base, next), { diff: false });
+      return;
+    }
+    const map = this.map;
+    const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
+    const sat = next.basemap === 'satellite';
+    if (prev.hillshade !== next.hillshade) vis('disha-hillshade', next.hillshade && !sat);
+    if (prev.rail !== next.rail) vis('disha-rail', next.rail);
+    if (prev.buildings3d !== next.buildings3d && !sat) vis('building-3d', next.buildings3d);
+    if (prev.terrain3d !== next.terrain3d) this._applyTerrain();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // camera
+
+  view() {
+    const b = this.map.getBounds();
+    const c = this.map.getCenter();
+    return { center: [c.lng, c.lat], zoom: this.map.getZoom(), bearing: this.map.getBearing(), pitch: this.map.getPitch(), bbox: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] };
+  }
+
+  padding(extra = {}) {
+    const i = this.getInsets();
+    return { top: (i.top || 0) + (extra.top || 0), right: (i.right || 0) + (extra.right || 0), bottom: (i.bottom || 0) + (extra.bottom || 0), left: (i.left || 0) + (extra.left || 0) };
+  }
+
+  jumpTo(center, zoom) {
+    if (!center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) return;
+    this.map.jumpTo({ center, zoom, padding: this.padding() });
+  }
+
+  /** Centre on a point; flies when the trip is long, eases when it is short. */
+  goTo(lon, lat, { zoom, minZoom, duration = 800, bearing, pitch, padding } = {}) {
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+    const map = this.map;
+    const cur = map.getZoom();
+    let z = zoom ?? cur;
+    if (minZoom !== undefined) z = Math.max(z, minZoom);
+    const opts = { center: [lon, lat], zoom: z, padding: padding || this.padding(), duration };
+    if (bearing !== undefined) opts.bearing = bearing;
+    if (pitch !== undefined) opts.pitch = pitch;
+    const far = haversine(map.getCenter().lat, map.getCenter().lng, lat, lon) > 40000 || Math.abs(z - cur) > 4;
+    if (far && duration > 0) map.flyTo({ ...opts, curve: 1.5, speed: 1.2 }); else map.easeTo(opts);
+  }
+
+  /**
+   * Show a box. `padding` is the total padding around it (default: the UI insets plus a margin).
+   * The camera is worked out here rather than by fitBounds, which also counts any padding the
+   * camera already has from an earlier move and would end up off-centre and too far out.
+   */
+  fitBBox(bbox, { maxZoom = 17, duration = 800, padding, minSpan = 0.003 } = {}) {
+    const b = padBBox(bbox, minSpan);
+    const pad = padding || this.padding({ top: 24, bottom: 24, left: 24, right: 24 });
+    const bearing = this.map.getBearing();
+    const cam = fitCamera(b, { width: this.container.clientWidth, height: this.container.clientHeight, padding: pad, bearing, maxZoom });
+    this.map.easeTo({ center: cam.center, zoom: cam.zoom, padding: pad, bearing, pitch: this.map.getPitch(), duration });
+  }
+
+  fitCoords(coords, opts) { if (coords.length) this.fitBBox(bboxOf(coords), opts); }
+
+  /** Bring a place into view: whole area for cities, close zoom for shops and addresses. */
+  focus(place, { zoom = 16.5, duration = 800 } = {}) {
+    const e = place.extent;
+    if (e && e[2] - e[0] > 0.004 && e[3] - e[1] > 0.004) this.fitBBox(e, { maxZoom: 15.5, duration });
+    else this.goTo(place.lon, place.lat, { minZoom: zoom, duration });
+  }
+
+  ease(opts) { this.map.easeTo(opts); }
+  stop() { this.map.stop(); }
+  zoomBy(d) { this.map.easeTo({ zoom: this.map.getZoom() + d, duration: 250, padding: this.padding() }); }
+  resetNorth() { this.map.easeTo({ bearing: 0, pitch: 0, duration: 500 }); }
+  toggleTilt() {
+    const p = this.map.getPitch();
+    this.map.easeTo({ pitch: p > 5 ? 0 : 62, duration: 600 });
+    return p <= 5;
+  }
+  resize() { this.map?.resize(); }
+
+  // ---------------------------------------------------------------------------------------------
+  // interaction
+
+  _bindLongPress() {
+    const el = this.canvas;
+    let lp = null;
+    const cancel = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
+    el.addEventListener('touchstart', (e) => {
+      cancel();
+      if (e.touches.length !== 1 || e.target.closest('.mk')) return;
+      const t = e.touches[0];
+      lp = { x: t.clientX, y: t.clientY, t: setTimeout(() => {
+        const r = el.getBoundingClientRect();
+        const pt = [lp.x - r.left, lp.y - r.top];
+        lp = null;
+        this._emitLongPress(this.map.unproject(pt), { x: pt[0], y: pt[1] });
+      }, 560) };
+    }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      if (!lp) return;
+      const t = e.touches[0];
+      if (Math.hypot(t.clientX - lp.x, t.clientY - lp.y) > 9 || e.touches.length > 1) cancel();
+    }, { passive: true });
+    el.addEventListener('touchend', cancel, { passive: true });
+    el.addEventListener('touchcancel', cancel, { passive: true });
+  }
+
+  _emitLongPress(lngLat, point) {
+    if (this.measuring || !lngLat || !Number.isFinite(lngLat.lng) || !Number.isFinite(lngLat.lat)) return;
+    haptic(18);
+    this._lastLong = Date.now();
+    this.emit('longpress', { lon: lngLat.lng, lat: lngLat.lat, point });
+  }
+
+  _existing(ids) { return ids.filter((id) => this.map.getLayer(id)); }
+
+  _hover(e) {
+    if (this.measuring || !this.styleReady) return;
+    const ids = this._existing([...POI_LAYERS, 'd-route-alt', ...LABEL_LAYERS.slice(0, 6)]);
+    if (!ids.length) return;
+    const p = e.point;
+    const hit = this.map.queryRenderedFeatures([[p.x - 6, p.y - 6], [p.x + 6, p.y + 6]], { layers: ids });
+    this.map.getCanvas().style.cursor = hit.length ? 'pointer' : '';
+  }
+
+  setMeasuring(on) {
+    this.measuring = !!on;
+    this.map.getCanvas().style.cursor = on ? 'crosshair' : '';
+  }
+
+  _onClick(e) {
+    if (Date.now() - (this._markerClick || 0) < 120 || Date.now() - (this._lastLong || 0) < 400) return;
+    const { lng, lat } = e.lngLat;
+    if (this.measuring) { this.emit('measure-point', { lon: lng, lat }); return; }
+    if (!this.styleReady) return;
+    const p = e.point;
+    const box = (r) => [[p.x - r, p.y - r], [p.x + r, p.y + r]];
+
+    const altIds = this._existing(['d-route-alt']);
+    if (altIds.length) {
+      const alt = this.map.queryRenderedFeatures(box(10), { layers: altIds });
+      if (alt.length) { this.emit('route-click', alt[0].properties.id); return; }
+    }
+
+    const poiIds = this._existing(POI_LAYERS);
+    if (poiIds.length) {
+      const hits = this.map.queryRenderedFeatures(box(15), { layers: poiIds });
+      const place = this._poiPlace(hits, p);
+      if (place) { this.emit('poi', place); return; }
+    }
+    const labelIds = this._existing(LABEL_LAYERS);
+    if (labelIds.length) {
+      const hits = this.map.queryRenderedFeatures(box(10), { layers: labelIds });
+      const f = hits.find((x) => x.properties && (x.properties.name || x.properties['name:latin'] || x.properties.name_en));
+      if (f) {
+        const pr = f.properties;
+        const kind = LABEL_KIND[f.layer.id] || 'locality';
+        const c = f.geometry.type === 'Point' ? f.geometry.coordinates : [lng, lat];
+        const name = pr.name_en || pr['name:latin'] || pr.name;
+        this.emit('place-label', { id: `l:${c[0].toFixed(4)},${c[1].toFixed(4)}`, name, lon: c[0], lat: c[1], kind, label: labelFor(kind), source: 'map' });
+        return;
+      }
+    }
+    this.emit('empty-click', { lon: lng, lat });
+  }
+
+  /** The tapped POI feature nearest to the tap, as a Place. */
+  _poiPlace(features, point) {
+    let best = null, bestD = Infinity;
+    for (const f of features) {
+      if (f.geometry?.type !== 'Point') continue;
+      const pr = f.properties || {};
+      const px = this.map.project(f.geometry.coordinates);
+      const d = Math.hypot(px.x - point.x, px.y - point.y);
+      if (d < bestD) { bestD = d; best = f; }
+    }
+    if (!best) return null;
+    const pr = best.properties || {};
+    const [lon, lat] = best.geometry.coordinates;
+    const kind = OMT_CLASS_TO_KIND[pr.class] || 'generic';
+    const name = pr.name_en || pr['name:latin'] || pr.name || '';
+    const label = labelFor(kind, pr.subclass ? { [pr.class]: pr.subclass } : {});
+    return { id: `m:${lon.toFixed(5)},${lat.toFixed(5)}`, name: name || label, address: '', lat, lon, kind, label: pr.subclass === 'hindu' ? 'Hindu temple' : label, osmType: null, osmId: null, extent: null, source: 'map', unnamed: !name, rawName: pr.name || '' };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // markers
+
+  _mk(inner, lngLat, { anchor = 'center', draggable = false, offset } = {}) {
+    const root = h('div', { class: 'mk' }, inner);
+    const marker = new this.ml.Marker({ element: root, anchor, draggable, offset }).setLngLat(lngLat).addTo(this.map);
+    return { marker, root, inner };
+  }
+
+  _pinEl(kindId, { small = false, color } = {}) {
+    const info = kindInfo(kindId);
+    const fill = color || info.color;
+    const el = h('div', { class: `mk-pin${small ? ' sm' : ''}` });
+    el.innerHTML = `<svg class="shape" viewBox="0 0 38 46" aria-hidden="true"><path d="M19 1.4C9.5 1.4 2.2 8.7 2.2 17.8c0 12.1 13.7 24 16.2 26.1.4.4 1 .4 1.4 0 2.5-2.1 16-14 16-26.1C35.8 8.7 28.5 1.4 19 1.4z" fill="${fill}" stroke="#fff" stroke-width="2"/></svg>`;
+    el.append(ic(info.icon, { size: small ? 15 : 19, sw: 2.2 }));
+    return el;
+  }
+
+  /** The selected place: one big pin. */
+  setPlace(place) {
+    if (this.markers.place) { this.markers.place.marker.remove(); this.markers.place = null; }
+    for (const [, r] of this.markers.results) r.inner.classList.remove('hide');
+    if (!place) return;
+    const kind = place.isPin ? 'generic' : place.kind;
+    const inner = this._pinEl(kind, { color: place.isPin ? '#e5484d' : undefined });
+    const m = this._mk(inner, [place.lon, place.lat], { anchor: 'bottom' });
+    this.markers.place = m;
+    const hidden = this.markers.results.get(place.id);
+    if (hidden) hidden.inner.classList.add('hide');
+  }
+
+  /** Search results as small pins. Clicking one emits 'result'. */
+  setResults(places) {
+    for (const [, r] of this.markers.results) r.marker.remove();
+    this.markers.results.clear();
+    for (const p of places || []) {
+      const inner = this._pinEl(p.kind, { small: true });
+      const m = this._mk(inner, [p.lon, p.lat], { anchor: 'bottom' });
+      m.root.title = p.name || p.label || '';
+      m.root.addEventListener('click', (e) => { e.stopPropagation(); this._markerClick = Date.now(); this.emit('result', p); });
+      this.markers.results.set(p.id, m);
+    }
+  }
+
+  setActiveResult(id) {
+    for (const [pid, r] of this.markers.results) r.root.style.zIndex = pid === id ? '5' : '';
+  }
+
+  /** Start, stops and destination of a route. Dragging one emits 'wp-drag' { index, lon, lat }. */
+  setWaypoints(wps, { draggable = true } = {}) {
+    for (const m of this.markers.wps) m.marker.remove();
+    this.markers.wps = [];
+    (wps || []).forEach((w, i) => {
+      if (!w || !Number.isFinite(w.lat)) return;
+      const last = i === wps.length - 1;
+      let inner;
+      if (last) inner = this._pinEl('generic', { color: '#e5484d' });
+      else inner = h('div', { class: `mk-wp${i === 0 ? '' : ' mid'}` });
+      const m = this._mk(inner, [w.lon, w.lat], { anchor: last ? 'bottom' : 'center', draggable: draggable && !w.isMe });
+      m.marker.on('dragend', () => { const p = m.marker.getLngLat(); this.emit('wp-drag', { index: i, lon: p.lng, lat: p.lat }); });
+      this.markers.wps.push(m);
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // routes
+
+  /** Draw routes; `selectedId` is the highlighted one. Others are drawn muted and can be tapped. */
+  setRoutes(routes, selectedId, { bubbles = true } = {}) {
+    this.routes = routes || [];
+    this.selectedRouteId = selectedId || (this.routes[0] && this.routes[0].id) || null;
+    const sel = this.routes.find((r) => r.id === this.selectedRouteId);
+    this.progress = 0;
+    this._setData('d-route', sel ? { type: 'Feature', properties: { id: sel.id }, geometry: { type: 'LineString', coordinates: sel.coords } } : EMPTY);
+    this._setData('d-route-alt', {
+      type: 'FeatureCollection',
+      features: this.routes.filter((r) => r !== sel).map((r) => ({ type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates: r.coords } })),
+    });
+    if (this.styleReady && this.map.getLayer('d-route')) this.map.setPaintProperty('d-route', 'line-gradient', this._gradient(0));
+    this._drawBubbles(bubbles);
+  }
+
+  clearRoutes() {
+    this.routes = [];
+    this.selectedRouteId = null;
+    this.progress = 0;
+    this._setData('d-route', EMPTY);
+    this._setData('d-route-alt', EMPTY);
+    this._drawBubbles(false);
+  }
+
+  /** Grey out the part of the selected route that has been driven. */
+  setRouteProgress(fraction) {
+    const p = Math.max(0, Math.min(0.999, fraction || 0));
+    if (Math.abs(p - this.progress) < 0.0004) return;
+    this.progress = p;
+    if (this.styleReady && this.map.getLayer('d-route')) this.map.setPaintProperty('d-route', 'line-gradient', this._gradient(p));
+  }
+
+  _drawBubbles(on) {
+    for (const m of this.markers.bubbles) m.marker.remove();
+    this.markers.bubbles = [];
+    if (!on || this.routes.length < 1) return;
+    const best = Math.min(...this.routes.map((r) => r.duration));
+    this.routes.forEach((r) => {
+      const at = bubbleSpot(r, this.routes);
+      const selected = r.id === this.selectedRouteId;
+      const inner = h('div', { class: `mk-bubble${selected ? ' sel' : ''}` }, fmtDuration(r.duration));
+      if (!selected && r.duration - best >= 60) inner.append(h('span', { class: 'sub' }, `+${Math.round((r.duration - best) / 60)}`));
+      const m = this._mk(inner, at, { anchor: 'center' });
+      m.root.addEventListener('click', (e) => { e.stopPropagation(); this._markerClick = Date.now(); this.emit('route-click', r.id); });
+      this.markers.bubbles.push(m);
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // reachable area, measuring
+
+  /** `fc` is Valhalla's isochrone GeoJSON; contours are coloured from near (green) to far. */
+  setIsochrone(fc) {
+    if (!fc || !fc.features) { this._setData('d-iso', EMPTY); return; }
+    const feats = fc.features.filter((f) => f.geometry && /Polygon/.test(f.geometry.type)).map((f) => ({ ...f }));
+    feats.sort((a, b) => (b.properties?.contour || 0) - (a.properties?.contour || 0));
+    const mins = [...new Set(feats.map((f) => f.properties?.contour))].sort((a, b) => a - b);
+    for (const f of feats) f.properties = { ...f.properties, _c: ISO_COLORS[Math.min(mins.indexOf(f.properties?.contour), ISO_COLORS.length - 1)] };
+    this._setData('d-iso', { type: 'FeatureCollection', features: feats });
+  }
+
+  /** Points of the measuring tool; draws the dashed line and numbered handles. */
+  setMeasure(points) {
+    for (const m of this.markers.measure) m.marker.remove();
+    this.markers.measure = [];
+    const line = points.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map((p) => [p.lon, p.lat]) } }] : [];
+    this._setData('d-measure', { type: 'FeatureCollection', features: line });
+    points.forEach((p, i) => {
+      const m = this._mk(h('div', { class: 'mk-measure', title: `Point ${i + 1}` }), [p.lon, p.lat]);
+      this.markers.measure.push(m);
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // "you are here"
+
+  /** Show or move the position puck. fix = { lat, lon, accuracy, heading } or null to remove. */
+  setUser(fix, { nav = false } = {}) {
+    if (!fix) {
+      this.markers.me?.marker.remove();
+      this.markers.me = null;
+      this.user = null;
+      this._setData('d-acc', EMPTY);
+      return;
+    }
+    this.user = fix;
+    this.userNav = nav;
+    if (!this.markers.me) {
+      const inner = h('div', { class: 'mk-me' }, h('div', { class: 'pulse' }), h('div', { class: 'cone' }), h('div', { class: 'dot' }), h('div', { class: 'arrow', html: icon('navigate', { size: 20, sw: 1.5 }) }));
+      this.markers.me = this._mk(inner, [fix.lon, fix.lat], { anchor: 'center' });
+      this.markers.me.root.style.zIndex = '4';
+      this.markers.me.root.style.pointerEvents = 'none';
+    } else {
+      this.markers.me.marker.setLngLat([fix.lon, fix.lat]);
+    }
+    const el = this.markers.me.inner;
+    el.classList.toggle('nav', nav);
+    if (Number.isFinite(fix.heading)) this.userHeading = fix.heading;
+    this._refreshPuck();
+    const acc = fix.accuracy;
+    if (acc && acc > 25 && !nav) {
+      this._setData('d-acc', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circlePolygon(fix.lat, fix.lon, Math.min(acc, 2000), 40)] } });
+    } else if (this.data['d-acc'] !== EMPTY) this._setData('d-acc', EMPTY);
+  }
+
+  setUserHeading(deg) {
+    this.userHeading = Number.isFinite(deg) ? deg : null;
+    this._refreshPuck();
+  }
+
+  _refreshPuck() {
+    const me = this.markers.me;
+    if (!me) return;
+    const has = Number.isFinite(this.userHeading);
+    me.inner.classList.toggle('has-heading', has);
+    if (has) me.inner.style.setProperty('--hdg', `${(this.userHeading - this.map.getBearing()).toFixed(1)}deg`);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // scale bar
+
+  _updateScale() {
+    const el = document.getElementById('scale');
+    if (!el || !this.map) return;
+    const lat = this.map.getCenter().lat;
+    const z = this.map.getZoom();
+    if (z < 2) { el.hidden = true; return; }
+    const mpp = metersPerPixel(lat, z);
+    const maxPx = 96;
+    const maxM = mpp * maxPx;
+    let meters, label;
+    if (this.units === 'imperial') {
+      const maxFt = maxM * 3.28084;
+      if (maxFt >= 5280 / 2) { const mi = niceLength(maxFt / 5280); meters = mi * 1609.344; label = `${mi} mi`; }
+      else { const ft = niceLength(maxFt); meters = ft / 3.28084; label = `${ft} ft`; }
+    } else {
+      const n = niceLength(maxM);
+      meters = n;
+      label = n >= 1000 ? `${n / 1000} km` : `${n} m`;
+    }
+    el.hidden = false;
+    el.style.width = `${Math.round(meters / mpp) + 12}px`;
+    el.textContent = label;
+  }
+
+  setUnits(units) { this.units = units; this._updateScale(); }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+/** Where to put a route's time bubble: the sampled point farthest from the other routes. */
+export function bubbleSpot(route, all) {
+  const coords = route.coords, cum = route.cum;
+  const total = cum[cum.length - 1];
+  if (all.length < 2 || !(total > 0)) return pointAlong(coords, cum, total / 2).coord;
+  const others = all.filter((r) => r !== route);
+  let best = null, bestScore = -1;
+  for (let f = 0.25; f <= 0.76; f += 0.0625) {
+    const p = pointAlong(coords, cum, total * f).coord;
+    let nearest = Infinity;
+    for (const o of others) {
+      const s = snapToRoute(o.coords, o.cum, p[1], p[0]);
+      if (s && s.dist < nearest) nearest = s.dist;
+    }
+    if (nearest > bestScore) { bestScore = nearest; best = p; }
+  }
+  return best || pointAlong(coords, cum, total / 2).coord;
+}

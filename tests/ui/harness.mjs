@@ -1,0 +1,125 @@
+// Browser test harness: serves the repo over http, replaces MapLibre with the stub and every
+// online service with fixtures, and gives scenarios a page plus an error log.
+//
+//   node tests/ui/smoke.mjs            (needs Playwright and Chrome; set CHROME_PATH if needed)
+
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import * as fx from './fixtures.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT = path.resolve(HERE, '../..');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
+};
+
+export function serve() {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    let file = path.join(ROOT, decodeURIComponent(url.pathname));
+    if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    if (!fs.existsSync(file)) { res.writeHead(404).end('not found'); return; }
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
+}
+
+export async function launch() {
+  let pw;
+  try { pw = await import('playwright'); } catch { pw = createRequire('/opt/npm-tools/')('playwright'); }
+  const chromium = pw.chromium || pw.default?.chromium;
+  return chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+}
+
+const STUB_JS = fs.readFileSync(path.join(HERE, 'stub-maplibre.js'), 'utf8');
+const MAPLIBRE_CSS = '.maplibregl-map{overflow:hidden;position:relative}.maplibregl-canvas-container{position:absolute;inset:0}.maplibregl-canvas{position:absolute;left:0;top:0}.maplibregl-marker{position:absolute;top:0;left:0;will-change:transform}';
+
+// Instruction speech is recorded instead of played.
+const INIT_SCRIPT = `
+  window.__spoken = [];
+  try {
+    const s = window.speechSynthesis;
+    if (s) {
+      s.speak = (u) => { window.__spoken.push(u.text); setTimeout(() => { try { u.onend && u.onend(new Event('end')); } catch (e) {} }, 5); };
+      s.cancel = () => {};
+      s.getVoices = () => [];
+    }
+  } catch (e) {}
+`;
+
+export function newState() {
+  return { requests: [], fail: {}, delay: 0 };
+}
+
+async function installMocks(context, state) {
+  await context.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const host = url.hostname;
+    state.requests.push(`${req.method()} ${host}${url.pathname}`);
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (obj, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(obj) });
+    const fail = (key) => state.fail[key] && state.fail[key] > 0 && (state.fail[key]--, true);
+    if (state.delay) await new Promise((r) => setTimeout(r, state.delay));
+
+    if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.js')) return route.fulfill({ contentType: 'text/javascript', body: STUB_JS });
+    if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.css')) return route.fulfill({ contentType: 'text/css', body: MAPLIBRE_CSS });
+    if (host === 'tiles.openfreemap.org') return fail('style') ? route.fulfill({ status: 503, body: 'down' }) : json(fx.LIBERTY_STYLE());
+    if (host === 'photon.komoot.io') {
+      if (fail('photon')) return json({ message: 'boom' }, 500);
+      return url.pathname.startsWith('/api') ? json(fx.photon(url)) : json({ features: [] });
+    }
+    if (host === 'nominatim.openstreetmap.org') {
+      if (fail('nominatim')) return json({ error: 'down' }, 500);
+      return url.pathname.startsWith('/reverse') ? json(fx.nominatimReverse(url)) : json([]);
+    }
+    if (host === 'valhalla1.openstreetmap.de') {
+      if (fail('valhalla')) return json({ error: 'down' }, 500);
+      if (url.pathname === '/route') return json(fx.valhallaRoute(url));
+      if (url.pathname === '/isochrone') return json(fx.valhallaIsochrone(url));
+    }
+    if (/overpass/.test(host)) {
+      if (fail('overpass')) return json({ error: 'busy' }, 429);
+      return json(fx.overpass(req.postData() || ''));
+    }
+    if (/wikipedia\.org$/.test(host)) return url.pathname.includes('/page/summary/') ? json(fx.wikipediaSummary(url.pathname.split('/page/summary/')[1])) : json({}, 404);
+    if (/wikidata|wikimedia/.test(host) && !/\.(png|jpe?g|webp)$/i.test(url.pathname)) return json({ entities: {}, query: { pages: {} } });
+    if (/\.(png|jpe?g|webp)$/i.test(url.pathname) || /upload\.wikimedia/.test(host)) return route.fulfill({ contentType: 'image/png', body: fx.PNG });
+    return route.fulfill({ status: 204, headers: cors, body: '' });
+  });
+}
+
+export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+export const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false };
+
+/** A fresh browser context + page with mocks and an error collector. */
+export async function open(browser, base, { device = PHONE, state = newState(), path: p = '/', colorScheme = 'light', geolocation = { latitude: fx.CENTER.lat, longitude: fx.CENTER.lon, accuracy: 12 }, permissions = ['geolocation'] } = {}) {
+  const context = await browser.newContext({ ...device, locale: 'en-IN', timezoneId: 'Asia/Kolkata', colorScheme, geolocation, permissions });
+  await context.addInitScript(INIT_SCRIPT);
+  await installMocks(context, state);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}\n${(e.stack || '').split('\n').slice(0, 4).join('\n')}`));
+  page.on('console', (m) => {
+    const t = m.type();
+    if (t === 'error' || t === 'warning') {
+      const text = m.text();
+      if (/Failed to load resource/.test(text)) return;
+      errors.push(`console.${t}: ${text}`);
+    }
+  });
+  await page.goto(base + p, { waitUntil: 'domcontentloaded' });
+  return { page, context, errors, state };
+}
+
+export async function waitBoot(page) {
+  await page.waitForFunction(() => !document.getElementById('boot') || document.getElementById('boot').classList.contains('done'), null, { timeout: 8000 });
+  await page.waitForFunction(() => window.__stub && window.__stub.maps.length > 0, null, { timeout: 8000 });
+}

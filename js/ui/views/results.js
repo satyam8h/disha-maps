@@ -1,0 +1,144 @@
+// A list of places that match a category ("Petrol pumps") or a typed search ("biryani in Pune").
+// Pins for every result appear on the map; "Search this area" re-runs a category search after
+// the map has been moved.
+
+import { h, ic, button, toast } from '../dom.js';
+import { searchCategory, searchText } from '../../search.js';
+import { isAbort } from '../../net.js';
+import { haversine } from '../../geo.js';
+import { viewHead, placeRow, skeletonRows, emptyState } from '../parts.js';
+import { GROUP_COLORS } from '../../kinds.js';
+
+export default function results(ctx, params) {
+  const el = h('div', { class: 'view' });
+  const units = ctx.settings().units;
+  const cat = params.category || null;
+  let places = params.places || null;
+  let center = params.center;           // [lon, lat] the search was run around
+  let onlyOpen = !!params.onlyOpen;
+  let ctl = null;
+  let activeId = null;
+  let areaBtn = null;
+  const unsubs = [];
+
+  const listEl = h('div', { class: 'list' });
+  const body = h('div');
+  const head = viewHead({
+    title: params.title,
+    sub: '',
+    onBack: () => ctx.router.back(),
+    onClose: () => ctx.router.home(),
+  });
+  const subEl = head.querySelector('.view-sub');
+  const filters = h('div', { class: 'opt-row' });
+  el.append(head, filters, body);
+
+  function userPos() { return ctx.loc.last || null; }
+
+  function visible() { return places ? (onlyOpen ? places.filter((p) => p.hours && p.hours.state === 'open') : places) : []; }
+
+  function renderFilters() {
+    filters.replaceChildren();
+    if (!cat || !places || !places.some((p) => p.hours)) return;
+    filters.append(h('button', { type: 'button', class: `pill${onlyOpen ? ' on' : ''}`, onClick: () => { onlyOpen = !onlyOpen; params.onlyOpen = onlyOpen; renderFilters(); renderList(); showPins(); } },
+      ic('clock', { size: 18 }), h('span', null, 'Open now')));
+  }
+
+  function renderList() {
+    const list = visible();
+    body.replaceChildren();
+    if (!places) { body.append(skeletonRows(5)); subEl.textContent = 'Searching…'; return; }
+    const total = places.length;
+    subEl.textContent = total ? `${list.length} ${list.length === 1 ? 'place' : 'places'}${onlyOpen ? ' open now' : ''}` : '';
+    if (!list.length) {
+      body.append(emptyState('search', onlyOpen && total ? 'Nothing is open right now' : 'No matches here',
+        onlyOpen && total ? 'Turn off “Open now” to see all places.' : (cat ? 'Move or zoom the map and search this area again.' : 'Try different words, or check the spelling.')));
+      return;
+    }
+    listEl.replaceChildren();
+    const from = userPos();
+    for (const p of list) {
+      const dist = from ? haversine(from.lat, from.lon, p.lat, p.lon) : p.distance;
+      listEl.append(placeRow({ ...p, distance: dist }, { units, active: p.id === activeId, onClick: () => open(p) }));
+    }
+    body.append(listEl);
+  }
+
+  function showPins() {
+    ctx.showResults(visible());
+    ctx.map.setActiveResult(activeId);
+  }
+
+  function open(p) {
+    activeId = p.id;
+    ctx.openPlace(p, { fromResults: true });
+  }
+
+  function fail(e, retry) {
+    body.replaceChildren(emptyState('warn', "Couldn't load places",
+      'The map data service is busy or offline. Check your connection and try again.',
+      h('button', { type: 'button', class: 'btn primary', onClick: retry }, 'Try again')));
+    subEl.textContent = '';
+    if (e) console.warn(e);
+  }
+
+  async function run() {
+    ctl?.abort();
+    ctl = new AbortController();
+    places = null;
+    renderList();
+    const v = ctx.map.view();
+    try {
+      if (cat) {
+        center = center || v.center;
+        places = await searchCategory(cat, { bbox: v.bbox, center, signal: ctl.signal });
+      } else {
+        const at = userPos() ? [userPos().lon, userPos().lat] : v.center;
+        center = at;
+        places = await searchText(params.query, { lat: at[1], lon: at[0], signal: ctl.signal });
+      }
+      params.places = places;
+      params.center = center;
+      renderFilters();
+      renderList();
+      showPins();
+      if (places.length && !params.noFit) {
+        const pts = places.slice(0, 25).map((p) => [p.lon, p.lat]);
+        ctx.map.fitCoords(pts, { maxZoom: 16, padding: ctx.map.padding({ top: 20, bottom: 20, left: 24, right: 24 }) });
+      }
+    } catch (e) {
+      if (isAbort(e)) return;
+      fail(e, run);
+    }
+  }
+
+  // "Search this area" after the map has moved far from where the search ran
+  function watchMoves() {
+    if (!cat) return;
+    unsubs.push(ctx.map.on('moveend', (v) => {
+      if (!center || !places) return;
+      const moved = haversine(center[1], center[0], v.center[1], v.center[0]);
+      const span = haversine(v.bbox[1], v.bbox[0], v.bbox[3], v.bbox[2]) / 2.8;
+      const far = moved > Math.max(250, span * 0.45);
+      if (far && !areaBtn) {
+        areaBtn = h('button', { type: 'button', class: 'search-area', onClick: () => { removeArea(); params.center = null; center = null; params.noFit = true; run(); } }, ic('search', { size: 18 }), h('span', null, 'Search this area'));
+        document.getElementById('app').append(areaBtn);
+      } else if (!far) removeArea();
+    }));
+  }
+  function removeArea() { areaBtn?.remove(); areaBtn = null; }
+
+  unsubs.push(ctx.map.on('result', (p) => {
+    activeId = p.id;
+    open(p);
+  }));
+
+  if (places) { renderFilters(); renderList(); showPins(); }
+  else run();
+  watchMoves();
+
+  return {
+    el, snap: 'half', peek: 150, categoryId: cat ? cat.id : null,
+    dispose() { ctl?.abort(); removeArea(); unsubs.forEach((u) => u()); },
+  };
+}

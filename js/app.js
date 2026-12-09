@@ -1,0 +1,519 @@
+// Disha: wires everything together. Creates the map, the panel and the router, registers the
+// views, and connects map taps, the search box, location and settings to each other.
+
+import { CONFIG } from './config.js';
+import { MapView } from './map.js';
+import { Locator } from './geoloc.js';
+import { Panel } from './ui/sheet.js';
+import { Router } from './ui/router.js';
+import { SearchUI } from './ui/search-ui.js';
+import { Navigator } from './ui/nav.js';
+import { openLayers } from './ui/views/layers.js';
+import explore from './ui/views/explore.js';
+import results from './ui/views/results.js';
+import placeView from './ui/views/place.js';
+import directionsView, { toWaypoint } from './ui/views/directions.js';
+import saved from './ui/views/saved.js';
+import settingsView from './ui/views/settings.js';
+import { h, ic, toast, isDesktopLayout, frameThrottle } from './ui/dom.js';
+import { icon } from './ui/icons.js';
+import { CATEGORIES, GROUP_COLORS } from './kinds.js';
+import { parseLinkParams, fetchById } from './places.js';
+import { reverseGeocode, searchText } from './search.js';
+import { haversine } from './geo.js';
+import { fmtDistance } from './format.js';
+import { getSettings, setSetting, on, addRecent, getLastView, setLastView, pinId } from './storage.js';
+import { debounce, isAbort } from './net.js';
+
+const $ = (s) => document.querySelector(s);
+
+// ---------------------------------------------------------------------------------------------
+// theme
+
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+export function resolveTheme(setting) {
+  if (setting === 'dark') return 'dark';
+  if (setting === 'light') return 'light';
+  return darkQuery.matches ? 'dark' : 'light';
+}
+
+function applyTheme(setting) {
+  const t = resolveTheme(setting);
+  document.documentElement.dataset.theme = t;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#14161a' : '#ffffff');
+  return t;
+}
+
+function styleOptions(s, theme) {
+  return {
+    theme, basemap: s.basemap, lang: s.mapLang, buildings3d: s.buildings3d, hillshade: s.hillshade,
+    terrain3d: s.terrain3d, rail: s.rail, globe: s.globe,
+  };
+}
+
+function homeView() {
+  const last = getLastView();
+  if (last && Array.isArray(last.center) && Number.isFinite(last.zoom)) return last;
+  const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '');
+  return /Kolkata|Calcutta/.test(tz) ? CONFIG.homeViews.india : CONFIG.homeViews.world;
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export async function initApp() {
+  const settings0 = getSettings();
+  const theme0 = applyTheme(settings0.theme);
+
+  const ctx = {
+    settings: getSettings,
+    loc: new Locator(),
+    state: { place: null },
+    dir: null,
+    navActive: false,
+    toast,
+    topVisible: true,
+  };
+
+  // ---- controls icons ----
+  $('#c-layers').innerHTML = icon('layers', { size: 22 });
+  $('#c-zin').innerHTML = icon('plus', { size: 22 });
+  $('#c-zout').innerHTML = icon('minus', { size: 22 });
+  $('#c-compass').innerHTML = `<span class="needle">${icon('navigate', { size: 22, sw: 1.6 })}</span>`;
+  const locateBtn = $('#c-locate');
+
+  // ---- panel ----
+  const appEl = $('#app');
+  const topEl = $('#top');
+  ctx.panel = new Panel($('#panel'), $('#panel-scroll'), {
+    onChange: ({ snap, dragging, desktop }) => {
+      appEl.classList.toggle('sheet-drag', !!dragging);
+      topEl.classList.toggle('away', !desktop && snap === 'full' && !dragging);
+      $('#controls').classList.toggle('hide', !desktop && snap === 'full');
+    },
+    onDismiss: () => { if (ctx.router.viewName === 'place' || ctx.router.viewName === 'results') ctx.router.back(); },
+  });
+
+  ctx.insets = () => {
+    const vh = appEl.clientHeight || window.innerHeight;
+    const safeT = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-t')) || 0;
+    if (isDesktopLayout()) return { top: 90, right: 84, bottom: 28, left: 392 + 12 + 24 };
+    const chips = !$('#chips').hidden && ctx.topVisible;
+    const top = ctx.topVisible ? safeT + (chips ? 124 : 76) : safeT + 28;
+    return { top, right: 64, bottom: Math.min(ctx.panel.height, vh * 0.62) + 48, left: 14 };
+  };
+
+  // ---- map ----
+  const startView = homeView();
+  let map;
+  try {
+    map = await MapView.create($('#map'), {
+      style: styleOptions(settings0, theme0),
+      getInsets: () => ctx.insets(),
+      center: startView.center,
+      zoom: startView.zoom,
+      units: settings0.units,
+    });
+  } catch (e) {
+    console.error(e);
+    throw e;
+  }
+  ctx.map = map;
+  if (map.degraded) toast('Using a simpler map: the detailed map style could not be loaded.', { ms: 6000 });
+
+  // attribution (required by the data licences)
+  const attrib = $('#attrib');
+  attrib.innerHTML = '';
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+  attrib.append(link('https://openfreemap.org', 'OpenFreeMap'), ' ', link('https://openmaptiles.org/', '© OpenMapTiles'), ' Data from ', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'));
+  const refreshAttrib = () => {
+    attrib.querySelectorAll('.extra').forEach((n) => n.remove());
+    if (getSettings().basemap === 'satellite') attrib.append(h('span', { class: 'extra' }, ' · Imagery © Esri, Maxar'));
+    if (getSettings().hillshade || getSettings().terrain3d) attrib.append(h('span', { class: 'extra' }, ' · Terrain © Mapzen, USGS'));
+    if (getSettings().rail) attrib.append(h('span', { class: 'extra' }, ' · © OpenRailwayMap'));
+  };
+  refreshAttrib();
+
+  // ---- router, views ----
+  ctx.router = new Router(ctx);
+  ctx.router.register('explore', explore);
+  ctx.router.register('results', results);
+  ctx.router.register('place', placeView);
+  ctx.router.register('directions', directionsView);
+  ctx.router.register('saved', saved);
+  ctx.router.register('settings', settingsView);
+
+  ctx.search = new SearchUI(ctx);
+  ctx.navigator = new Navigator(ctx);
+
+  // ---- chips ----
+  const chips = $('#chips');
+  const chipEls = new Map();
+  for (const c of CATEGORIES.slice(0, 12)) {
+    const b = h('button', { type: 'button', class: 'chip', onClick: () => ctx.openCategory(c) },
+      h('span', { class: 'cdot', style: { background: GROUP_COLORS[c.group] } }, ic(c.icon, { size: 14, sw: 2.4 })), c.label);
+    chipEls.set(c.id, b);
+    chips.append(b);
+  }
+
+  ctx.onView = (name, inst) => {
+    const showChips = name === 'explore' || name === 'results';
+    chips.hidden = !showChips;
+    const place = ctx.state.place;
+    ctx.search.setText(name === 'place' && place ? place.name : '');
+    const active = name === 'results' ? inst.categoryId : null;
+    for (const [id, el] of chipEls) el.classList.toggle('on', id === active);
+    if (name !== 'directions' && !ctx.navActive) ctx.setTopVisible(true);
+    if (name !== 'place') ctx.state.place = null;
+    ctx.panel.apply(true); // keep camera insets in step with the new snap
+  };
+
+  ctx.setTopVisible = (on_) => {
+    ctx.topVisible = on_;
+    topEl.hidden = !on_;
+  };
+
+  ctx.showResults = (places) => map.setResults(places);
+
+  // Backing out of the search box restores whatever the box showed before.
+  ctx.onSearchClosed = () => {
+    const place = ctx.state.place;
+    ctx.search.setText(ctx.router.viewName === 'place' && place ? place.name : '');
+  };
+
+  // ---- opening things ----
+  ctx.openPlace = (place, { fly = 'focus', remember = true, fromResults = false } = {}) => {
+    if (remember && !place.isPin) addRecent(place);
+    ctx.state.place = place;
+    const replace = ctx.router.viewName === 'place';
+    ctx.router.open('place', { place, fly: fromResults && fly === 'focus' ? 'pan' : fly }, { replace });
+  };
+
+  ctx.openSearchResults = (query) => {
+    const replace = ctx.router.viewName === 'results';
+    ctx.router.open('results', { query, title: query }, { replace });
+  };
+
+  /** Category searches need an area: use the view if zoomed in, else the person's location. */
+  ctx.openCategory = async (cat) => {
+    const v = map.view();
+    let center = v.center;
+    if (v.zoom < 11) {
+      let fix = ctx.loc.last;
+      if (!fix) {
+        try { fix = await ctx.loc.once({ timeout: 8000 }); } catch { fix = null; }
+      }
+      if (!fix) { toast('Zoom in on the map, or allow location, to search nearby.', { ms: 4500 }); return; }
+      center = [fix.lon, fix.lat];
+      map.goTo(fix.lon, fix.lat, { zoom: 14.5, duration: 0 });
+      showMe(fix);
+    }
+    const replace = ctx.router.viewName === 'results';
+    const inst = { category: cat, title: cat.label, center };
+    ctx.router.open('results', inst, { replace });
+  };
+
+  ctx.directionsTo = (to, { autoStart = false, from = null } = {}) => {
+    const fix = ctx.loc.last;
+    let origin;
+    if (from) origin = toWaypoint(from);
+    else if (fix && Date.now() - fix.ts < 120000) origin = { isMe: true, lat: fix.lat, lon: fix.lon, name: 'Your location', kind: 'generic' };
+    else if (ctx.loc.supported && ctx.loc.state !== 'denied') origin = { isMe: true, lat: NaN, lon: NaN, name: 'Your location', kind: 'generic' };
+    else origin = null;
+    ctx.dir = {
+      waypoints: [origin, to ? toWaypoint(to) : null],
+      mode: getSettings().mode || 'drive',
+      routes: [], selectedId: null, status: 'idle', est: {}, autoStart: !!autoStart,
+    };
+    if (autoStart) ctx.navigator.voice.unlock();
+    const replace = ctx.router.viewName === 'directions';
+    ctx.router.open('directions', {}, { replace });
+    if (!to) setTimeout(() => ctx.router.cur?.inst?.editWaypoint?.(1), 60);
+  };
+
+  ctx.startNavigation = ({ simulate = false } = {}) => {
+    const d = ctx.dir;
+    const route = d && (d.routes.find((r) => r.id === d.selectedId) || d.routes[0]);
+    if (!route) return;
+    if (!simulate && ctx.loc.state === 'denied') {
+      toast('Location is blocked for this site. Allow it in your browser settings, or use Preview.', { ms: 6000 });
+      return;
+    }
+    ctx.navigator.start({ route, waypoints: d.waypoints.map((w) => ({ ...w })), mode: d.mode, simulate });
+  };
+
+  ctx.pickPlace = (mode) => ctx.search.pick(mode);
+
+  // ---- navigation mode: hide the planning UI, show it again afterwards ----
+  ctx.enterNav = () => {
+    ctx.navActive = true;
+    ctx.panel.lock(true);
+    appEl.style.setProperty('--ph', '0px');
+    ctx.setTopVisible(false);
+    $('#controls').hidden = true;
+    appEl.classList.add('navigating');
+    $('#nav').hidden = false;
+  };
+
+  ctx.exitNav = () => {
+    ctx.navActive = false;
+    $('#nav').hidden = true;
+    $('#controls').hidden = false;
+    appEl.classList.remove('navigating');
+    ctx.panel.lock(false);
+    ctx.panel.apply(false);
+    map.setUser(ctx.loc.last || null);
+    map.ease({ pitch: 0, bearing: 0, duration: 600 });
+    if (ctx.loc.state === 'on') ctx.loc.watch({ high: false });
+    ctx.router.refresh();
+  };
+
+  // ---- choosing a point on the map (for directions and Home/Work) ----
+  // While a banner is up (pick a spot, measure) the search bar is tucked away so they don't overlap.
+  let banner = null;
+  let topBefore = true;
+  const showBanner = (node) => {
+    hideBanner(false);
+    topBefore = ctx.topVisible;
+    ctx.setTopVisible(false);
+    banner = node;
+    appEl.append(node);
+  };
+  function hideBanner(restore = true) {
+    if (!banner) return;
+    banner.remove();
+    banner = null;
+    if (restore) ctx.setTopVisible(topBefore);
+  }
+
+  let mapPick = null;
+  ctx.pickOnMap = ({ title, onPick }) => {
+    mapPick = onPick;
+    ctx.panel.setSnap('peek');
+    showBanner(h('div', { class: 'map-banner', role: 'status' }, ic('crosshair', { size: 18 }), h('span', null, title || 'Tap a spot on the map'),
+      h('button', { type: 'button', class: 'quiet', onClick: () => endPick() }, 'Cancel')));
+  };
+  function endPick() { mapPick = null; hideBanner(); ctx.panel.apply(true); }
+  function finishPick(place) {
+    const cb = mapPick;
+    endPick();
+    if (cb) cb(place);
+  }
+
+  // ---- measuring distances ----
+  const measure = { on: false, points: [], total: null, off: null };
+  ctx.measure = {
+    start() {
+      measure.on = true;
+      measure.points = [];
+      map.setMeasuring(true);
+      ctx.panel.setSnap('peek');
+      measure.total = h('b', null, 'Tap the map to add points');
+      showBanner(h('div', { class: 'map-banner', role: 'status' }, ic('ruler', { size: 18 }), measure.total,
+        h('button', { type: 'button', onClick: () => { measure.points.pop(); ctx.measure.update(); } }, 'Undo'),
+        h('button', { type: 'button', class: 'quiet', onClick: () => ctx.measure.stop() }, 'Done')));
+      measure.off?.();
+      measure.off = map.on('measure-point', (p) => { measure.points.push(p); ctx.measure.update(); });
+    },
+    update() {
+      map.setMeasure(measure.points);
+      let d = 0;
+      for (let i = 1; i < measure.points.length; i++) d += haversine(measure.points[i - 1].lat, measure.points[i - 1].lon, measure.points[i].lat, measure.points[i].lon);
+      measure.total.textContent = measure.points.length > 1 ? fmtDistance(d, getSettings().units) : 'Tap the map to add points';
+    },
+    stop() {
+      measure.on = false;
+      map.setMeasuring(false);
+      map.setMeasure([]);
+      measure.off?.();
+      measure.off = null;
+      hideBanner();
+      ctx.panel.apply(true);
+    },
+  };
+
+  // ---- map taps ----
+  const dropPin = (lat, lon) => ({ id: pinId(lat, lon), name: 'Dropped pin', address: '', lat, lon, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' });
+  const blockPlaceTaps = () => ctx.navActive || ['directions'].includes(ctx.router.viewName) || ctx.router.overlayOpen;
+
+  map.on('poi', (p) => {
+    if (mapPick) { finishPick(p); return; }
+    if (blockPlaceTaps()) return;
+    ctx.openPlace(p, { fly: 'pan' });
+  });
+  map.on('place-label', (p) => {
+    if (mapPick) { finishPick(p); return; }
+    if (blockPlaceTaps()) return;
+    ctx.openPlace(p, { fly: 'focus' });
+  });
+  map.on('empty-click', async ({ lat, lon }) => {
+    if (mapPick) {
+      const pin = dropPin(lat, lon);
+      try { const r = await reverseGeocode(lat, lon); finishPick(r); } catch { finishPick(pin); }
+      return;
+    }
+    if (blockPlaceTaps()) return;
+    const v = ctx.router.viewName;
+    if (v === 'place') ctx.router.back();
+    else if (v === 'explore' && ctx.panel.snap !== 'peek') ctx.panel.setSnap('peek');
+  });
+  map.on('longpress', ({ lat, lon }) => {
+    if (blockPlaceTaps()) return;
+    if (mapPick) { finishPick(dropPin(lat, lon)); return; }
+    ctx.openPlace(dropPin(lat, lon), { fly: 'pan', remember: false });
+  });
+  map.on('maperror', () => toast("Having trouble loading the map. Check your connection.", { ms: 5000 }));
+
+  // ---- controls ----
+  $('#c-layers').addEventListener('click', () => openLayers(ctx));
+  $('#c-zin').addEventListener('click', () => map.zoomBy(1));
+  $('#c-zout').addEventListener('click', () => map.zoomBy(-1));
+  $('#c-compass').addEventListener('click', () => map.resetNorth());
+  const tiltBtn = $('#c-tilt');
+  tiltBtn.addEventListener('click', () => map.toggleTilt());
+  const needle = $('#c-compass .needle');
+  const compassBtn = $('#c-compass');
+  map.on('rotate', ({ bearing, pitch }) => {
+    const tilted = pitch > 3;
+    tiltBtn.firstElementChild.textContent = tilted ? '2D' : '3D';
+    tiltBtn.classList.toggle('on', tilted);
+    const rotated = Math.abs(((bearing + 180) % 360) - 180) > 1 || tilted;
+    compassBtn.hidden = !rotated;
+    if (needle) needle.style.transform = `rotate(${-bearing}deg)`;
+  });
+
+  // ---- my location ----
+  let locMode = 'off'; // off | free | track | heading
+  const paintLocate = () => {
+    locateBtn.classList.toggle('on', locMode !== 'off' && locMode !== 'free');
+    locateBtn.classList.toggle('follow', false);
+    locateBtn.innerHTML = icon(locMode === 'heading' ? 'navigate' : locMode === 'off' ? 'locate' : 'locate-fill', { size: 22 });
+    locateBtn.setAttribute('aria-label', locMode === 'heading' ? 'Stop rotating with my heading' : locMode === 'track' ? 'Rotate the map with my heading' : 'Show my location');
+  };
+  paintLocate();
+
+  function showMe(fix) { map.setUser(fix, { nav: false }); }
+
+  const followFix = (fix) => {
+    if (ctx.navActive) return;
+    showMe(fix);
+    if (locMode === 'track' || locMode === 'heading') {
+      const opts = { center: [fix.lon, fix.lat], duration: 700, padding: ctx.insets() };
+      if (locMode === 'heading') {
+        const hd = ctx.loc.compass ?? (fix.speed > 1.2 ? fix.heading : null);
+        if (hd !== null && hd !== undefined) opts.bearing = hd;
+      }
+      map.ease(opts);
+    }
+  };
+
+  ctx.loc.on('fix', (fix) => { if (!ctx.navActive) followFix(fix); });
+  ctx.loc.on('compass', (hd) => {
+    if (ctx.navActive) return;
+    map.setUserHeading(hd);
+    if (locMode === 'heading') map.ease({ bearing: hd, duration: 300 });
+  });
+  map.on('userinteract', () => { if (!ctx.navActive && (locMode === 'track' || locMode === 'heading')) { locMode = 'free'; paintLocate(); } });
+
+  locateBtn.addEventListener('click', async () => {
+    if (ctx.navActive) return;
+    if (locMode === 'off' || locMode === 'free') {
+      try {
+        const fix = await ctx.loc.once({ maxAgeMs: 8000 });
+        ctx.loc.watch({ high: false });
+        locMode = 'track';
+        paintLocate();
+        showMe(fix);
+        map.goTo(fix.lon, fix.lat, { zoom: Math.max(map.view().zoom, 15.5), duration: 900 });
+        ctx.loc.startCompass().catch(() => {});
+      } catch (e) {
+        if (e && e.code === 1) toast('Location is blocked for this site. Allow it in your browser’s site settings.', { ms: 6000 });
+        else toast("Couldn't find your location. Try again outdoors, or check that location is on.", { ms: 5000 });
+      }
+    } else if (locMode === 'track') {
+      const ok = await ctx.loc.startCompass();
+      locMode = 'heading';
+      paintLocate();
+      if (!ok) toast('Compass not available: following your direction of travel instead.', { ms: 3500 });
+      const f = ctx.loc.last;
+      if (f) map.ease({ center: [f.lon, f.lat], bearing: ctx.loc.compass ?? map.view().bearing, pitch: 0, duration: 600, padding: ctx.insets() });
+    } else {
+      locMode = 'track';
+      paintLocate();
+      map.ease({ bearing: 0, duration: 500 });
+    }
+  });
+
+  // show the puck without asking again if permission was already given
+  if (navigator.permissions?.query) {
+    navigator.permissions.query({ name: 'geolocation' }).then((p) => {
+      if (p.state === 'granted') { ctx.loc.watch({ high: false }); if (locMode === 'off') { locMode = 'free'; paintLocate(); } }
+    }).catch(() => {});
+  }
+
+  // ---- settings changes ----
+  const applyAll = () => {
+    const s = getSettings();
+    const t = applyTheme(s.theme);
+    map.setStyleOptions(styleOptions(s, t));
+    map.setUnits(s.units);
+    refreshAttrib();
+  };
+  on('settings', ({ key }) => {
+    const s = getSettings();
+    if (!key) { applyAll(); return; }
+    if (key === 'theme') { const t = applyTheme(s.theme); map.setStyleOptions({ theme: t }); }
+    else if (key === 'mapLang') map.setStyleOptions({ lang: s.mapLang });
+    else if (['basemap', 'buildings3d', 'hillshade', 'terrain3d', 'rail', 'globe'].includes(key)) { map.setStyleOptions({ [key]: s[key] }); refreshAttrib(); }
+    else if (key === 'units') { map.setUnits(s.units); ctx.router.refresh(); }
+  });
+  darkQuery.addEventListener?.('change', () => { if (getSettings().theme === 'system') applyAll(); });
+
+  // ---- remember the camera ----
+  const saveView = debounce((v) => { if (!ctx.navActive) setLastView({ center: v.center.map((n) => +n.toFixed(5)), zoom: +v.zoom.toFixed(2) }); }, 800);
+  map.on('moveend', saveView);
+
+  // keep the canvas sized when the layout changes (rotation, desktop/mobile)
+  window.addEventListener('resize', frameThrottle(() => { map.resize(); ctx.panel.apply(false); }));
+
+  // ---- go ----
+  ctx.router.start('explore');
+  await openFromLink(ctx);
+
+  // the first paint is done: fade out the splash
+  const boot = $('#boot');
+  boot.classList.add('done');
+  setTimeout(() => boot.remove(), 600);
+
+  ctx.pwa = (await import('./pwa.js')).setupPWA();
+  // A handle for the browser tests and for poking around in the console while developing.
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__disha = ctx;
+  return ctx;
+}
+
+// ---------------------------------------------------------------------------------------------
+// links: ?place, ?route, ?q
+
+async function openFromLink(ctx) {
+  const plan = parseLinkParams(location.search);
+  if (!plan.place && !plan.route && !plan.q) return;
+  try {
+    if (plan.route) {
+      const [a, ...rest] = plan.route.waypoints;
+      const wps = [a, ...rest].map((w) => toWaypoint({ lat: w.lat, lon: w.lon, name: w.name, kind: 'generic', id: pinId(w.lat, w.lon) }));
+      ctx.dir = { waypoints: wps, mode: plan.route.mode, routes: [], selectedId: null, status: 'idle', est: {}, autoStart: false };
+      ctx.router.open('directions', {});
+    } else if (plan.place) {
+      const p = plan.place;
+      const place = { id: p.id || pinId(p.lat, p.lon), name: p.name || 'Shared place', address: '', lat: p.lat, lon: p.lon, kind: 'generic', label: p.name ? 'Place' : 'Dropped pin', isPin: !p.name && !p.id, osmType: null, osmId: null, extent: null, source: 'link' };
+      if (/^[nwr]\d+$/.test(p.id || '')) { place.osmType = { n: 'node', w: 'way', r: 'relation' }[p.id[0]]; place.osmId = +p.id.slice(1); }
+      ctx.map.jumpTo([p.lon, p.lat], p.zoom || 17);
+      ctx.openPlace(place, { fly: false, remember: false });
+    } else if (plan.q) {
+      ctx.openSearchResults(plan.q);
+    }
+  } catch (e) { console.warn(e); }
+  // tidy the address bar so a refresh doesn't re-open the same thing forever
+  try { history.replaceState(history.state, '', location.pathname); } catch { /* sandboxed */ }
+}

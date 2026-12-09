@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Disha · Maps</title>
+<meta name="description" content="Disha is a fast, private map app: search, directions for driving, two-wheelers, walking and cycling, turn-by-turn navigation with voice, satellite and 3D. Built on OpenStreetMap.">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Disha">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="dns-prefetch" href="https://photon.komoot.io">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css" onerror="this.onerror=null;this.href='https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css'">
+<link rel="stylesheet" href="css/app.css">
+<script>
+  // Load MapLibre GL JS from jsDelivr, falling back to unpkg. main.js waits for this promise.
+  (function () {
+    var V = '5.24.0';
+    var urls = ['https://cdn.jsdelivr.net/npm/maplibre-gl@' + V + '/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@' + V + '/dist/maplibre-gl.js'];
+    window.__ml = new Promise(function (resolve, reject) {
+      var i = 0;
+      (function next() {
+        if (i >= urls.length) return reject(new Error('Could not load the map library'));
+        var s = document.createElement('script');
+        s.src = urls[i++];
+        s.async = true;
+        s.onload = function () { window.maplibregl ? resolve(window.maplibregl) : next(); };
+        s.onerror = function () { s.remove(); next(); };
+        document.head.appendChild(s);
+      })();
+    });
+    window.__ml.catch(function () {});
+  })();
+
+  // If the page was opened straight from disk (modules cannot load) or the app script never
+  // started, say why instead of leaving the splash screen spinning forever.
+  (function () {
+    function say(msg) {
+      var box = document.getElementById('boot-error'), spin = document.getElementById('boot-spin');
+      if (spin) spin.hidden = true;
+      if (box) { box.hidden = false; box.textContent = msg; }
+    }
+    if (location.protocol === 'file:') {
+      document.addEventListener('DOMContentLoaded', function () {
+        say('Disha has to be served over http, not opened as a file. In this folder run "npm start" (or "python3 -m http.server 8080") and open http://localhost:8080');
+      });
+      return;
+    }
+    setTimeout(function () { if (!window.__dishaStarted) say('Disha could not start. Check your connection and reload the page.'); }, 15000);
+  })();
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="map" role="application" aria-label="Map"></div>
+
+  <header id="top">
+    <div id="searchbar" role="search">
+      <button class="sb-btn" id="sb-menu" type="button" aria-label="Menu"></button>
+      <input id="q" type="search" inputmode="search" enterkeyhint="search" placeholder="Search Disha" aria-label="Search places or addresses" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
+      <button class="sb-btn" id="sb-clear" type="button" aria-label="Clear search" hidden></button>
+      <button class="sb-btn accent" id="sb-dir" type="button" aria-label="Directions"></button>
+    </div>
+    <div class="chips" id="chips" role="toolbar" aria-label="Search nearby"></div>
+  </header>
+
+  <div id="controls">
+    <button class="fab" id="c-layers" type="button" aria-label="Map layers"></button>
+    <button class="fab" id="c-compass" type="button" aria-label="Reset north and tilt" hidden></button>
+    <button class="fab" id="c-tilt" type="button" aria-label="Toggle 3D view"><span class="t3d">3D</span></button>
+    <div class="zoom-pair"><button id="c-zin" type="button" aria-label="Zoom in"></button><button id="c-zout" type="button" aria-label="Zoom out"></button></div>
+    <button class="fab me" id="c-locate" type="button" aria-label="Show my location"></button>
+  </div>
+
+  <div id="mapinfo"><div class="scale" id="scale" hidden></div><div class="attrib" id="attrib"></div></div>
+
+  <section id="panel" data-snap="half" aria-label="Details">
+    <div class="grab" data-drag></div>
+    <div id="panel-scroll"></div>
+  </section>
+
+  <div id="suggest" hidden></div>
+  <div id="nav" hidden></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal" hidden></div>
+
+  <div id="boot">
+    <div class="boot-card">
+      <div class="boot-mark"><svg viewBox="0 0 24 24" width="40" height="40" fill="#fff" aria-hidden="true"><path d="M12 2.2l7.6 18.6-7.6-4.2-7.6 4.2L12 2.2z"/></svg></div>
+      <div class="boot-name">Disha</div>
+      <div class="boot-sub">Maps for everyone</div>
+      <div class="boot-spin" id="boot-spin"></div>
+      <div class="boot-error" id="boot-error" hidden></div>
+    </div>
+  </div>
+</div>
+<noscript><p style="padding:24px;font:16px sans-serif">Disha needs JavaScript to draw the map.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
