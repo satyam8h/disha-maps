@@ -90,7 +90,7 @@ GitHub builds it: the **Android app** workflow runs on every change under `andro
 
 `https://github.com/<you>/disha-maps/releases/download/android-latest/Disha.apk`
 
-It is signed with a debug key, not a Play Store key, so Android asks you to allow installs from your browser and Play Protect may warn. The app URL is set in `MainActivity.java` and `LinkParser.java` (`HOME`, `HOST`, `PATH`, `BASE`); change those if you host the site elsewhere. To build locally, open `android/` in Android Studio.
+It is signed with the project's debug key (`android/debug.keystore`, committed on purpose so each new APK installs over the last one), not a Play Store key, so Android asks you to allow installs from your browser and Play Protect may warn. Because that key is public, treat the APK as a sideload for your own phone and do not publish it to a store; make your own key if you want to distribute it. The app URL is set in `MainActivity.java` and `LinkParser.java` (`HOME`, `HOST`, `PATH`, `BASE`); change those if you host the site elsewhere. To build locally, open `android/` in Android Studio.
 
 `android/tools/LinkParserCheck.java` checks the shared-link parser (plain Java, no Android needed); the workflow runs it before building.
 

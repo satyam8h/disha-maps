@@ -35,13 +35,6 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # Keep the same signing key between builds so a new APK installs over the old one.
-      - name: Restore the signing key
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: disha-debug-keystore-v1
-
       - name: Build the APK
         shell: bash
         run: gradle -p android assembleDebug --no-daemon --stacktrace -PdishaBuild=${{ github.run_number }} 2>&1 | tee build.log
@@ -69,6 +62,8 @@ jobs:
         run: |
           cat > notes.md <<'EOF'
           Disha for Android, a debug-signed APK (not from the Play Store).
+
+          Updates install over the previous version (the signing key is fixed).
 
           Install: open this page on your Android phone, download **Disha.apk**, open it, and allow installs from your browser if Android asks. Play Protect may show a warning because the app is not from the Play Store.
 

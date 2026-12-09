@@ -202,6 +202,12 @@ export function importGeoJSON(obj) {
     for (const l of meta.lists) if (l?.id && !saved.lists.some((x) => x.id === l.id)) saved.lists.push({ id: String(l.id), name: String(l.name || 'List'), icon: l.icon || 'bookmark' });
   }
   let added = 0;
+  // Home and Work travel in the export too; restore them only where none is set yet
+  const spot = (v) => (v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat) <= 90 && Math.abs(v.lon) <= 180 ? slimPlace(v) : null);
+  for (const key of ['home', 'work']) {
+    const v = spot(meta[key]);
+    if (v && !saved[key]) { saved[key] = v; added++; }
+  }
   for (const f of obj.features) {
     const c = f?.geometry?.type === 'Point' ? f.geometry.coordinates : null;
     if (!c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) continue;
