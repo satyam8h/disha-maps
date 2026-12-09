@@ -139,6 +139,7 @@ export class Navigator {
     }
 
     this._wake();
+    this._app('navActive', true);
     ctx.router.overlay('nav', () => { if (this.active && !this.ending) this._onBack(); });
     const first = route.steps[0];
     if (first && !simulate) { /* the first prompt is spoken when the first position arrives */ }
@@ -181,6 +182,7 @@ export class Navigator {
     this.unsubs = [];
     this.voice.cancel();
     this._release();
+    this._app('navActive', false);
     this.host.hidden = true;
     this.sim = null;
     this.puckPos = null;
@@ -455,6 +457,14 @@ export class Navigator {
   }
 
   _setSimButtons(m) { this.simButtons.forEach((b, i) => b.classList.toggle('on', [1, 2, 4, 8][i] === m)); }
+
+  /** Call a function of the Android app's bridge if this build of the app has it. */
+  _app(name, ...args) {
+    try {
+      const app = window.DishaAndroid;
+      if (app && typeof app[name] === 'function') app[name](...args);
+    } catch { /* the app is optional */ }
+  }
 
   async _wake() {
     try {

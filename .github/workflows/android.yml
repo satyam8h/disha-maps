@@ -25,6 +25,12 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # The shared-link parser is plain Java, so it is checked before anything is built.
+      - name: Check the link parser
+        run: |
+          javac -d /tmp/linkcheck android/app/src/main/java/app/disha/maps/LinkParser.java android/tools/LinkParserCheck.java
+          java -cp /tmp/linkcheck LinkParserCheck
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -66,7 +72,7 @@ jobs:
 
           Install: open this page on your Android phone, download **Disha.apk**, open it, and allow installs from your browser if Android asks. Play Protect may show a warning because the app is not from the Play Store.
 
-          The app opens the live Disha site (https://satyam8h.github.io/disha-maps/), so website updates reach the app without a new APK.
+          The app opens the live Disha site (https://satyam8h.github.io/disha-maps/), so website updates reach the app without a new APK. Features that need the phone itself (navigation with the screen off, the phone's own voice, places shared from other apps, launcher shortcuts) come with the APK, so install the latest one to get them.
           EOF
           gh release delete android-latest --cleanup-tag --yes || true
           gh release create android-latest Disha.apk \

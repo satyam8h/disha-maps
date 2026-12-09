@@ -16,6 +16,14 @@ export function scoreVoice(voice, wantLang, userLang = '') {
   return score;
 }
 
+/** The Android app's bridge, when it offers its own speech engine (works with the screen off). */
+function nativeSpeech() {
+  try {
+    const app = typeof window !== 'undefined' ? window.DishaAndroid : null;
+    return app && typeof app.speak === 'function' ? app : null;
+  } catch { return null; }
+}
+
 export class Voice {
   constructor() {
     this.supported = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
@@ -48,7 +56,15 @@ export class Voice {
 
   /** Speak `text`. interrupt: cut off whatever is being said (new instructions are more current). */
   speak(text, { interrupt = true } = {}) {
-    if (!this.supported || !this.enabled || !text) return;
+    if (!this.enabled || !text) return;
+    // In the Android app the phone's speech engine does the talking: it keeps going when the screen
+    // is off and lowers the music instead of stopping it. It says no (false) when it has no voice
+    // for the language, and then the browser's speech below gets a try.
+    const app = nativeSpeech();
+    if (app) {
+      try { if (app.speak(String(text), this.lang, !!interrupt) === true) return; } catch { /* fall back */ }
+    }
+    if (!this.supported) return;
     // Speech is a nicety: whatever a browser does wrong here must never get in the way of the drive.
     try {
       const synth = window.speechSynthesis;
@@ -67,7 +83,7 @@ export class Voice {
 
   /** iOS only lets speech start from a tap; call this inside the "Start" click handler. */
   unlock() {
-    if (!this.supported) return;
+    if (!this.supported || nativeSpeech()) return; // the phone's own engine needs no tap to start
     try {
       const u = new SpeechSynthesisUtterance(' ');
       u.volume = 0;
@@ -75,5 +91,9 @@ export class Voice {
     } catch { /* ignore */ }
   }
 
-  cancel() { if (this.supported) window.speechSynthesis.cancel(); }
+  cancel() {
+    const app = nativeSpeech();
+    try { if (app && typeof app.stopSpeaking === 'function') app.stopSpeaking(); } catch { /* ignore */ }
+    if (this.supported) window.speechSynthesis.cancel();
+  }
 }

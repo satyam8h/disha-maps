@@ -646,6 +646,97 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · inside the Android app (bridge hooks)');
+  {
+    const { page, errors, context } = await fresh(browser, base);
+    // stand in for the app's JavaScript bridge, then start over so the page sees it from the beginning
+    await context.addInitScript(() => {
+      window.__calls = [];
+      window.DishaAndroid = {
+        keepAwake: (on) => window.__calls.push(['keepAwake', on]),
+        navActive: (on) => window.__calls.push(['navActive', on]),
+        speak: (text, lang, interrupt) => { window.__calls.push(['speak', text, lang, interrupt]); return true; },
+        stopSpeaking: () => window.__calls.push(['stopSpeaking']),
+        setBars: () => {}, share: () => {},
+      };
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitBoot(page); await settle(page, 400);
+    const calls = (name) => page.evaluate((n) => window.__calls.filter((c) => c[0] === n), name);
+
+    await step('a location handed over by the app opens as a place; junk is refused', async () => {
+      assert.equal(await page.evaluate(() => window.dishaOpenLink('?ll=12.98,77.6&name=Test%20Cafe&z=17')), true);
+      await page.waitForFunction(() => window.__disha.router.viewName === 'place', null, { timeout: 4000 });
+      await settle(page, 300);
+      assert.equal(await text(page, '#panel .view-title'), 'Test Cafe');
+      assert.equal(await page.evaluate(() => window.dishaOpenLink('?foo=bar')), false);
+      assert.equal(await page.evaluate(() => window.dishaOpenLink('')), false);
+      assert.equal(await page.evaluate(() => window.dishaOpenLink('?q=' + 'x'.repeat(3000))), false);
+      assert.equal(await page.evaluate(() => window.dishaOpenLink('?q=coffee')), true);
+      await page.waitForFunction(() => window.__disha.router.viewName === 'results', null, { timeout: 4000 });
+      assert.deepEqual(errors, []);
+    });
+
+    await step('a shared pin with no name opens as a shared place with Directions', async () => {
+      await page.evaluate(() => window.dishaOpenLink('?ll=12.9352,77.6245&z=17'));
+      await page.waitForFunction(() => window.__disha.router.viewName === 'place', null, { timeout: 4000 });
+      await settle(page, 400);
+      assert.equal(await text(page, '#panel .view-title'), 'Shared place');
+      assert.equal(await pill(page, 'Directions').count(), 1);
+    });
+
+    await step('starting real navigation tells the app, and the phone does the talking', async () => {
+      await page.evaluate(() => { window.__calls.length = 0; });
+      await page.evaluate(() => window.__disha.router.back());
+      await settle(page, 300);
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      await page.locator('#panel .btn', { hasText: 'Start' }).first().click();
+      await page.locator('#nav .nav-top').waitFor({ state: 'visible', timeout: 4000 });
+      assert.deepEqual(await calls('navActive'), [['navActive', true]]);
+      assert.ok((await calls('keepAwake')).some((c) => c[1] === true));
+      await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'speak'), null, { timeout: 8000 });
+      const first = (await calls('speak'))[0];
+      assert.equal(first[2], 'en-US');
+      assert.equal(await page.evaluate(() => window.__spoken.length), 0, 'the browser voice must stay quiet when the phone speaks');
+    });
+
+    await step('GPS readings pushed by the app (screen off) drive guidance', async () => {
+      // a point 20% of the way along the route, as the app would push it from the phone's GPS
+      const at = await page.evaluate(() => { const r = window.__disha.dir.routes[0]; const goal = r.cum[r.cum.length - 1] * 0.2; let i = 0; while (i < r.cum.length - 1 && r.cum[i] < goal) i++; return { lon: r.coords[i][0], lat: r.coords[i][1] }; });
+      await page.evaluate((t) => window.dishaFix(t.lat, t.lon, 5, 9, 90, Date.now() + 60000), at);
+      const last = await page.evaluate(() => window.__disha.loc.last);
+      assert.ok(Math.abs(last.lat - at.lat) < 1e-9 && Math.abs(last.lon - at.lon) < 1e-9, JSON.stringify(last));
+      await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'speak' && /Turn right onto Residency Road/.test(c[1])), null, { timeout: 5000 });
+      // an older reading arriving late changes nothing
+      await page.evaluate(() => window.dishaFix(1, 1, 5, 9, 90, Date.now() - 600000));
+      assert.ok(Math.abs((await page.evaluate(() => window.__disha.loc.last.lat)) - at.lat) < 1e-9);
+      assert.equal(await page.evaluate(() => window.__spoken.length), 0);
+    });
+
+    await step('a location shared during navigation does not interrupt it', async () => {
+      assert.equal(await page.evaluate(() => window.dishaOpenLink('?ll=12.98,77.6&name=Elsewhere')), true);
+      await settle(page, 300);
+      assert.ok(/Finish navigation first/.test(await text(page, '#toasts')), await text(page, '#toasts'));
+      assert.equal(await page.evaluate(() => window.__disha.navActive), true);
+      assert.equal(await page.evaluate(() => document.getElementById('nav').hidden), false);
+    });
+
+    await step('ending navigation tells the app and silences the phone voice', async () => {
+      await page.locator('#nav .nav-bottom .btn.danger').click();
+      await page.locator('#modal .btn.danger').waitFor({ state: 'visible', timeout: 3000 });
+      await page.locator('#modal .btn.danger').click();
+      await page.waitForFunction(() => document.getElementById('nav').hidden, null, { timeout: 4000 });
+      assert.deepEqual((await calls('navActive')).map((c) => c[1]), [true, false]);
+      assert.ok((await calls('stopSpeaking')).length >= 1);
+      assert.ok((await calls('keepAwake')).some((c) => c[1] === false));
+    });
+    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+  }
+
+  // ============================================================================================
   console.log('\nPhone · when services fail');
   {
     const state = newState();

@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Disha</string>
+
+    <!-- navigation notification (shown while guidance runs with the screen off) -->
+    <string name="nav_channel_name">Navigation</string>
+    <string name="nav_notification_title">Disha is guiding you</string>
+    <string name="nav_notification_text">Navigation is running. Tap to open the map.</string>
+
+    <!-- launcher shortcuts (long-press the app icon) -->
+    <string name="sc_home">Home</string>
+    <string name="sc_home_long">Directions home</string>
+    <string name="sc_work">Work</string>
+    <string name="sc_work_long">Directions to work</string>
+    <string name="sc_car">My car</string>
+    <string name="sc_car_long">Walk back to my car</string>
 </resources>

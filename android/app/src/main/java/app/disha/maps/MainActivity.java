@@ -5,12 +5,17 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,13 +33,20 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Disha for Android: the Disha web app in a full-screen WebView, plus the few things a web page
- * cannot do on its own (location permission prompt, share sheet, keeping the screen on, saving files).
- * The app itself is the website, so updates to the site reach the app without a new APK.
+ * cannot do on its own: the location permission prompt, the share sheet, saving files, spoken
+ * directions through the phone's own voice, navigation that carries on with the screen off, and
+ * places shared to Disha from other apps. The app itself is the website, so updates to the site
+ * reach the app without a new APK.
  */
 public class MainActivity extends Activity {
     private static final String HOME = "https://satyam8h.github.io/disha-maps/";
@@ -42,6 +54,7 @@ public class MainActivity extends Activity {
     private static final String PATH = "/disha-maps";
     private static final int REQ_LOCATION = 41;
     private static final int REQ_FILE = 42;
+    private static final int REQ_NOTIF = 43;
 
     private static final String OFFLINE_HTML =
             "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -57,6 +70,13 @@ public class MainActivity extends Activity {
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
     private ValueCallback<Uri[]> fileCallback;
+
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private Speech speech;
+    private boolean visible = true;
+    private boolean navigating;
+    private LocationManager locations;
+    private LocationListener gps;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -89,7 +109,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new AppChrome());
 
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
-            web.loadUrl(startUrl(getIntent()));
+            openIntent(getIntent(), true);
         }
     }
 
@@ -98,8 +118,22 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (web != null) {
-            web.loadUrl(startUrl(intent));
+            openIntent(intent, false);
         }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+    }
+
+    @Override
+    protected void onStop() {
+        // With the screen off the page is hidden and the browser pauses its own location updates,
+        // so from here the app forwards the GPS readings to the page itself (see startGps).
+        visible = false;
+        super.onStop();
     }
 
     @Override
@@ -121,6 +155,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        setNavigating(false);
+        io.shutdownNow();
+        if (speech != null) {
+            speech.shutdown();
+            speech = null;
+        }
         if (web != null) {
             ViewGroup parent = (ViewGroup) web.getParent();
             if (parent != null) {
@@ -171,12 +211,110 @@ public class MainActivity extends Activity {
                 && path != null && path.startsWith(PATH);
     }
 
-    private static String startUrl(Intent intent) {
-        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null
-                && isOurs(intent.getData())) {
-            return intent.getData().toString();
+    /**
+     * What an incoming intent asks for: null for an ordinary launch (icon, notification), otherwise
+     * a Result (possibly "nothing found") for a shared place, a geo: link or a map link.
+     */
+    private static LinkParser.Result incoming(Intent intent) {
+        if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            return null; // reopened from recents: do not replay the old share
         }
-        return HOME;
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action)) {
+            return LinkParser.fromText(intent.getStringExtra(Intent.EXTRA_TEXT));
+        }
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            Uri d = intent.getData();
+            if ("geo".equals(d.getScheme())) {
+                return LinkParser.fromGeoUri(d.toString());
+            }
+            if (isOurs(d)) {
+                return new LinkParser.Result(d.toString(), null, null);
+            }
+            if ("https".equals(d.getScheme())) {
+                return LinkParser.fromText(d.toString());
+            }
+        }
+        return null;
+    }
+
+    /** Open whatever the intent asks for. cold: the page has not been loaded yet. */
+    private void openIntent(Intent intent, final boolean cold) {
+        LinkParser.Result r = incoming(intent);
+        if (r == null) {
+            if (cold) {
+                web.loadUrl(HOME);
+            }
+            return;
+        }
+        if (r.url != null) {
+            deliver(r.url, cold);
+            return;
+        }
+        if (r.resolve != null) {
+            // a short link: learn the place first (a moment, off the main thread)
+            toast("Opening location\u2026");
+            final String shortUrl = r.resolve;
+            final String hint = r.hint;
+            try {
+                io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        final String dest = LinkResolver.follow(shortUrl, hint);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (web == null) {
+                                    return;
+                                }
+                                if (dest != null) {
+                                    deliver(dest, cold);
+                                } else {
+                                    toast("Couldn\u2019t read that location link");
+                                    if (cold) {
+                                        web.loadUrl(HOME);
+                                    }
+                                }
+                            }
+                        });
+                    }
+                });
+            } catch (RuntimeException e) {
+                if (cold) {
+                    web.loadUrl(HOME);
+                }
+            }
+            return;
+        }
+        toast("No place found in that");
+        if (cold) {
+            web.loadUrl(HOME);
+        }
+    }
+
+    /**
+     * Show a Disha address. On a running page this goes through the page's own hook so navigation
+     * and the current screen are not thrown away by a reload; if the hook is missing it reloads.
+     */
+    private void deliver(final String url, boolean cold) {
+        if (web == null) {
+            return;
+        }
+        String query = Uri.parse(url).getEncodedQuery();
+        if (cold || query == null) {
+            web.loadUrl(url);
+            return;
+        }
+        String js = "(function(){try{return !!(window.dishaOpenLink&&window.dishaOpenLink("
+                + JSONObject.quote("?" + query) + "));}catch(e){return false;}})()";
+        web.evaluateJavascript(js, new ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String value) {
+                if (!"true".equals(value) && web != null) {
+                    web.loadUrl(url);
+                }
+            }
+        });
     }
 
     private void openExternal(Uri u) {
@@ -228,6 +366,126 @@ public class MainActivity extends Activity {
         } catch (RuntimeException ignored) {
             // an odd colour string from the page: keep the current bars
         }
+    }
+
+    // ---- navigation with the screen off ----
+
+    private boolean hasLocationPermission() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private synchronized Speech speech() {
+        if (speech == null) {
+            speech = new Speech(getApplicationContext());
+        }
+        return speech;
+    }
+
+    /** The page says guidance started or ended. */
+    private void setNavigating(boolean on) {
+        if (on == navigating) {
+            return;
+        }
+        navigating = on;
+        if (on) {
+            if (web != null) {
+                // keep the page's renderer at full priority even when the window is hidden
+                web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+            }
+            askForNotificationsOnce();
+            if (hasLocationPermission()) {
+                try {
+                    NavService.start(this);
+                } catch (RuntimeException e) {
+                    // not allowed right now: guidance still works while Disha is on screen
+                }
+                startGps();
+            }
+            speech().warmUp();
+        } else {
+            stopGps();
+            try {
+                NavService.stop(this);
+            } catch (RuntimeException ignored) {
+                // nothing was running
+            }
+            if (web != null) {
+                web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true);
+            }
+        }
+    }
+
+    private void askForNotificationsOnce() {
+        if (Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences("disha", MODE_PRIVATE);
+        if (prefs.getBoolean("askedNotifications", false)) {
+            return;
+        }
+        prefs.edit().putBoolean("askedNotifications", true).apply();
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+    }
+
+    /**
+     * While navigating, read the GPS here and push each reading to the page whenever the screen is
+     * off or another app is in front. The browser pauses its own geolocation for a hidden page, so
+     * without this guidance would stop at the lock screen. While Disha is on screen the page's own
+     * location updates are used and these readings are dropped.
+     */
+    private void startGps() {
+        if (gps != null) {
+            return;
+        }
+        try {
+            locations = (LocationManager) getSystemService(LOCATION_SERVICE);
+            if (locations == null || !locations.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                return;
+            }
+            gps = new LocationListener() {
+                @Override
+                public void onLocationChanged(Location l) {
+                    pushFix(l);
+                }
+
+                @Override
+                public void onStatusChanged(String provider, int status, Bundle extras) { }
+
+                @Override
+                public void onProviderEnabled(String provider) { }
+
+                @Override
+                public void onProviderDisabled(String provider) { }
+            };
+            locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gps, Looper.getMainLooper());
+        } catch (SecurityException | RuntimeException e) {
+            gps = null;
+        }
+    }
+
+    private void stopGps() {
+        if (locations != null && gps != null) {
+            try {
+                locations.removeUpdates(gps);
+            } catch (RuntimeException ignored) {
+                // already removed
+            }
+        }
+        gps = null;
+    }
+
+    private void pushFix(Location l) {
+        if (visible || web == null || l == null) {
+            return;
+        }
+        String accuracy = l.hasAccuracy() ? String.format(Locale.ROOT, "%.1f", l.getAccuracy()) : "null";
+        String speed = l.hasSpeed() ? String.format(Locale.ROOT, "%.2f", l.getSpeed()) : "null";
+        String bearing = l.hasBearing() ? String.format(Locale.ROOT, "%.1f", l.getBearing()) : "null";
+        web.evaluateJavascript(String.format(Locale.ROOT,
+                "window.dishaFix&&window.dishaFix(%.7f,%.7f,%s,%s,%s,%d)",
+                l.getLatitude(), l.getLongitude(), accuracy, speed, bearing, l.getTime()), null);
     }
 
     // ---- WebView clients ----
@@ -321,6 +579,40 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     doShare(title, text);
+                }
+            });
+        }
+
+        /** Which generation of the bridge this app has (the page checks each function it uses anyway). */
+        @JavascriptInterface
+        public int version() {
+            return 2;
+        }
+
+        /** Speak with the phone's own voice. False means "no voice for that language: use the browser". */
+        @JavascriptInterface
+        public boolean speak(String text, String lang, boolean interrupt) {
+            return speech().speak(text, lang, interrupt);
+        }
+
+        @JavascriptInterface
+        public void stopSpeaking() {
+            Speech sp;
+            synchronized (MainActivity.this) {
+                sp = speech;
+            }
+            if (sp != null) {
+                sp.stop();
+            }
+        }
+
+        /** Guidance started (true) or ended (false). */
+        @JavascriptInterface
+        public void navActive(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    setNavigating(on);
                 }
             });
         }

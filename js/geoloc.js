@@ -61,6 +61,22 @@ export class Locator extends Emitter {
     this.emit('fix', fix);
   }
 
+  /**
+   * A fix handed over by the Android app while the screen is off. The browser pauses its own
+   * geolocation for a hidden page, so the app reads the GPS itself and pushes each reading here.
+   * Out-of-order or malformed readings are ignored.
+   */
+  ingest(raw) {
+    if (!raw || !Number.isFinite(raw.lat) || !Number.isFinite(raw.lon) || Math.abs(raw.lat) > 90 || Math.abs(raw.lon) > 180) return false;
+    const num = (v) => (Number.isFinite(v) ? v : null);
+    const fix = { lat: raw.lat, lon: raw.lon, accuracy: num(raw.accuracy), speed: num(raw.speed), heading: num(raw.heading), altitude: null, ts: Number.isFinite(raw.ts) ? raw.ts : Date.now() };
+    if (this.last && fix.ts < this.last.ts) return false;
+    this.last = fix;
+    this._setState('on');
+    this.emit('fix', fix);
+    return true;
+  }
+
   _onErr(err) {
     if (err && err.code === 1) this._setState('denied');
     else if (this.state !== 'on') this._setState('unavailable');

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="home"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_home"
+        android:shortcutShortLabel="@string/sc_home"
+        android:shortcutLongLabel="@string/sc_home_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://satyam8h.github.io/disha-maps/?go=home"
+            android:targetClass="app.disha.maps.MainActivity"
+            android:targetPackage="app.disha.maps" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="work"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_work"
+        android:shortcutShortLabel="@string/sc_work"
+        android:shortcutLongLabel="@string/sc_work_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://satyam8h.github.io/disha-maps/?go=work"
+            android:targetClass="app.disha.maps.MainActivity"
+            android:targetPackage="app.disha.maps" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="car"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_car"
+        android:shortcutShortLabel="@string/sc_car"
+        android:shortcutLongLabel="@string/sc_car_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://satyam8h.github.io/disha-maps/?go=parking"
+            android:targetClass="app.disha.maps.MainActivity"
+            android:targetPackage="app.disha.maps" />
+    </shortcut>
+</shortcuts>

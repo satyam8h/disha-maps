@@ -15,7 +15,7 @@ import placeView from './ui/views/place.js';
 import directionsView, { toWaypoint } from './ui/views/directions.js';
 import saved from './ui/views/saved.js';
 import settingsView from './ui/views/settings.js';
-import { h, ic, toast, isDesktopLayout, frameThrottle } from './ui/dom.js';
+import { h, ic, toast, closeModal, isDesktopLayout, frameThrottle } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { CATEGORIES, GROUP_COLORS } from './kinds.js';
 import { parseLinkParams, fetchById } from './places.js';
@@ -510,6 +510,19 @@ export async function initApp() {
   ctx.router.start('explore');
   await openFromLink(ctx);
 
+  // Hooks for the Android app. It calls these on a running page: a location shared from another
+  // app, and GPS readings pushed while the screen is off (the browser pauses its own then).
+  window.dishaOpenLink = (search) => {
+    if (typeof search !== 'string' || search.length > 2000) return false;
+    const plan = parseLinkParams(search);
+    if (!plan.place && !plan.route && !plan.q && !plan.go) return false;
+    if (ctx.navActive) { toast('Finish navigation first, then open that location again.', { ms: 5000 }); return true; }
+    closeModal();
+    openFromLink(ctx, search);
+    return true;
+  };
+  window.dishaFix = (lat, lon, accuracy, speed, heading, ts) => ctx.loc.ingest({ lat, lon, accuracy, speed, heading, ts });
+
   // the first paint is done: fade out the splash
   const boot = $('#boot');
   boot.classList.add('done');
@@ -524,8 +537,8 @@ export async function initApp() {
 // ---------------------------------------------------------------------------------------------
 // links: ?place, ?route, ?q
 
-async function openFromLink(ctx) {
-  const plan = parseLinkParams(location.search);
+async function openFromLink(ctx, search = location.search) {
+  const plan = parseLinkParams(search);
   if (!plan.place && !plan.route && !plan.q && !plan.go) return;
   try {
     if (plan.route) {
@@ -549,5 +562,5 @@ async function openFromLink(ctx) {
     }
   } catch (e) { console.warn(e); }
   // tidy the address bar so a refresh doesn't re-open the same thing forever
-  try { history.replaceState(history.state, '', location.pathname); } catch { /* sandboxed */ }
+  if (search === location.search) { try { history.replaceState(history.state, '', location.pathname); } catch { /* sandboxed */ } }
 }
