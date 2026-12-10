@@ -10,7 +10,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'hc4e497a46f';
+const VERSION = 'h4854ec6843';
 const SHELL = `disha-shell-${VERSION}`;
 const MAPFILES = `disha-map-${VERSION}`;
 const TILES = `disha-tiles-${VERSION}`;

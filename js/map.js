@@ -24,9 +24,9 @@ const LABEL_KIND = { label_city_capital: 'city', label_city: 'city', label_town:
 const ISO_COLORS = ['#12b886', '#fab005', '#fd7e14', '#e03131', '#9c36b5'];
 
 function routePalette(theme, satellite) {
-  if (satellite) return { sel: '#4d94ff', selCasing: '#ffffff', alt: '#c9d2e3', altCasing: '#2a3342', done: '#9aa7bd' };
-  if (theme === 'dark') return { sel: '#5b9bff', selCasing: '#0b2a66', alt: '#7c879b', altCasing: '#262d38', done: '#6b7689' };
-  return { sel: '#2f7bff', selCasing: '#1450c4', alt: '#a4afc2', altCasing: '#6f7c93', done: '#9aa7bd' };
+  if (satellite) return { sel: '#ff5c9a', selCasing: '#ffffff', alt: '#d6d3cc', altCasing: '#2f2d2a', done: '#a9a69f' };
+  if (theme === 'dark') return { sel: '#ff5c9a', selCasing: '#2a0f1b', alt: '#85837e', altCasing: '#2a2927', done: '#6e6c68' };
+  return { sel: '#b4145a', selCasing: '#ffffff', alt: '#b5b0a6', altCasing: '#ffffff', done: '#c9a9b8' };
 }
 
 const lineWidth = (a, b, c, d) => ['interpolate', ['linear'], ['zoom'], 5, a, 11, b, 15, c, 19, d];

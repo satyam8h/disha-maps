@@ -25,12 +25,12 @@ test('the base style is never mutated', () => {
 
 test('light and dark use their own palettes', () => {
   const l = byId(buildStyle(base(), { theme: 'light' })), d = byId(buildStyle(base(), { theme: 'dark' }));
-  assert.equal(l.background.paint['background-color'], '#f3f0ea');
+  assert.equal(l.background.paint['background-color'], '#efede8');
   assert.equal(d.background.paint['background-color'], '#16181c');
-  assert.equal(l.water.paint['fill-color'], '#a3cdf0');
-  assert.equal(d.water.paint['fill-color'], '#0d2234');
-  assert.equal(l.road_motorway.paint['line-color'], '#fbb552');
-  assert.equal(l.road_motorway_casing.paint['line-color'], '#dc8d22');
+  assert.equal(l.water.paint['fill-color'], '#bfd7e6');
+  assert.equal(d.water.paint['fill-color'], '#122431');
+  assert.equal(l.road_motorway.paint['line-color'], '#f7e6c4');
+  assert.equal(l.road_motorway_casing.paint['line-color'], '#c4a46a');
   assert.equal(l.bridge_secondary_tertiary.paint['line-color'], '#ffffff');
   assert.equal(l.tunnel_minor.paint['line-opacity'], 0.55);
   assert.notEqual(d.landuse_hospital.paint['fill-color'], '#fde'); // unknown colours get darkened

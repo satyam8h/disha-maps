@@ -1,17 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Disha">
-  <defs>
-    <linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0" stop-color="#4a90ff"/>
-      <stop offset="1" stop-color="#1456d6"/>
-    </linearGradient>
-    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
-      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
-  <rect width="512" height="512" rx="116" fill="url(#shine)"/>
-  <circle cx="256" cy="256" r="168" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="10"/>
-  <path d="M256 92 L256 340 L160 396 Z" fill="#c9dcff" stroke="#c9dcff" stroke-width="26" stroke-linejoin="round"/>
-  <path d="M256 92 L352 396 L256 340 Z" fill="#ffffff" stroke="#ffffff" stroke-width="26" stroke-linejoin="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Disha"><rect width="512" height="512" rx="116" fill="#B4145A"/><g transform="translate(-13 -21) scale(5.3333)"><path d="M30 74 V54 A14 14 0 0 1 44 40 H58" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 27 L74 40 L56 53 Z" fill="#F2A900" stroke="#F2A900" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="74" r="6" fill="#B4145A" stroke="#fff" stroke-width="4"/></g></svg>

@@ -9,15 +9,15 @@ import { CONFIG } from './config.js';
 import { OMT_CLASS_TO_KIND, poiImages } from './kinds.js';
 
 const LIGHT = {
-  land: '#f3f0ea', residential: '#ece8df', park: '#cbe6bf', grass: '#d3eac4', wood: '#bddbb0', cemetery: '#d2e2c7',
+  land: '#efede8', residential: '#e8e4dc', park: '#d3e5c9', grass: '#dbe9d0', wood: '#c6dcbb', cemetery: '#d2e2c7',
   pitch: '#cde5be', hospital: '#f7dddd', school: '#efe8d0', sand: '#f2e8ca', ice: '#e7f0f3', wetland: '#c3e1d2',
-  water: '#a3cdf0', building: '#e7e2d8', buildingLine: '#d8d2c5', building3d: '#e0dbd0',
+  water: '#bfd7e6', building: '#e7e2d8', buildingLine: '#d8d2c5', building3d: '#e0dbd0',
   aeroway: '#e4e1ec', runway: '#d4d0e0', boundary: '#a99dc0',
   road: {
-    motorway: ['#fbb552', '#dc8d22'], primary: ['#ffe5a6', '#d9b45a'], secondary: ['#ffffff', '#d0c9b9'],
+    motorway: ['#f7e6c4', '#c4a46a'], primary: ['#fbf1da', '#d4bd8a'], secondary: ['#ffffff', '#d0c9b9'],
     minor: ['#ffffff', '#e1dcd1'], path: ['#cfc8ba', '#cfc8ba'], rail: '#b8b3a7',
   },
-  text: { country: '#4a4d55', state: '#7c8089', city: '#26282c', place: '#484b51', road: '#5a5d65', water: '#3a76ab', poi: '#4a4d54' },
+  text: { country: '#4a4d55', state: '#7c8089', city: '#26282c', place: '#484b51', road: '#5a5d65', water: '#4f7a96', poi: '#4a4d54' },
   halo: 'rgba(255,255,255,0.92)', waterHalo: 'rgba(222,238,250,0.85)',
   hill: { shadow: 'rgba(70,58,40,0.55)', highlight: 'rgba(255,255,255,0.5)', accent: 'rgba(70,58,40,0.3)' },
 };
@@ -25,10 +25,10 @@ const LIGHT = {
 const DARK = {
   land: '#16181c', residential: '#1b1e23', park: '#1a2a20', grass: '#1c2b22', wood: '#19281f', cemetery: '#1d2a21',
   pitch: '#1e2d23', hospital: '#2a1f22', school: '#25231c', sand: '#29261e', ice: '#222a2f', wetland: '#1b2a26',
-  water: '#0d2234', building: '#22252b', buildingLine: '#2b2f36', building3d: '#2a2e35',
+  water: '#122431', building: '#22252b', buildingLine: '#2b2f36', building3d: '#2a2e35',
   aeroway: '#1f2129', runway: '#2b2e39', boundary: '#5d5675',
   road: {
-    motorway: ['#b3862f', '#3a2a0d'], primary: ['#7d6736', '#2a2315'], secondary: ['#4b5059', '#13151a'],
+    motorway: ['#8a7a5a', '#2a2315'], primary: ['#6b6048', '#2a2315'], secondary: ['#4b5059', '#13151a'],
     minor: ['#393d45', '#13151a'], path: ['#4b5059', '#4b5059'], rail: '#454a55',
   },
   text: { country: '#e9ebee', state: '#9ea3ac', city: '#f2f3f5', place: '#cdd1d7', road: '#a9afb9', water: '#69a1d6', poi: '#bec3cb' },
