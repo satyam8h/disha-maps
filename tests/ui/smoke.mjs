@@ -286,7 +286,7 @@ try {
       await settle(page, 400);
       assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
       assert.ok((await stubCalls(page, 'setStyle')) > before, 'map style not rebuilt');
-      assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), '#14161a');
+      assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), '#17181c');
       // overlays must be back after the style swap
       await page.waitForFunction(() => window.__stub.maps[0].getLayer('d-route') && window.__stub.maps[0].hasImage('disha-route-arrow'), null, { timeout: 3000 });
       await shot(page, '08-settings-dark');

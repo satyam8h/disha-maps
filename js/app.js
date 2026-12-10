@@ -46,8 +46,8 @@ function applyTheme(setting) {
   const t = resolveTheme(setting);
   document.documentElement.dataset.theme = t;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', t === 'dark' ? '#14161a' : '#ffffff');
-  try { if (window.DishaAndroid && typeof window.DishaAndroid.setBars === 'function') window.DishaAndroid.setBars(t === 'dark' ? '#14161a' : '#ffffff', t === 'dark'); } catch { /* not in the Android app */ }
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#17181c' : '#ffffff');
+  try { if (window.DishaAndroid && typeof window.DishaAndroid.setBars === 'function') window.DishaAndroid.setBars(t === 'dark' ? '#17181c' : '#ffffff', t === 'dark'); } catch { /* not in the Android app */ }
   return t;
 }
 

@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     private static final String OFFLINE_HTML =
             "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
             + "<style>body{font-family:sans-serif;margin:0;min-height:100vh;display:flex;flex-direction:column;"
-            + "align-items:center;justify-content:center;text-align:center;padding:24px;background:#14161a;color:#e8eaed}"
+            + "align-items:center;justify-content:center;text-align:center;padding:24px;background:#17181c;color:#e8eaed}"
             + "h1{font-size:22px;margin:0 0 8px}p{opacity:.75;margin:0 0 24px}"
             + "a{background:#4a90ff;color:#fff;text-decoration:none;padding:12px 28px;border-radius:24px;font-weight:600}"
             + "</style></head><body><h1>Can&#39;t reach Disha</h1>"
@@ -86,12 +86,12 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         final boolean night = isNight();
-        applyBars(night ? "#14161a" : "#ffffff", night);
+        applyBars(night ? "#17181c" : "#ffffff", night);
 
         web = new WebView(this);
         web.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        web.setBackgroundColor(night ? 0xFF14161A : 0xFFFFFFFF);
+        web.setBackgroundColor(night ? 0xFF17181C : 0xFFFFFFFF);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         setContentView(web);
 
