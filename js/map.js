@@ -15,6 +15,7 @@ import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, 
 import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
+import { loadPerf, savePerf, pixelRatioFor, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus'];
@@ -65,6 +66,13 @@ export class MapView extends Emitter {
   // setup
 
   async loadBase() {
+    // index.html starts this download as the page opens; use its answer if it worked.
+    const early = window.__styleP;
+    window.__styleP = null;
+    if (early) {
+      const style = await Promise.race([early, new Promise((r) => setTimeout(() => r(null), 12000))]);
+      if (style) return style;
+    }
     for (const timeout of [12000, 16000]) {
       try { return await getJSON(CONFIG.style, { timeout }); } catch { /* try again once */ }
     }
@@ -72,6 +80,7 @@ export class MapView extends Emitter {
   }
 
   async init() {
+    this.perf = loadPerf();
     this.base = await this.loadBase();
     let style;
     if (this.base) style = buildStyle(this.base, this.opts);
@@ -88,7 +97,10 @@ export class MapView extends Emitter {
       attributionControl: false,
       fadeDuration: 120,
       localIdeographFontFamily: "'Noto Sans','Noto Sans Devanagari',sans-serif",
-      canvasContextAttributes: { antialias: true },
+      // Edge smoothing (antialias) is off, which is MapLibre's default: on a phone screen it costs
+      // frames for almost no visible gain. The pixel ratio is capped for the same reason.
+      canvasContextAttributes: { antialias: false },
+      pixelRatio: pixelRatioFor(window.devicePixelRatio, this.perf.level),
       dragRotate: true,
       touchPitch: true,
       pitchWithRotate: true,
@@ -97,6 +109,7 @@ export class MapView extends Emitter {
     this.canvas = map.getCanvasContainer();
 
     map.on('style.load', () => this._onStyleLoad());
+    this._watchSmoothness(map);
     map.on('styleimagemissing', (e) => this._onImageMissing(e.id));
     map.on('click', (e) => this._onClick(e));
     map.on('contextmenu', (e) => this._emitLongPress(e.lngLat, e.point));
@@ -108,14 +121,40 @@ export class MapView extends Emitter {
     map.on('mousemove', frameThrottle((e) => this._hover(e)));
     this._bindLongPress();
 
+    // Ready as soon as the style is parsed; the first tiles then draw while the app finishes
+    // starting, instead of the splash screen waiting for them.
     await new Promise((resolve) => {
       let done = false;
       const fin = () => { if (!done) { done = true; resolve(); } };
+      map.once('style.load', fin);
       map.once('load', fin);
       setTimeout(fin, 15000);
     });
     if (map.isStyleLoaded() && !this.styleReady) this._onStyleLoad();
     this._updateScale();
+  }
+
+  /** Watches frame times while the map moves and steps the drawing quality down if it is slow. */
+  _watchSmoothness(map) {
+    this.sampler = new FrameSampler((deltas) => {
+      if (!shouldDegrade(deltas, this.perf.level)) return;
+      this.perf = { ...this.perf, level: this.perf.level + 1 };
+      savePerf(this.perf);
+      if (typeof map.setPixelRatio === 'function') map.setPixelRatio(pixelRatioFor(window.devicePixelRatio, this.perf.level));
+      this._applyPerfLayers();
+    });
+    map.on('movestart', () => this.sampler.start());
+    map.on('moveend', () => this.sampler.stop());
+    map.on('render', () => this.sampler.tick(performance.now()));
+    this.overlay = new FpsOverlay(() => `${this.sampler.fps()} fps  step ${this.perf.level}/${MAX_LEVEL}\npx ${window.devicePixelRatio} -> ${pixelRatioFor(window.devicePixelRatio, this.perf.level)}`);
+    this.overlay.set(this.perf.fps);
+    window.addEventListener('disha-fps', () => { this.perf = loadPerf(); this.overlay.set(this.perf.fps); });
+  }
+
+  // From the first slow step on, the 3D buildings are hidden unless the person turned them on
+  // themselves after that.
+  _applyPerfLayers() {
+    if (this.perf.level >= 1 && !this.buildingsForced && this.map.getLayer('building-3d')) this.map.setLayoutProperty('building-3d', 'visibility', 'none');
   }
 
   _onError(e) {
@@ -130,6 +169,7 @@ export class MapView extends Emitter {
 
   _onStyleLoad() {
     this.styleReady = true;
+    this._applyPerfLayers();
     this._ensureImages();
     this._addOverlays();
     this._applyTerrain();
@@ -229,7 +269,7 @@ export class MapView extends Emitter {
     const sat = next.basemap === 'satellite';
     if (prev.hillshade !== next.hillshade) vis('disha-hillshade', next.hillshade && !sat);
     if (prev.rail !== next.rail) vis('disha-rail', next.rail);
-    if (prev.buildings3d !== next.buildings3d && !sat) vis('building-3d', next.buildings3d);
+    if (prev.buildings3d !== next.buildings3d && !sat) { this.buildingsForced = next.buildings3d; vis('building-3d', next.buildings3d); }
     if (prev.terrain3d !== next.terrain3d) this._applyTerrain();
   }
 

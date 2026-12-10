@@ -56,3 +56,9 @@ test('the service worker never touches search, routing or details hosts', () => 
     assert.ok(!swSource.includes(host), `sw.js must not mention ${host}`);
   }
 });
+
+test('sw.js VERSION is stamped for the current app files (run: node tools/stamp-sw.mjs)', async () => {
+  const { appHash } = await import('../tools/stamp-sw.mjs');
+  const v = swSource.match(/const VERSION = '([^']*)'/)[1];
+  assert.equal(v, `h${appHash(swSource)}`, 'app files changed: run node tools/stamp-sw.mjs and commit sw.js');
+});

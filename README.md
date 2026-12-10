@@ -171,6 +171,7 @@ android/              Android app (WebView wrapper) built by GitHub Actions
 android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
 tests/                unit tests and a headless browser smoke test
+tools/                stamp-sw.mjs: writes the app version into sw.js
 ```
 
 No framework, no bundler. Dynamic text is always inserted with `textContent`, because map data is untrusted.
@@ -195,6 +196,8 @@ It drives the real UI through search, places, directions, navigation, saving, pa
 
 Every sentence in the code is written in English and passed through `t()` (`js/i18n.js`), so English is the source and needs no table. `js/i18n-hi.js` maps each English sentence to Hindi; `{name}` marks a value filled in when the text is drawn and must appear in the translation too. A sentence with no entry shows in English.
 
+- After changing any app file, run `node tools/stamp-sw.mjs` and commit `sw.js`. Its `VERSION` is a hash of the cached files; that change is how phones learn there is a new copy, which they save in the background and use from the next open. `npm test` fails if the stamp is stale.
+- The map adapts to slow phones by itself (`js/perf.js`): if frames stay slow while moving, it lowers the drawing resolution and hides 3D buildings. Seven quick taps on the credits line in Settings, About, shows a frame-rate meter.
 - To fix a Hindi sentence, change its value in `js/i18n-hi.js`. `npm test` checks that the placeholders still match.
 - To add a language, copy `js/i18n-hi.js` to `js/i18n-xx.js`, translate the values, add the code to `UI_LANGUAGES` and `loadLanguage` in `js/i18n.js` and the file to `APP_FILES` in `sw.js`, add its name (in its own language) to the choice in `js/ui/views/settings.js`, and add the table to `TABLES` in `tests/i18n.test.js`. Those tests scan the code and tell you which sentences are still missing.
 - Words with two meanings use `tx('context', 'word')` and a key written `context|word`. Saved data (place names, labels, list names) is always kept in English and translated only when drawn, so changing language never changes what is stored.

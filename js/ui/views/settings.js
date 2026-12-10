@@ -4,6 +4,20 @@ import { h, ic, button, toast, confirmDialog } from '../dom.js';
 import { getSettings, setSetting, exportGeoJSON, importGeoJSON, clearAll, getSavedPlaces } from '../../storage.js';
 import { viewHead, switchRow, segmented, section } from '../parts.js';
 import { t, tn } from '../../i18n.js';
+import { togglePerfOverlay } from '../../perf.js';
+
+// Seven quick taps on the credits line switch the hidden frame-rate meter on or off.
+function makeDevTap() {
+  let taps = 0;
+  let timer = 0;
+  return (e) => {
+    if (e.target && e.target.closest && e.target.closest('a')) return;
+    taps++;
+    clearTimeout(timer);
+    timer = setTimeout(() => { taps = 0; }, 2500);
+    if (taps >= 7) { taps = 0; togglePerfOverlay(); }
+  };
+}
 
 const VOICES = [
   ['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['hi-IN', 'हिन्दी (Hindi)'], ['es-ES', 'Español'], ['fr-FR', 'Français'],
@@ -86,7 +100,7 @@ export default function settingsView(ctx) {
       h('div', { class: 's-block about-block', style: { fontSize: '13.5px', color: 'var(--text-2)', lineHeight: '1.55' } },
         h('p', { style: { margin: '0 0 8px', color: 'var(--text)' } }, h('b', null, 'Disha'), t(' · Maps for everyone')),
         h('p', { style: { margin: '0 0 8px' } }, t('Disha is open-source and runs entirely in your browser. When you search or plan a route, your query goes to the free public services below. Nothing is sent to us, because there is no “us”.')),
-        h('p', { style: { margin: '0 0 8px' } }, t('Map data © '), h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' }, 'OpenStreetMap contributors'), t(' · Tiles '), h('a', { href: 'https://openfreemap.org', target: '_blank', rel: 'noopener noreferrer' }, 'OpenFreeMap'), t(' · Search '), h('a', { href: 'https://photon.komoot.io', target: '_blank', rel: 'noopener noreferrer' }, 'Photon'), t(' · Routing '), h('a', { href: 'https://valhalla.github.io/valhalla/', target: '_blank', rel: 'noopener noreferrer' }, 'Valhalla'), ' (', h('a', { href: 'https://fossgis.de', target: '_blank', rel: 'noopener noreferrer' }, 'FOSSGIS'), t(') · Satellite © Esri, Maxar · Rendering '), h('a', { href: 'https://maplibre.org', target: '_blank', rel: 'noopener noreferrer' }, 'MapLibre'), '.'),
+        h('p', { style: { margin: '0 0 8px' }, onClick: makeDevTap() }, t('Map data © '), h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' }, 'OpenStreetMap contributors'), t(' · Tiles '), h('a', { href: 'https://openfreemap.org', target: '_blank', rel: 'noopener noreferrer' }, 'OpenFreeMap'), t(' · Search '), h('a', { href: 'https://photon.komoot.io', target: '_blank', rel: 'noopener noreferrer' }, 'Photon'), t(' · Routing '), h('a', { href: 'https://valhalla.github.io/valhalla/', target: '_blank', rel: 'noopener noreferrer' }, 'Valhalla'), ' (', h('a', { href: 'https://fossgis.de', target: '_blank', rel: 'noopener noreferrer' }, 'FOSSGIS'), t(') · Satellite © Esri, Maxar · Rendering '), h('a', { href: 'https://maplibre.org', target: '_blank', rel: 'noopener noreferrer' }, 'MapLibre'), '.'),
         h('p', { style: { margin: '0 0 8px' } }, t('There is no live traffic, and no reviews, photos of businesses or Street View. Opening hours come from OpenStreetMap volunteers and can be out of date. Always follow real road signs.')),
         h('p', { style: { margin: '0' } }, t('Missing a place or a road? '), h('a', { href: 'https://www.openstreetmap.org/', target: '_blank', rel: 'noopener noreferrer' }, t('Add it to OpenStreetMap')), t(' and everyone benefits.')))));
 

@@ -41,6 +41,9 @@ async function boot() {
     translatePage();
     say = t;
   } catch (e) { console.error(e); }
+  // The app code is fetched while the map library is still downloading; it only runs after it.
+  const appModule = import('./app.js');
+  appModule.catch(() => {});
   try {
     await window.__ml;
   } catch {
@@ -48,7 +51,7 @@ async function boot() {
     return;
   }
   try {
-    const { initApp } = await import('./app.js');
+    const { initApp } = await appModule;
     await initApp();
   } catch (e) {
     console.error(e);

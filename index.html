@@ -16,8 +16,54 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
 <link rel="dns-prefetch" href="https://photon.komoot.io">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css" onerror="this.onerror=null;this.href='https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css'">
 <link rel="stylesheet" href="css/app.css">
+<!-- The map's own stylesheet comes from a CDN. Loading it without blocking lets the splash screen paint first. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css" media="print" onload="this.media='all'" onerror="this.onerror=null;this.href='https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css'">
+<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css"></noscript>
+<!-- Fetch every app file at once instead of discovering them one level at a time. i18n-hi.js is left out: only Hindi needs it. -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/pwa.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/net.js">
+<link rel="modulepreload" href="js/geo.js">
+<link rel="modulepreload" href="js/format.js">
+<link rel="modulepreload" href="js/olc.js">
+<link rel="modulepreload" href="js/openinghours.js">
+<link rel="modulepreload" href="js/kinds.js">
+<link rel="modulepreload" href="js/mapstyle.js">
+<link rel="modulepreload" href="js/map.js">
+<link rel="modulepreload" href="js/perf.js">
+<link rel="modulepreload" href="js/geoloc.js">
+<link rel="modulepreload" href="js/storage.js">
+<link rel="modulepreload" href="js/search.js">
+<link rel="modulepreload" href="js/places.js">
+<link rel="modulepreload" href="js/parking.js">
+<link rel="modulepreload" href="js/weather.js">
+<link rel="modulepreload" href="js/startview.js">
+<link rel="modulepreload" href="js/voicesearch.js">
+<link rel="modulepreload" href="js/trip.js">
+<link rel="modulepreload" href="js/i18n.js">
+<link rel="modulepreload" href="js/instructions.js">
+<link rel="modulepreload" href="js/routing.js">
+<link rel="modulepreload" href="js/navigation.js">
+<link rel="modulepreload" href="js/ui/dom.js">
+<link rel="modulepreload" href="js/ui/icons.js">
+<link rel="modulepreload" href="js/ui/sheet.js">
+<link rel="modulepreload" href="js/ui/router.js">
+<link rel="modulepreload" href="js/ui/parts.js">
+<link rel="modulepreload" href="js/ui/dialogs.js">
+<link rel="modulepreload" href="js/ui/voice.js">
+<link rel="modulepreload" href="js/ui/search-ui.js">
+<link rel="modulepreload" href="js/ui/nav.js">
+<link rel="modulepreload" href="js/ui/weather.js">
+<link rel="modulepreload" href="js/ui/views/explore.js">
+<link rel="modulepreload" href="js/ui/views/results.js">
+<link rel="modulepreload" href="js/ui/views/place.js">
+<link rel="modulepreload" href="js/ui/views/directions.js">
+<link rel="modulepreload" href="js/ui/views/saved.js">
+<link rel="modulepreload" href="js/ui/views/settings.js">
+<link rel="modulepreload" href="js/ui/views/layers.js">
 <script>
   // Load MapLibre GL JS from jsDelivr, falling back to unpkg. main.js waits for this promise.
   (function () {
@@ -36,6 +82,9 @@
       })();
     });
     window.__ml.catch(function () {});
+
+    // Start downloading the map style now, in parallel with the app code. map.js uses this answer.
+    window.__styleP = fetch('https://tiles.openfreemap.org/styles/liberty').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   })();
 
   // If the page was opened straight from disk (modules cannot load) or the app script never

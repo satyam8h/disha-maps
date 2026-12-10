@@ -1628,7 +1628,7 @@ try {
     });
     await context.close();
 
-    const s2 = newState(); s2.fail.style = 2;
+    const s2 = newState(); s2.fail.style = 3; // the early download in index.html counts as one try
     const o = await open(browser, base, { state: s2 });
     await waitBoot(o.page); await settle(o.page, 500);
     await step('map style unavailable: falls back to a simple map and tells the person', async () => {
