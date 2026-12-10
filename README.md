@@ -99,6 +99,8 @@ GitHub builds it: the **Android app** workflow runs on every change under `andro
 
 `https://github.com/<you>/disha-maps/releases/download/android-latest/Disha.apk`
 
+To install it on a phone, send people to the download page, `https://<you>.github.io/disha-maps/android.html` (the file `android.html` in this repository). It has the button, the install steps and what to do about the usual snags. It exists because some phone browsers show a stuck "Downloading…" screen when a link goes straight to a file, even though the file has finished; starting the download from an ordinary page is meant to avoid that (it has not been tried on every browser). If you fork the project, change the two `satyam8h/disha-maps` addresses in `android.html`.
+
 It is signed with the project's debug key (`android/debug.keystore`, committed on purpose so each new APK installs over the last one), not a Play Store key, so Android asks you to allow installs from your browser and Play Protect may warn. Because that key is public, treat the APK as a sideload for your own phone and do not publish it to a store; make your own key if you want to distribute it. The app URL is set in `MainActivity.java` and `LinkParser.java` (`HOME`, `HOST`, `PATH`, `BASE`); change those if you host the site elsewhere. To build locally, open `android/` in Android Studio.
 
 `android/tools/LinkParserCheck.java` checks the shared-link parser (plain Java, no Android needed); the workflow runs it before building.
@@ -166,6 +168,7 @@ js/
   ui/                 bottom sheet, router, search UI, navigation UI, voice, dialogs
   ui/views/           explore, results, place, directions, saved, settings, layers
 android/              Android app (WebView wrapper) built by GitHub Actions
+android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
 tests/                unit tests and a headless browser smoke test
 ```

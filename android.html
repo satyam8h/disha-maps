@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disha for Android</title>
+<meta name="description" content="Download the Disha Android app and install it, step by step.">
+<meta name="theme-color" content="#1a6df0">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #ffffff; --text: #16202e; --muted: #5a6678; --card: #f3f6fb; --line: #dde4ee;
+    --accent: #1a6df0; --ink: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1520; --text: #e8edf5; --muted: #9aa7ba; --card: #18202e; --line: #273247; --accent: #5b9bff; --ink: #07101f; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+  }
+  main { max-width: 34rem; margin: 0 auto; padding: 28px 20px 48px; }
+  .logo { width: 64px; height: 64px; border-radius: 16px; display: block; }
+  h1 { font-size: 1.7rem; line-height: 1.2; margin: 14px 0 8px; }
+  h2 { font-size: 1.1rem; margin: 28px 0 8px; }
+  p { margin: 0 0 12px; }
+  .lead { color: var(--muted); }
+  .small { color: var(--muted); font-size: .9rem; }
+  .btn {
+    display: block; text-align: center; text-decoration: none; font-weight: 600; font-size: 1.1rem;
+    background: var(--accent); color: var(--ink); padding: 16px 20px; border-radius: 14px; margin: 20px 0 8px;
+  }
+  .btn:active { filter: brightness(.92); }
+  ol { padding-left: 1.3rem; margin: 0 0 12px; }
+  li { margin: 0 0 8px; }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 8px; }
+  details p:last-child { margin-bottom: 0; }
+  a { color: var(--accent); }
+  .btn, .btn:visited { color: var(--ink); }
+  footer { margin-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="icons/icon.svg" alt="" width="64" height="64">
+  <h1>Disha for Android</h1>
+  <p class="lead">The Disha map as an app, with extras a website cannot have: guidance that carries on with the screen locked, the phone's own voice and voice search, places shared from other apps, and launcher shortcuts.</p>
+
+  <a class="btn" href="https://github.com/satyam8h/disha-maps/releases/download/android-latest/Disha.apk">Download Disha.apk</a>
+  <p class="small">The file is tiny (well under 1 MB) because the app opens the live Disha site. The map and most updates come from the web, so you rarely need to download it again.</p>
+
+  <h2>Install it</h2>
+  <ol>
+    <li>Tap <b>Download Disha.apk</b> and stay on this page until the download finishes.</li>
+    <li>Open the file from the download notification, or from <b>Files → Downloads</b>.</li>
+    <li>If Android says installs from your browser are blocked, tap <b>Settings</b>, switch on <b>Allow from this source</b> (also called <b>Install unknown apps</b>), go back and tap <b>Install</b>.</li>
+    <li>If Play Protect warns that the app is not from the Play Store, choose <b>Install anyway</b>. It is not on the Play Store.</li>
+  </ol>
+
+  <h2>If something goes wrong</h2>
+  <details>
+    <summary>The download screen is stuck on "Downloading…"</summary>
+    <p>Some browsers keep showing "Downloading…" after a small file has finished, even when it shows the full size (for example 46.22 KB / 46.22 KB). The file is saved. Close that screen with the <b>✕</b> (do not tap pause or Cancel), then open <b>Files → Downloads</b> and tap <b>Disha.apk</b>, or open your browser's menu <b>⋮ → Downloads</b>.</p>
+    <p>Starting the download from this page, rather than from a bare file link, is meant to avoid that screen. If it still sticks, open this page in your browser itself (not a link preview) and try again.</p>
+  </details>
+  <details>
+    <summary>"App not installed" or "conflicts with an existing package"</summary>
+    <p>The Disha already on your phone was signed with a different key (the first builds were). Android will not replace it. Uninstall that Disha, then install this one.</p>
+    <p>Uninstalling removes the app's saved places. To keep them, open the old Disha first and go to <b>Settings → Your data → Export saved places</b>. After the new one is installed, use <b>Import saved places</b> in the same place.</p>
+  </details>
+  <details>
+    <summary>Updating later</summary>
+    <p>Every build since the signing fix uses the same key, so a newer Disha.apk installs over the old one and keeps your saved places and settings.</p>
+  </details>
+  <details>
+    <summary>Is it safe?</summary>
+    <p>GitHub builds the file from the public source in this project, so anyone can check what it does. It is signed with a public test key, not a Play Store key, which is why Android and Play Protect ask first. Install it on your own phone only, and only from this project's page.</p>
+  </details>
+
+  <footer class="small">
+    <a href="./">Open the Disha website instead</a> &middot; <a href="https://github.com/satyam8h/disha-maps">Source code</a>
+  </footer>
+</main>
+</body>
+</html>
