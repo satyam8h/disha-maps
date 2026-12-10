@@ -4,7 +4,7 @@
 // The maths lives in ../navigation.js (NavSession). This file connects it to the GPS, the map
 // and the screen.
 
-import { h, ic, button, haptic, confirmDialog, toast } from './dom.js';
+import { h, ic, button, haptic, confirmDialog, toast, shareLink } from './dom.js';
 import { icon } from './icons.js';
 import { NavSession, Simulator } from '../navigation.js';
 import { fetchRoutes } from '../routing.js';
@@ -12,7 +12,10 @@ import { CONFIG } from '../config.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../format.js';
 import { lerpAngle, sliceLine, haversine } from '../geo.js';
 import { setSetting } from '../storage.js';
+import { placeLink } from '../places.js';
+import { etaMessage, canPark } from '../trip.js';
 import { Voice } from './voice.js';
+import { t, placeName } from '../i18n.js';
 
 const PITCH = { drive: 58, moto: 58, bike: 52, walk: 45 };
 
@@ -55,21 +58,22 @@ export class Navigator {
 
     ui.eta = h('div', { class: 'nav-eta' });
     ui.rem = h('div', { class: 'nav-rem' });
-    ui.end = h('button', { type: 'button', class: 'btn danger', onClick: () => this.askEnd(), 'aria-label': 'End navigation' }, ic('close', { size: 20 }), 'End');
-    ui.bottom = h('div', { class: 'nav-bottom' }, h('div', { class: 'nav-stats' }, ui.eta, ui.rem), ui.end);
+    ui.end = h('button', { type: 'button', class: 'btn danger', onClick: () => this.askEnd(), 'aria-label': t('End navigation') }, ic('close', { size: 20 }), t('End'));
+    ui.share = button({ icon: 'share', cls: 'icon-btn plain nav-share', title: t('Share arrival time'), onClick: () => this.shareEta() });
+    ui.bottom = h('div', { class: 'nav-bottom' }, h('div', { class: 'nav-stats' }, ui.eta, ui.rem), ui.share, ui.end);
 
-    ui.mute = button({ icon: 'volume', cls: 'fab', title: 'Mute voice', onClick: () => this.toggleMute() });
-    ui.overview = button({ icon: 'route', cls: 'fab', title: 'Route overview', onClick: () => this.toggleOverview() });
-    ui.recenter = button({ icon: 'navigate', cls: 'fab on', title: 'Re-center', onClick: () => this.recenter() });
+    ui.mute = button({ icon: 'volume', cls: 'fab', title: t('Mute voice'), onClick: () => this.toggleMute() });
+    ui.overview = button({ icon: 'route', cls: 'fab', title: t('Route overview'), onClick: () => this.toggleOverview() });
+    ui.recenter = button({ icon: 'navigate', cls: 'fab on', title: t('Re-center'), onClick: () => this.recenter() });
     ui.recenter.hidden = true;
     ui.fabs = h('div', { class: 'nav-fabs' }, ui.recenter, ui.overview, ui.mute);
 
     ui.speed = h('div', { class: 'nav-speed' });
-    ui.simRow = h('div', { class: 'nav-sim', hidden: true }, h('span', null, 'Simulated drive'));
+    ui.simRow = h('div', { class: 'nav-sim', hidden: true }, h('span', null, t('Simulated drive')));
     this.simButtons = [1, 2, 4, 8].map((m) => h('button', { type: 'button', onClick: () => this.setSimSpeed(m) }, `${m}×`));
     this.simButtons.forEach((b) => ui.simRow.append(b));
 
-    ui.arrive = h('div', { class: 'nav-arrive', hidden: true, role: 'dialog', 'aria-label': 'You have arrived' });
+    ui.arrive = h('div', { class: 'nav-arrive', hidden: true, role: 'dialog', 'aria-label': t('You have arrived') });
     ui.low = h('div', { class: 'nav-low' }, ui.speed, ui.simRow);
     this.host.append(ui.top, ui.fabs, ui.low, ui.bottom, ui.arrive);
   }
@@ -130,12 +134,12 @@ export class Navigator {
       this.timer = setInterval(() => { if (!this.arrived) this._onFix(this.sim.tick(1000, this.simSpeed)); }, 1000);
       this._onFix(this.sim.tick(0));
     } else {
-      this._notice('Waiting for GPS…', 0);
+      this._notice(t('Waiting for GPS…'), 0);
       ctx.loc.watch({ high: true });
       this.unsubs.push(ctx.loc.on('fix', (f) => this._onFix(f)));
       this.unsubs.push(ctx.loc.on('error', (e) => this._onGpsError(e)));
       if (ctx.loc.last && Date.now() - ctx.loc.last.ts < 8000) this._onFix(ctx.loc.last);
-      this.gpsTimer = setTimeout(() => { if (this.active && !this.fix) this._notice('Still looking for GPS. Go outside or check that location is on.', 0); }, 20000);
+      this.gpsTimer = setTimeout(() => { if (this.active && !this.fix) this._notice(t('Still looking for GPS. Go outside or check that location is on.'), 0); }, 20000);
     }
 
     this._wake();
@@ -147,7 +151,7 @@ export class Navigator {
 
   /** Back pressed (or swiped): ask before ending. */
   async _onBack() {
-    const ok = await confirmDialog({ title: 'End navigation?', confirmLabel: 'End', danger: true });
+    const ok = await confirmDialog({ title: t('End navigation?'), confirmLabel: t('End'), danger: true });
     if (!this.active) return;
     if (ok) { this.ending = true; this._finish(); }
     else this.ctx.router.overlay('nav', () => { if (this.active && !this.ending) this._onBack(); });
@@ -155,7 +159,7 @@ export class Navigator {
 
   askEnd() {
     if (this.arrived) { this.end(); return; }
-    confirmDialog({ title: 'End navigation?', confirmLabel: 'End', danger: true }).then((ok) => { if (ok) this.end(); });
+    confirmDialog({ title: t('End navigation?'), confirmLabel: t('End'), danger: true }).then((ok) => { if (ok) this.end(); });
   }
 
   /** End navigation from a button: remove our history entry first so Back stays consistent. */
@@ -210,8 +214,8 @@ export class Navigator {
 
   _onGpsError(err) {
     if (!this.active) return;
-    if (err && err.code === 1) this._notice('Location permission is off. Allow it for this site to get directions.', 0);
-    else if (!this.fix) this._notice('Waiting for GPS…', 0);
+    if (err && err.code === 1) this._notice(t('Location permission is off. Allow it for this site to get directions.'), 0);
+    else if (!this.fix) this._notice(t('Waiting for GPS…'), 0);
   }
 
   _say(p) {
@@ -226,17 +230,19 @@ export class Navigator {
     const first = this.route.steps[0];
     this.ui.turn.innerHTML = icon(first ? first.icon : 'arrow-up', { size: 60, sw: 2.2, flip: !!first?.flip });
     this.ui.dist.textContent = fmtDistance(this.route.distance, this.units);
-    this.ui.street.textContent = first ? first.text : 'Starting…';
+    this.ui.street.textContent = first ? first.text : t('Starting…');
     this.ui.then.hidden = true;
     this._renderBottom(this.route.duration, this.route.distance);
   }
 
   _renderBottom(sec, meters, arrived = false) {
+    // A simulated drive has no real arrival time to share, and neither has a trip that is over.
+    this.ui.share.hidden = !!this.simulate || arrived;
     const label = fmtClock(new Date(Date.now() + sec * 1000));
     const m = /\s?(AM|PM)$/i.exec(label);
     this.ui.eta.replaceChildren(m ? label.slice(0, m.index) : label, m ? h('small', null, m[1]) : '');
     // At the destination "1 min · 0 m" reads oddly (durations round up), so say what happened.
-    if (arrived) this.ui.rem.replaceChildren(h('b', null, 'Arrived'));
+    if (arrived) this.ui.rem.replaceChildren(h('b', null, t('Arrived')));
     else this.ui.rem.replaceChildren(h('b', null, fmtDuration(sec)), ' · ', fmtDistance(meters, this.units));
   }
 
@@ -245,7 +251,7 @@ export class Navigator {
     const stepForIcon = next || st.step;
     if (st.arrived) {
       this.ui.turn.innerHTML = icon('flag', { size: 60, sw: 2.2 });
-      this.ui.dist.textContent = 'Arrived';
+      this.ui.dist.textContent = t('Arrived');
       this.ui.street.textContent = this._destName();
       this.ui.then.hidden = true;
     } else {
@@ -255,20 +261,20 @@ export class Navigator {
       const after = st.after;
       if (next && after && next.distance < 320 && next.kind !== 'arrive') {
         this.ui.then.hidden = false;
-        this.ui.then.replaceChildren(h('span', null, 'Then'), ic(after.icon || 'arrow-up', { size: 22, flip: !!after.flip }), h('span', { style: { flex: '1', minWidth: '0' } }, after.text || ''));
+        this.ui.then.replaceChildren(h('span', null, t('Then')), ic(after.icon || 'arrow-up', { size: 22, flip: !!after.flip }), h('span', { style: { flex: '1', minWidth: '0' } }, after.text || ''));
       } else this.ui.then.hidden = true;
     }
     this._renderBottom(st.remainingTime, st.remaining, !!st.arrived);
     const sp = Number.isFinite(fix.speed) ? fix.speed : null;
     if (sp !== null) {
       const v = this.units === 'imperial' ? sp * 2.23694 : sp * 3.6;
-      this.ui.speed.replaceChildren(String(Math.round(v)), h('small', null, this.units === 'imperial' ? 'mph' : 'km/h'));
-    } else this.ui.speed.replaceChildren('–', h('small', null, this.units === 'imperial' ? 'mph' : 'km/h'));
+      this.ui.speed.replaceChildren(String(Math.round(v)), h('small', null, this.units === 'imperial' ? t('mph') : t('km/h')));
+    } else this.ui.speed.replaceChildren('–', h('small', null, this.units === 'imperial' ? t('mph') : t('km/h')));
   }
 
   _destName() {
     const last = this.wps[this.wps.length - 1];
-    return last ? (last.name || last.address || 'Your destination') : 'Your destination';
+    return last ? (placeName(last.name) || last.address || t('Your destination')) : t('Your destination');
   }
 
   _notice(text, ms = 4000) {
@@ -388,7 +394,7 @@ export class Navigator {
     if (this.rerouting || Date.now() - this.lastReroute < CONFIG.nav.rerouteMinGapMs) return;
     this.rerouting = true;
     this.lastReroute = Date.now();
-    this._notice('Rerouting…', 0);
+    this._notice(t('Rerouting…'), 0);
     this.voice.speak('Rerouting.');
     const rest = this.wps.slice(1 + this._passedWaypoints());
     const o = this.ctx.settings();
@@ -408,11 +414,11 @@ export class Navigator {
       this.ctx.map.setRoutes([r], r.id, { bubbles: false });
       this.ctx.map.setWaypoints(this.wps.map((w, i) => (i === 0 ? { ...w, isMe: true } : w)), { draggable: false });
       if (this.ctx.dir) { this.ctx.dir.routes = [r]; this.ctx.dir.selectedId = r.id; }
-      this._notice('New route found', 2500);
+      this._notice(t('New route found'), 2500);
       this._onFix(fix);
     } catch (e) {
       if (!this.active) return;
-      this._notice("Can't find a new route right now. Retrying…", 4000);
+      this._notice(t("Can't find a new route right now. Retrying…"), 4000);
       this.lastReroute = Date.now() - CONFIG.nav.rerouteMinGapMs + 5000; // try again in ~5 s
     } finally {
       this.rerouting = false;
@@ -427,14 +433,48 @@ export class Navigator {
     this.follow = false;
     const a = this.ui.arrive;
     a.hidden = false;
+    // In a vehicle, arriving is often the start of looking for somewhere to leave it.
+    const extras = canPark(this.mode)
+      ? h('div', { class: 'arrive-extra' },
+        h('button', { type: 'button', class: 'btn', onClick: () => this.parkedHere() }, ic('parking', { size: 20 }), t('I’ve parked here')),
+        h('button', { type: 'button', class: 'btn', onClick: () => this.findParking() }, ic('search', { size: 20 }), t('Find parking nearby')))
+      : null;
     a.replaceChildren(
       h('div', { class: 'badge' }, ic('flag', { size: 28 })),
-      h('h3', null, 'You have arrived'),
+      h('h3', null, t('You have arrived')),
       h('p', null, this._destName()),
-      h('button', { type: 'button', class: 'btn primary', style: { width: '100%' }, onClick: () => this.end() }, 'Done'));
+      extras,
+      h('button', { type: 'button', class: 'btn primary', style: { width: '100%' }, onClick: () => this.end() }, t('Done')));
     if (!this.simulate) this.ctx.loc.watch({ high: false });
     clearInterval(this.timer);
     this.ctx.map.ease({ pitch: 0, duration: 800 });
+  }
+
+  /** Send your arrival time and destination to someone. A snapshot, not live tracking. */
+  async shareEta() {
+    if (!this.active || this.arrived) return;
+    const last = this.wps[this.wps.length - 1];
+    const seconds = this.state ? this.state.remainingTime : this.route.duration;
+    const text = etaMessage({ name: last && (placeName(last.name) || last.address), seconds });
+    const url = last && Number.isFinite(+last.lat) && Number.isFinite(+last.lon) ? placeLink(last) : '';
+    await shareLink({ title: t('My arrival time'), text, url, withText: true });
+  }
+
+  /** "I've parked here": remember where the car is, then finish the trip. */
+  async parkedHere() {
+    const last = this.wps[this.wps.length - 1];
+    // A preview drive is not really anywhere, so the destination stands in for the car.
+    const ok = this.simulate && last
+      ? this.ctx.parkHere({ lat: last.lat, lon: last.lon, address: last.address || '' })
+      : await this.ctx.saveParking();
+    if (ok) this.end();
+  }
+
+  /** t("Find parking nearby"): finish the trip and look around the destination. */
+  async findParking() {
+    const last = this.wps[this.wps.length - 1];
+    await this.end();
+    if (last) this.ctx.findParkingNear({ lat: last.lat, lon: last.lon });
   }
 
   toggleMute() {
@@ -442,13 +482,13 @@ export class Navigator {
     setSetting('voice', this.voice.enabled);
     if (!this.voice.enabled) this.voice.cancel();
     this._muteIcon();
-    toast(this.voice.enabled ? 'Voice guidance on' : 'Voice guidance muted', { ms: 1800 });
+    toast(this.voice.enabled ? t('Voice guidance on') : t('Voice guidance muted'), { ms: 1800 });
   }
 
   _muteIcon() {
     const b = this.ui.mute;
     b.replaceChildren(ic(this.voice.enabled ? 'volume' : 'volume-off', { size: 22 }));
-    b.setAttribute('aria-label', this.voice.enabled ? 'Mute voice' : 'Unmute voice');
+    b.setAttribute('aria-label', this.voice.enabled ? t('Mute voice') : t('Unmute voice'));
   }
 
   setSimSpeed(m) {

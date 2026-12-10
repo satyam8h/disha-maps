@@ -67,7 +67,7 @@ jobs:
 
           Install: open this page on your Android phone, download **Disha.apk**, open it, and allow installs from your browser if Android asks. Play Protect may show a warning because the app is not from the Play Store.
 
-          The app opens the live Disha site (https://satyam8h.github.io/disha-maps/), so website updates reach the app without a new APK. Features that need the phone itself (navigation with the screen off, the phone's own voice, places shared from other apps, launcher shortcuts) come with the APK, so install the latest one to get them.
+          The app opens the live Disha site (https://satyam8h.github.io/disha-maps/), so website updates reach the app without a new APK. Features that need the phone itself (navigation with the screen off, the phone's own voice and voice search, places shared from other apps, launcher shortcuts, Hindi notification and shortcut text) come with the APK, so install the latest one to get them.
           EOF
           gh release delete android-latest --cleanup-tag --yes || true
           gh release create android-latest Disha.apk \

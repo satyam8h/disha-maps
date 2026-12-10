@@ -8,6 +8,7 @@
 // Not supported: months, week numbers, dates, sunrise/sunset, conditions.
 
 import { dayLabel, fmtClock } from './format.js';
+import { t, formatLocale } from './i18n.js';
 
 const DAYS = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'];
 const SEL_TOKEN = '(?:mo|tu|we|th|fr|sa|su|ph|sh)(?:\\s*-\\s*(?:mo|tu|we|th|fr|sa|su))?';
@@ -104,9 +105,9 @@ function merge(spans) {
  * Is the place open at `now`? Returns { state: 'open' | 'closed' | 'unknown', text, soon, changeAt }.
  * Times use the device clock, so they are only exact when you are in the place's time zone.
  */
-export function openStatus(parsed, now = new Date(), locale) {
+export function openStatus(parsed, now = new Date(), locale = formatLocale()) {
   if (!parsed || !parsed.ok) return { state: 'unknown', text: '', soon: false, changeAt: null };
-  if (parsed.is247) return { state: 'open', text: 'Open 24 hours', soon: false, changeAt: null };
+  if (parsed.is247) return { state: 'open', text: t('Open 24 hours'), soon: false, changeAt: null };
 
   const dayIdx = (now.getDay() + 6) % 7;
   const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
@@ -120,39 +121,43 @@ export function openStatus(parsed, now = new Date(), locale) {
   const cur = merged.find(([s, e]) => s <= nowMin && nowMin < e);
 
   if (cur) {
-    if (cur[1] - nowMin > 6 * 1440) return { state: 'open', text: 'Open 24 hours', soon: false, changeAt: null };
+    if (cur[1] - nowMin > 6 * 1440) return { state: 'open', text: t('Open 24 hours'), soon: false, changeAt: null };
     const closes = at(cur[1]);
     const when = dayLabel(closes, now, locale);
-    const t = fmtClock(closes, locale) + (when === 'today' ? '' : ` ${when}`);
+    const clock = fmtClock(closes, locale);
     const soon = cur[1] - nowMin <= 60;
-    return { state: 'open', text: soon ? `Closing soon · ${t}` : `Open · Closes ${t}`, soon, changeAt: closes };
+    // The day word sits in its own placeholder so another language can put it before the time.
+    const text = when === 'today'
+      ? (soon ? t('Closing soon · {time}', { time: clock }) : t('Open · Closes {time}', { time: clock }))
+      : (soon ? t('Closing soon · {time} {day}', { time: clock, day: t(when) }) : t('Open · Closes {time} {day}', { time: clock, day: t(when) }));
+    return { state: 'open', text, soon, changeAt: closes };
   }
   const next = merged.find(([s]) => s > nowMin);
-  if (!next) return { state: 'closed', text: 'Closed', soon: false, changeAt: null };
+  if (!next) return { state: 'closed', text: t('Closed'), soon: false, changeAt: null };
   const opens = at(next[0]);
   const when = dayLabel(opens, now, locale);
   const soon = next[0] - nowMin <= 60;
   return {
     state: 'closed',
-    text: `Closed · Opens ${fmtClock(opens, locale)}${when === 'today' ? '' : ` ${when}`}`,
+    text: when === 'today' ? t('Closed · Opens {time}', { time: fmtClock(opens, locale) }) : t('Closed · Opens {time} {day}', { time: fmtClock(opens, locale), day: t(when) }),
     soon,
     changeAt: opens,
   };
 }
 
 /** Seven rows Monday..Sunday for display: [{ day: 'Monday', text: '9:00 AM – 5:00 PM', today: true }]. */
-export function weeklyTable(parsed, now = new Date(), locale) {
+export function weeklyTable(parsed, now = new Date(), locale = formatLocale()) {
   const todayIdx = (now.getDay() + 6) % 7;
   const fmt = new Intl.DateTimeFormat(locale, { weekday: 'long' });
   const clock = (min) => fmtClock(new Date(2024, 0, 1, 0, min % 1440), locale);
   return DAYS.map((_, i) => {
     const day = fmt.format(new Date(2024, 0, 1 + i)); // 1 Jan 2024 was a Monday
     let text;
-    if (parsed.is247) text = 'Open 24 hours';
+    if (parsed.is247) text = t('Open 24 hours');
     else {
       const spans = merge(parsed.days[i]);
-      if (!spans.length) text = 'Closed';
-      else if (spans.length === 1 && spans[0][0] === 0 && spans[0][1] >= 1440) text = 'Open 24 hours';
+      if (!spans.length) text = t('Closed');
+      else if (spans.length === 1 && spans[0][0] === 0 && spans[0][1] >= 1440) text = t('Open 24 hours');
       else text = spans.map(([s, e]) => `${clock(s)} – ${clock(e)}`).join(', ');
     }
     return { day, text, today: i === todayIdx };

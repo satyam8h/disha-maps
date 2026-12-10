@@ -3,6 +3,7 @@
 
 import { defaultUnits } from './format.js';
 import { haversine } from './geo.js';
+import { t } from './i18n.js';
 
 const PREFIX = 'disha:';
 const memory = new Map();
@@ -43,6 +44,7 @@ export function settingDefaults() {
     voice: true,
     voiceLang: 'en-US',         // language for turn-by-turn text and speech (en-US, hi-IN)
     mapLang: 'both',            // both | en | local
+    uiLang: 'auto',             // language of the app's own words: auto (follow the device) | en | hi
     buildings3d: true,
     hillshade: false,
     terrain3d: false,
@@ -196,7 +198,7 @@ export function exportGeoJSON() {
 
 /** Merge a GeoJSON export (or any GeoJSON points) into the saved places. Returns how many were added. */
 export function importGeoJSON(obj) {
-  if (!obj || obj.type !== 'FeatureCollection' || !Array.isArray(obj.features)) throw new Error('That file is not a GeoJSON export.');
+  if (!obj || obj.type !== 'FeatureCollection' || !Array.isArray(obj.features)) throw new Error(t('That file is not a GeoJSON export.'));
   const meta = obj.properties || {};
   if (Array.isArray(meta.lists)) {
     for (const l of meta.lists) if (l?.id && !saved.lists.some((x) => x.id === l.id)) saved.lists.push({ id: String(l.id), name: String(l.name || 'List'), icon: l.icon || 'bookmark' });
@@ -237,7 +239,7 @@ export function setParking({ lat, lon, address = '' }) {
 export function clearParking() { removeKey('parking'); emit('parking'); }
 
 export function clearAll() {
-  for (const k of ['settings', 'recents', 'saved', 'lastview', 'parking']) removeKey(k);
+  for (const k of ['settings', 'recents', 'saved', 'lastview', 'parking', 'locask']) removeKey(k);
   settings = { ...settingDefaults() };
   saved = normalizeSaved(null);
   emit('settings', { settings });
@@ -247,4 +249,4 @@ export function clearAll() {
 }
 
 export const getLastView = () => getJSON('lastview', null);
-export const setLastView = (v) => setJSON('lastview', v);
+export const setLastView = (v) => setJSON('lastview', { ...v, ts: Date.now() }); // ts: how fresh the view is on the next start

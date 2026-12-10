@@ -12,6 +12,13 @@
 
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
+    <!-- lets the app ask whether the phone has a speech recogniser (voice search) -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

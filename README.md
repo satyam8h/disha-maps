@@ -4,7 +4,7 @@ A free, open-source maps app for the web. Search, places, directions and turn-by
 
 *Disha* (दिशा) means "direction" in Hindi.
 
-Disha is a progressive web app: open it in a browser, or install it to your home screen.
+Disha is a progressive web app: open it in a browser, or install it to your home screen. The interface is in English and Hindi (हिन्दी), and there is an Android app too (see below).
 
 ## What it does
 
@@ -12,12 +12,14 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Vector map (OpenFreeMap / OpenMapTiles) with light and dark themes, automatic or manual
 - Satellite imagery, terrain shading, 3D terrain, 3D buildings, railway lines, globe view
 - Tilt, rotate, compass, scale bar, zoom buttons on desktop
-- "My location" with four modes: off, free, follow, follow with heading
+- "My location" with four modes: off, free, follow, follow with heading. It opens where you are: with location allowed the map starts at your position; on a first visit a card asks once, and nothing is requested until you tap it
+- Temperature and air-quality (US AQI) chips for the middle of the map, with a details card; turn them off in Settings
 - Map labels in English, the local language, or both; kilometres or miles
 - Long-press (or right-click) to drop a pin; measure distances along a path
 
 **Search and places**
 - Search as you type, plus coordinates (`12.97, 77.59`) and full Plus Codes
+- Voice search with the mic in the search bar. Say a place, or a kind of place ("coffee", "पेट्रोल पंप", "ATM near me")
 - "Explore nearby" categories (food, coffee, fuel, ATMs, pharmacies, hospitals, parking, EV charging, and more), an "Open now" filter, and "Search this area"
 - Tap any point of interest on the map for details: address, opening hours with live open/closed status, phone, website, accessibility and amenity tags, and a Wikipedia photo and summary where one exists
 - Share links for places and routes; copy address or coordinates
@@ -26,7 +28,13 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Drive, two-wheeler, walk and cycle, with alternative routes, extra stops, and avoid tolls / highways / ferries
 - Step-by-step list, arrival times, distance, and a route preview
 - Turn-by-turn navigation: spoken instructions (browser speech), automatic rerouting, speed display, screen wake lock, arrival card
+- Share your arrival time while you drive (a message with the time and a link to where you are going), and at the end of a drive "I've parked here" or "Find parking nearby"
 - A simulated drive for trying navigation without moving
+
+**Languages**
+- English and Hindi (हिन्दी): everything you read in the app, including place types, opening hours, weather, units and the search words (typed or spoken Hindi finds the same categories as English). The default, "Auto", follows the phone's language; Settings → Language switches it.
+- The Hindi was written by an AI and has not been reviewed by a native speaker, so expect some wording a native speaker would change. Corrections are welcome (see [Adding or fixing a language](#adding-or-fixing-a-language)).
+- Names, addresses, Wikipedia text and anything else that comes from map data stay as the map data has them; a word the Hindi table does not have shows in English instead of being left blank. Spoken turn-by-turn directions are a separate setting (Settings → Instruction language).
 
 **Yours, on your device**
 - Home and Work, Favorites, Want to go, and your own lists
@@ -83,7 +91,8 @@ What the app adds on the phone:
 - **Navigation that keeps going with the screen locked or another app in front.** A foreground service (with a "Disha is guiding you" notification) keeps the app alive, and the app reads the GPS itself and hands each reading to the page, because a browser pauses its own location updates for a hidden page.
 - **Spoken directions through the phone's own voice** (Android text-to-speech), which keep working with the screen off and lower your music instead of stopping it. If the phone has no voice for the chosen language, the browser's speech is used instead.
 - **Places shared from other apps.** Share a location from WhatsApp, Google Maps, a browser or anywhere else and choose Disha; `geo:` links open in Disha too. Google short links (`maps.app.goo.gl`) are followed once to find the place, which contacts Google, the same as opening the link would. On Android 12 and newer the phone only sends ordinary web map links to Disha after you turn them on under App info, Open by default; the Share button always works.
-- **Launcher shortcuts:** long-press the icon for Home, Work and My car.
+- **Voice search through the phone's own speech dialog**, so it works in the app even though the WebView has no speech recogniser of its own.
+- **Launcher shortcuts:** long-press the icon for Home, Work and My car. The notification, shortcuts and voice dialog heading are in Hindi when the phone's language is Hindi.
 - The share sheet, keeping the screen on, saving exports to Downloads, and status-bar colours that follow the theme.
 
 GitHub builds it: the **Android app** workflow runs on every change under `android/` (or by hand from the Actions tab) and attaches `Disha.apk` to the `android-latest` release:
@@ -135,6 +144,8 @@ The share buttons in the app produce these links.
 - Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); and the map area you view for nearby places and tiles.
 - Weather and air quality (on by default, off in Settings) ask Open-Meteo about the middle of the map. The coordinates are rounded to a 0.1 degree grid, about 11 km, before they are sent, so the service never sees the exact spot.
 - Your parked car is stored only on the device, in `localStorage`, and removed by "Clear all data".
+- Voice search: Disha never records or keeps audio. The listening is done by the phone's speech service in the Android app and by the browser's speech service in a browser, and those may send the audio to their maker (Chrome and most Android phones use Google's). What they hear comes back as text, and that text is searched like anything you type.
+- Your language choice is a setting in `localStorage`; no language is requested from any server.
 - Your location is used on the device to draw the blue dot and compass. It leaves the device only inside the requests described above.
 - "Clear all data" in Settings removes everything Disha stored.
 
@@ -150,6 +161,8 @@ js/
   search.js, places.js  geocoding, place details, link building
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine
   geoloc.js, storage.js, pwa.js, net.js, format.js, geo.js, olc.js, openinghours.js, kinds.js
+  weather.js, parking.js, trip.js, startview.js, voicesearch.js  weather and air quality, parked car, arrival message, where to open, voice search
+  i18n.js, i18n-hi.js  interface language: t() and the Hindi table
   ui/                 bottom sheet, router, search UI, navigation UI, voice, dialogs
   ui/views/           explore, results, place, directions, saved, settings, layers
 android/              Android app (WebView wrapper) built by GitHub Actions
@@ -165,7 +178,7 @@ No framework, no bundler. Dynamic text is always inserted with `textContent`, be
 npm test        # unit tests on Node's built-in runner (Node 22 in CI), no dependencies
 ```
 
-The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine, map style patching, parked-car storage, weather and air-quality parsing, and the helpers the Android app calls into for voice and location.
+The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine, map style patching, parked-car storage, weather and air-quality parsing, voice search, the arrival message, where the map opens, the helpers the Android app calls into for voice and location, and the translations (every sentence passed to `t()` has a Hindi entry, `{placeholders}` match, no entry is left behind after a wording change, and Hindi search words work).
 
 There is also a headless browser smoke test:
 
@@ -173,7 +186,15 @@ There is also a headless browser smoke test:
 node tests/ui/smoke.mjs      # needs Playwright and Chrome; set CHROME_PATH if Chrome is elsewhere
 ```
 
-It drives the real UI through search, places, directions, navigation, saving, parking, weather, the Android hooks, settings and layout checks on phone and desktop sizes. To stay deterministic it swaps MapLibre for a small stub and mocks every online service, so it verifies logic, flows and layout, not how the real map renders and not how the live services behave. Screenshots are written to `$SHOTS` (default `./screenshots`).
+It drives the real UI through search, places, directions, navigation, saving, parking, weather, voice search, the Android hooks, settings, the Hindi interface (including a scan for any English left on each screen, and a 320 px wide phone) and layout checks on phone and desktop sizes. To stay deterministic it swaps MapLibre for a small stub and mocks every online service, so it verifies logic, flows and layout, not how the real map renders and not how the live services behave. Screenshots are written to `$SHOTS` (default `./screenshots`).
+
+## Adding or fixing a language
+
+Every sentence in the code is written in English and passed through `t()` (`js/i18n.js`), so English is the source and needs no table. `js/i18n-hi.js` maps each English sentence to Hindi; `{name}` marks a value filled in when the text is drawn and must appear in the translation too. A sentence with no entry shows in English.
+
+- To fix a Hindi sentence, change its value in `js/i18n-hi.js`. `npm test` checks that the placeholders still match.
+- To add a language, copy `js/i18n-hi.js` to `js/i18n-xx.js`, translate the values, add the code to `UI_LANGUAGES` and `loadLanguage` in `js/i18n.js` and the file to `APP_FILES` in `sw.js`, add its name (in its own language) to the choice in `js/ui/views/settings.js`, and add the table to `TABLES` in `tests/i18n.test.js`. Those tests scan the code and tell you which sentences are still missing.
+- Words with two meanings use `tx('context', 'word')` and a key written `context|word`. Saved data (place names, labels, list names) is always kept in English and translated only when drawn, so changing language never changes what is stored.
 
 ## Contributing
 

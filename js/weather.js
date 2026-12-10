@@ -7,6 +7,7 @@
 
 import { CONFIG } from './config.js';
 import { Cache, getJSON, limiter } from './net.js';
+import { t, tx } from './i18n.js';
 
 const CACHE = new Cache(40, 15 * 60 * 1000);
 
@@ -17,21 +18,21 @@ export const snap = (n) => Math.round(n * 10) / 10;
 export function describeWeather(code, isDay = true) {
   const day = isDay !== false && isDay !== 0;
   const c = Number(code);
-  if (c === 0) return { label: day ? 'Sunny' : 'Clear', icon: day ? 'sun' : 'moon' };
-  if (c === 1) return { label: day ? 'Mostly sunny' : 'Mostly clear', icon: day ? 'sun' : 'moon' };
-  if (c === 2) return { label: 'Partly cloudy', icon: day ? 'cloud-sun' : 'cloud-moon' };
-  if (c === 3) return { label: 'Cloudy', icon: 'cloud' };
-  if (c === 45 || c === 48) return { label: 'Fog', icon: 'fog' };
-  if (c >= 51 && c <= 57) return { label: 'Drizzle', icon: 'drizzle' };
-  if (c === 61 || c === 63 || c === 66) return { label: c === 61 ? 'Light rain' : 'Rain', icon: 'rain' };
-  if (c === 65 || c === 67) return { label: 'Heavy rain', icon: 'rain' };
-  if (c >= 71 && c <= 77) return { label: 'Snow', icon: 'snow' };
-  if (c === 80 || c === 81) return { label: 'Rain showers', icon: 'rain' };
-  if (c === 82) return { label: 'Heavy showers', icon: 'rain' };
-  if (c === 85 || c === 86) return { label: 'Snow showers', icon: 'snow' };
-  if (c === 95) return { label: 'Thunderstorm', icon: 'storm' };
-  if (c === 96 || c === 99) return { label: 'Thunderstorm, hail', icon: 'storm' };
-  return { label: 'Cloudy', icon: 'cloud' };
+  if (c === 0) return { label: day ? t('Sunny') : tx('weather', 'Clear'), icon: day ? 'sun' : 'moon' };
+  if (c === 1) return { label: day ? t('Mostly sunny') : t('Mostly clear'), icon: day ? 'sun' : 'moon' };
+  if (c === 2) return { label: t('Partly cloudy'), icon: day ? 'cloud-sun' : 'cloud-moon' };
+  if (c === 3) return { label: t('Cloudy'), icon: 'cloud' };
+  if (c === 45 || c === 48) return { label: t('Fog'), icon: 'fog' };
+  if (c >= 51 && c <= 57) return { label: t('Drizzle'), icon: 'drizzle' };
+  if (c === 61 || c === 63 || c === 66) return { label: c === 61 ? t('Light rain') : t('Rain'), icon: 'rain' };
+  if (c === 65 || c === 67) return { label: t('Heavy rain'), icon: 'rain' };
+  if (c >= 71 && c <= 77) return { label: t('Snow'), icon: 'snow' };
+  if (c === 80 || c === 81) return { label: t('Rain showers'), icon: 'rain' };
+  if (c === 82) return { label: t('Heavy showers'), icon: 'rain' };
+  if (c === 85 || c === 86) return { label: t('Snow showers'), icon: 'snow' };
+  if (c === 95 || c === 97) return { label: t('Thunderstorm'), icon: 'storm' };
+  if (c === 96 || c === 99) return { label: t('Thunderstorm, hail'), icon: 'storm' };
+  return { label: t('Cloudy'), icon: 'cloud' };
 }
 
 const AQI_BANDS = [
@@ -48,7 +49,7 @@ export function aqiInfo(aqi) {
   const v = Number(aqi);
   if (aqi === null || aqi === undefined || !Number.isFinite(v) || v < 0) return null;
   const band = AQI_BANDS.find((b) => v <= b.max);
-  return { value: Math.round(v), id: band.id, label: band.label, color: band.color, advice: band.advice };
+  return { value: Math.round(v), id: band.id, label: t(band.label), color: band.color, advice: t(band.advice) };
 }
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -65,7 +66,7 @@ export function tempText(celsius, units = 'metric') {
 export function windText(kmh, units = 'metric') {
   const v = num(kmh);
   if (v === null) return '';
-  return units === 'imperial' ? `${Math.round(v * 0.621371)} mph` : `${Math.round(v)} km/h`;
+  return units === 'imperial' ? t('{n} mph', { n: Math.round(v * 0.621371) }) : t('{n} km/h', { n: Math.round(v) });
 }
 
 /** Turn an Open-Meteo forecast response into the few fields the app shows. */

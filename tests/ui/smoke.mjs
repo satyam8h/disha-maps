@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { serve, launch, open, waitBoot, newState, PHONE, DESKTOP } from './harness.mjs';
 import * as fx from './fixtures.mjs';
+import HI from '../../js/i18n-hi.js';
 
 const SHOTS = process.env.SHOTS || './screenshots';
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -202,7 +203,7 @@ try {
     await step('arriving shows the arrival card; Done returns to planning with the sheet back', async () => {
       await page.locator('#nav .nav-arrive').waitFor({ state: 'visible', timeout: 30000 });
       await shot(page, '06-arrived');
-      await page.locator('#nav .nav-arrive button').first().click();
+      await page.locator('#nav .nav-arrive .btn.primary', { hasText: 'Done' }).click();
       await page.waitForFunction(() => document.getElementById('nav').hidden, null, { timeout: 4000 });
       assert.equal(await page.evaluate(() => document.getElementById('controls').hidden), false);
       assert.equal(await page.evaluate(() => document.getElementById('panel').hidden), false);
@@ -737,6 +738,858 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · opening where you are');
+  {
+    const centre = () => page0.evaluate(() => window.__disha.map.view());
+    let page0 = null;
+    const near = (v, lat, lon, tol = 0.02) => Math.abs(v.center[1] - lat) < tol && Math.abs(v.center[0] - lon) < tol;
+    const waitView = (page, fn, arg, timeout = 6000) => page.waitForFunction(fn, arg, { timeout });
+    const ONE = { lat: fx.CENTER.lat, lon: fx.CENTER.lon };
+    // A real first visit reports "prompt"; headless Chrome reports "denied" for a permission nobody granted.
+    const PROMPT = `try { const q = navigator.permissions.query.bind(navigator.permissions); navigator.permissions.query = (d) => (d && d.name === 'geolocation' ? Promise.resolve({ state: 'prompt' }) : q(d)); } catch (e) {}`;
+
+    // 1. first run, location already allowed: straight to the person
+    {
+      const o = await fresh(browser, base, { seedView: false });
+      page0 = o.page;
+      await step('first run with location allowed opens at your position, not over the country', async () => {
+        await waitView(o.page, (c) => { const v = window.__disha.map.view(); return v.zoom >= 15 && Math.abs(v.center[1] - c.lat) < 0.02 && Math.abs(v.center[0] - c.lon) < 0.02; }, ONE);
+        assert.equal(await o.page.locator('.askcard').count(), 0);
+        assert.ok(await o.page.evaluate(() => !!document.querySelector('.mk-me')), 'blue dot missing');
+        await shot(o.page, '19-opens-at-me');
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+
+    // 2. first run, location not yet allowed: a card, once
+    {
+      const o = await fresh(browser, base, { seedView: false, permissions: [], init: PROMPT });
+      page0 = o.page;
+      await step('first run without permission shows the "See where you are" card and leaves the map alone', async () => {
+        await o.page.locator('.askcard').waitFor({ timeout: 4000 });
+        const t = await text(o.page, '.askcard');
+        assert.ok(/See where you are/.test(t) && /Use my location/.test(t) && /Not now/.test(t), t);
+        assert.ok((await centre()).zoom < 6, 'the map should not move yet');
+        assert.equal(await o.page.evaluate(() => document.getElementById('panel').dataset.snap), 'half');
+        await shot(o.page, '20-ask-card');
+      });
+      await step('Not now dismisses the card for good', async () => {
+        await o.page.locator('.askcard .btn', { hasText: 'Not now' }).click();
+        await settle(o.page, 300);
+        assert.equal(await o.page.locator('.askcard').count(), 0);
+        await o.page.reload({ waitUntil: 'domcontentloaded' });
+        await waitBoot(o.page); await settle(o.page, 900);
+        assert.equal(await o.page.locator('.askcard').count(), 0);
+        assert.equal(await o.page.evaluate(() => localStorage.getItem('disha:locask')), 'true');
+      });
+      await o.context.close();
+    }
+
+    // 2b. location blocked: respected, no card, no nagging
+    {
+      const o = await fresh(browser, base, { seedView: false, permissions: [] });
+      page0 = o.page;
+      await step('location blocked in the browser: no card, the map stays put', async () => {
+        await o.page.waitForTimeout(2200);
+        assert.equal(await o.page.locator('.askcard').count(), 0);
+        assert.ok((await centre()).zoom < 6);
+        assert.equal(await text(o.page, '#toasts'), '');
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+
+    // 3. the card's button asks, and then goes to the person
+    {
+      const o = await fresh(browser, base, { seedView: false, permissions: [], init: PROMPT });
+      page0 = o.page;
+      await step('Use my location asks for permission and flies to you', async () => {
+        await o.page.locator('.askcard').waitFor({ timeout: 4000 });
+        await o.context.grantPermissions(['geolocation']);
+        await o.page.locator('.askcard .btn', { hasText: 'Use my location' }).click();
+        await waitView(o.page, (c) => { const v = window.__disha.map.view(); return v.zoom >= 15 && Math.abs(v.center[1] - c.lat) < 0.02; }, ONE);
+        assert.equal(await o.page.locator('.askcard').count(), 0);
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+
+    // 4. a returning person: fresh view kept, stale view replaced
+    {
+      const delhi = (ageMs) => `try { localStorage.setItem('disha:lastview', JSON.stringify({ center: [77.209, 28.6139], zoom: 12, ts: Date.now() - ${ageMs} })); } catch (e) {}`;
+      const kept = await fresh(browser, base, { seedView: false, init: delhi(5 * 60 * 1000) });
+      page0 = kept.page;
+      await step('a map you were just looking at stays where you left it', async () => {
+        await kept.page.waitForTimeout(2500);
+        const v = await centre();
+        assert.ok(near(v, 28.6139, 77.209, 0.05) && Math.abs(v.zoom - 12) < 0.5, JSON.stringify(v));
+      });
+      await kept.context.close();
+      const old = await fresh(browser, base, { seedView: false, init: delhi(3 * 3600 * 1000) });
+      page0 = old.page;
+      await step('a map from hours ago gives way to where you are now', async () => {
+        await waitView(old.page, (c) => { const v = window.__disha.map.view(); return v.zoom >= 15 && Math.abs(v.center[1] - c.lat) < 0.02; }, ONE);
+      });
+      await old.context.close();
+    }
+
+    // 5. a link keeps its own destination
+    {
+      const o = await open(browser, base, { seedView: false, path: '/?ll=12.9352,77.6245&z=17&name=Koramangala%20Cafe' });
+      page0 = o.page;
+      await waitBoot(o.page);
+      await step('opening a link goes to the link, not to you', async () => {
+        await o.page.waitForTimeout(2500);
+        const v = await centre();
+        assert.ok(near(v, 12.9352, 77.6245, 0.01), JSON.stringify(v));
+        assert.equal(await text(o.page, '#panel .view-title'), 'Koramangala Cafe');
+      });
+      await o.context.close();
+    }
+
+    // 6. inside the Android app the app's own permission decides
+    {
+      const bridge = (allowed) => `window.DishaAndroid = { hasLocationPermission: () => ${allowed}, keepAwake() {}, setBars() {}, navActive() {} };`;
+      const yes = await fresh(browser, base, { seedView: false, init: bridge(true) });
+      page0 = yes.page;
+      await step('the Android app says location is allowed: opens at your position', async () => {
+        await waitView(yes.page, (c) => { const v = window.__disha.map.view(); return v.zoom >= 15 && Math.abs(v.center[1] - c.lat) < 0.02; }, ONE);
+      });
+      await yes.context.close();
+      const no = await fresh(browser, base, { seedView: false, init: bridge(false) });
+      page0 = no.page;
+      await step('the Android app says location is not allowed: shows the card even if the browser would allow it', async () => {
+        await no.page.locator('.askcard').waitFor({ timeout: 4000 });
+        assert.ok((await centre()).zoom < 6);
+      });
+      await no.context.close();
+      const blocked = await fresh(browser, base, { seedView: true, permissions: [], init: bridge(false) });
+      page0 = blocked.page;
+      await step('a blocked location in the app points to the phone settings, not browser settings', async () => {
+        await blocked.page.click('#c-locate');
+        await blocked.page.locator('#toasts .toast').waitFor({ timeout: 5000 });
+        const t = await text(blocked.page, '#toasts');
+        assert.ok(/Settings/.test(t) && /Disha/.test(t) && !/browser/i.test(t), t);
+      });
+      await blocked.context.close();
+    }
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · voice search');
+  {
+    // A stand-in recogniser. It answers like the real one does: interim words first, then the final text.
+    const FAKE = `(() => {
+      window.__voice = { starts: 0, lang: null, next: { type: 'result', text: 'cubbon park' } };
+      class FakeSR {
+        start() {
+          const v = window.__voice, n = v.next; v.starts++; v.lang = this.lang;
+          const say = (t, f) => this.onresult && this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: f })] });
+          setTimeout(() => {
+            if (n.type === 'result') { say(n.text.slice(0, 3), false); setTimeout(() => say(n.text, true), 500); }
+            else if (n.type === 'error') { this.onerror && this.onerror({ error: n.code }); this.onend && this.onend(); }
+            else if (n.type === 'silence') { this.onend && this.onend(); }
+          }, 150);
+        }
+        stop() { this.onend && this.onend(); }
+        abort() {}
+      }
+      window.SpeechRecognition = FakeSR; window.webkitSpeechRecognition = FakeSR;
+    })();`;
+    const NONE = `Object.defineProperty(window, 'SpeechRecognition', { value: undefined, configurable: true }); Object.defineProperty(window, 'webkitSpeechRecognition', { value: undefined, configurable: true });`;
+    const bridge = (extra = '') => `window.__voice = { native: null }; window.DishaAndroid = { keepAwake() {}, setBars() {}, navActive() {}, ${extra} };`;
+    const mic = (page) => page.locator('#sb-mic');
+    const next = (page, n) => page.evaluate((x) => { window.__voice.next = x; }, n);
+    const toast = (page) => page.locator('#toasts .toast').last();
+    const settingOf = (page, k, v) => page.evaluate(async ([key, val]) => { (await import('/js/storage.js')).setSetting(key, val); }, [k, v]);
+
+    // ---- in a browser that can listen ----
+    {
+      const o = await fresh(browser, base, { init: FAKE });
+      const page = o.page;
+      await step('the mic shows in the search bar; typing swaps it for the X, clearing brings it back', async () => {
+        assert.equal(await mic(page).isVisible(), true);
+        assert.equal(await page.locator('#sb-clear').isVisible(), false);
+        await shot(page, '21-mic');
+        await page.click('#q'); await page.fill('#q', 'cub');
+        assert.equal(await mic(page).isVisible(), false);
+        assert.equal(await page.locator('#sb-clear').isVisible(), true);
+        await page.locator('#sb-clear').click(); await settle(page, 200);
+        assert.equal(await mic(page).isVisible(), true);
+        await page.goBack(); await settle(page, 400);
+        assert.equal(await view(page), 'explore');
+      });
+      await step('tap the mic, say a place: it listens, shows what it hears, then searches', async () => {
+        await next(page, { type: 'result', text: 'cubbon park' });
+        await mic(page).click();
+        assert.ok(await page.evaluate(() => document.getElementById('sb-mic').classList.contains('listening')));
+        assert.equal(await page.inputValue('#q').then(() => page.getAttribute('#q', 'placeholder')), 'Listening…');
+        await page.waitForFunction(() => document.getElementById('q').placeholder === 'cub', null, { timeout: 3000 });
+        await shot(page, '22-listening');
+        await page.waitForFunction(() => window.__disha.router.viewName === 'results', null, { timeout: 4000 });
+        assert.equal(await text(page, '#panel .view-title'), 'cubbon park');
+        assert.equal(await page.evaluate(() => document.getElementById('sb-mic').classList.contains('listening')), false);
+        assert.equal(await page.getAttribute('#q', 'placeholder'), 'Search Disha');
+        assert.equal(await page.evaluate(() => window.__voice.lang), await page.evaluate(() => navigator.language)); // the browser's own en-IN is kept
+        assert.deepEqual(o.errors, []);
+      });
+      await step('Back from the results returns to the map', async () => {
+        await page.goBack(); await settle(page, 500);
+        assert.equal(await view(page), 'explore');
+        assert.equal(await page.evaluate(() => document.getElementById('suggest').hidden), true);
+      });
+      await step('saying a kind of place opens that category', async () => {
+        await next(page, { type: 'result', text: 'coffee' });
+        await mic(page).click();
+        await page.waitForFunction(() => window.__disha.router.viewName === 'results', null, { timeout: 4000 });
+        assert.equal(await page.evaluate(() => document.querySelector('#chips .chip.on')?.textContent.trim()), 'Coffee');
+        await page.goBack(); await settle(page, 500);
+      });
+      await step('nothing heard: a friendly note, and the map is left alone', async () => {
+        await next(page, { type: 'silence' });
+        await mic(page).click();
+        await toast(page).waitFor({ timeout: 3000 });
+        assert.match(await toast(page).innerText(), /Didn’t catch that/);
+        assert.equal(await view(page), 'explore');
+        assert.equal(await page.evaluate(() => document.getElementById('sb-mic').classList.contains('listening')), false);
+      });
+      await step('a blocked microphone says so', async () => {
+        await next(page, { type: 'error', code: 'not-allowed' });
+        await mic(page).click();
+        await page.waitForFunction(() => /microphone/i.test(document.getElementById('toasts').innerText), null, { timeout: 3000 });
+      });
+      await step('tapping the mic again while listening finishes early', async () => {
+        await next(page, { type: 'hold' });
+        await mic(page).click();
+        assert.ok(await page.evaluate(() => document.getElementById('sb-mic').classList.contains('listening')));
+        await mic(page).click();
+        await page.waitForFunction(() => !document.getElementById('sb-mic').classList.contains('listening'), null, { timeout: 3000 });
+        assert.equal(await page.evaluate(() => window.__voice.starts), await page.evaluate(() => window.__voice.starts));
+      });
+      await step('the speaking language from Settings is what it listens for', async () => {
+        await settingOf(page, 'voiceLang', 'hi-IN');
+        await next(page, { type: 'result', text: 'cubbon park' });
+        await mic(page).click();
+        await page.waitForFunction(() => window.__voice.lang === 'hi-IN', null, { timeout: 3000 });
+        await page.waitForFunction(() => window.__disha.router.viewName === 'results', null, { timeout: 4000 });
+        await settingOf(page, 'voiceLang', 'en-US');
+      });
+      await step('no console errors', async () => assert.deepEqual(o.errors, []));
+      await o.context.close();
+    }
+
+    // ---- choosing a starting point by voice ----
+    {
+      const o = await fresh(browser, base, { init: FAKE });
+      const page = o.page;
+      await step('choosing a starting point shows the search box so you can type, and puts it away afterwards', async () => {
+        await page.evaluate(() => window.__disha.directionsTo(null));
+        await page.waitForFunction(() => window.__disha.router.viewName === 'directions', null, { timeout: 4000 });
+        assert.equal(await page.evaluate(() => document.getElementById('top').hidden), true, 'search bar tucked away in directions');
+        await page.locator('#panel .wp').first().click();
+        await page.waitForFunction(() => !document.getElementById('suggest').hidden, null, { timeout: 3000 });
+        assert.equal(await page.locator('#q').isVisible(), true, 'the box must be on screen');
+        assert.equal(await page.getAttribute('#q', 'placeholder'), 'Choose starting point');
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'q', 'and ready for typing');
+        await shot(page, '23-pick-start');
+        await page.fill('#q', 'cubbon');
+        await page.locator('#suggest .item', { hasText: 'Cubbon Park' }).first().click();
+        await page.waitForFunction(() => document.getElementById('suggest').hidden, null, { timeout: 3000 });
+        await page.waitForFunction(() => /Cubbon Park/.test(document.querySelector('#panel .wp .txt')?.textContent || ''), null, { timeout: 4000 });
+        assert.equal(await view(page), 'directions');
+        assert.equal(await page.evaluate(() => document.getElementById('top').hidden), true, 'search bar tucked away again');
+        assert.deepEqual(o.errors, []);
+      });
+      await step('picking a starting point by voice: the words fill the box and suggestions appear, nothing is chosen for you', async () => {
+        await page.locator('#panel .wp').first().click();
+        await page.waitForFunction(() => !document.getElementById('suggest').hidden, null, { timeout: 3000 });
+        await next(page, { type: 'result', text: 'apollo' });
+        await mic(page).click();
+        await page.waitForFunction(() => document.getElementById('q').value === 'apollo', null, { timeout: 4000 });
+        await page.locator('#suggest .item', { hasText: 'Apollo Pharmacy' }).first().waitFor({ timeout: 5000 });
+        assert.equal(await view(page), 'directions');
+        assert.equal(await page.evaluate(() => document.getElementById('suggest').hidden), false);
+        assert.deepEqual(o.errors, []);
+      });
+      await step('Back out of the list returns to directions with the box tucked away', async () => {
+        await page.goBack(); await settle(page, 500);
+        assert.equal(await view(page), 'directions');
+        assert.equal(await page.evaluate(() => document.getElementById('top').hidden), true);
+        assert.equal(await page.evaluate(() => document.getElementById('suggest').hidden), true);
+      });
+      await o.context.close();
+    }
+
+    // ---- in the Android app: the phone's own recogniser ----
+    {
+      const o = await fresh(browser, base, { init: bridge("hasVoiceSearch() { return true; }, startVoiceSearch(lang, prompt) { window.__voice.native = [lang, prompt]; setTimeout(() => window.dishaVoiceResult && window.dishaVoiceResult('Cubbon Park.'), 200); }") });
+      const page = o.page;
+      await step('the app: the mic asks the phone to listen and the answer arrives through the page', async () => {
+        assert.equal(await mic(page).isVisible(), true);
+        await mic(page).click();
+        await page.waitForFunction(() => window.__disha.router.viewName === 'results', null, { timeout: 4000 });
+        assert.deepEqual(await page.evaluate(() => window.__voice.native), [await page.evaluate(() => navigator.language), 'Search Disha']);
+        assert.equal(await text(page, '#panel .view-title'), 'Cubbon Park');
+        assert.equal(await page.evaluate(() => typeof window.dishaVoiceResult), 'undefined');
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+
+      const c = await fresh(browser, base, { init: bridge("hasVoiceSearch() { return true; }, startVoiceSearch() { setTimeout(() => window.dishaVoiceError && window.dishaVoiceError('cancelled'), 150); }") });
+      await step('the app: closing the phone’s listening dialog is quiet', async () => {
+        await mic(c.page).click();
+        await c.page.waitForFunction(() => !document.getElementById('sb-mic').classList.contains('listening'), null, { timeout: 3000 });
+        await settle(c.page, 300);
+        assert.equal(await text(c.page, '#toasts'), '');
+        assert.equal(await view(c.page), 'explore');
+      });
+      await c.context.close();
+
+      const n = await fresh(browser, base, { init: bridge("hasVoiceSearch() { return true; }, startVoiceSearch() { setTimeout(() => window.dishaVoiceError && window.dishaVoiceError('network'), 150); }") });
+      await step('the app: no internet for the recogniser says so', async () => {
+        await mic(n.page).click();
+        await n.page.waitForFunction(() => /internet/i.test(document.getElementById('toasts').innerText), null, { timeout: 3000 });
+      });
+      await n.context.close();
+    }
+
+    // ---- where there is no way to listen: no mic ----
+    {
+      const a = await fresh(browser, base, { init: bridge("hasVoiceSearch() { return false; }, startVoiceSearch() {}") + FAKE });
+      await step('the app says the phone has no recogniser: no mic', async () => {
+        assert.equal(await mic(a.page).isVisible(), false);
+      });
+      await a.context.close();
+      const b = await fresh(browser, base, { init: bridge('speak() { return false; }') + FAKE });
+      await step('an older app without the voice bridge: no mic, even though the page has a recogniser object', async () => {
+        assert.equal(await mic(b.page).isVisible(), false);
+      });
+      await b.context.close();
+      const c = await fresh(browser, base, { init: NONE });
+      await step('a browser with no speech recognition: no mic, and the search bar still works', async () => {
+        assert.equal(await mic(c.page).isVisible(), false);
+        await c.page.click('#q'); await c.page.fill('#q', 'cubbon');
+        await c.page.locator('#suggest .item', { hasText: 'Cubbon Park' }).first().waitFor({ timeout: 5000 });
+        assert.deepEqual(c.errors, []);
+      });
+      await c.context.close();
+    }
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · trip extras (share arrival time, parking at the end)');
+  {
+    const BRIDGE = `window.__shared = []; window.DishaAndroid = { keepAwake() {}, setBars() {}, navActive() {}, share(title, text) { window.__shared.push([title, text]); } };`;
+    const DEST = { lat: 12.9763, lon: 77.5929 };   // Cubbon Park in the fixtures
+    const nearDest = (p, tol = 0.0008) => p && Math.abs(p.lat - DEST.lat) < tol && Math.abs(p.lon - DEST.lon) < tol;
+    const parking = (page) => page.evaluate(async () => (await import('/js/storage.js')).getParking());
+    const toNav = async (page, { walk = false, preview = false } = {}) => {
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      if (walk) {
+        await page.locator('#panel .mode').nth(2).click();
+        await page.waitForFunction(() => document.querySelector('#panel .mode.on')?.getAttribute('title') === 'Walk', null, { timeout: 4000 });
+        await page.waitForFunction(() => document.querySelector('#panel .route .time')?.textContent && !document.querySelector('#panel .route[aria-busy]'), null, { timeout: 8000 });
+      }
+      await page.locator('#panel .btn', { hasText: preview ? 'Preview' : 'Start' }).first().click();
+      await page.locator('#nav .nav-top').waitFor({ state: 'visible', timeout: 5000 });
+    };
+    // The phone's position moves to the end of the route, the way a real GPS would report it.
+    const reachEnd = async (o) => {
+      const c = await o.page.evaluate(() => { const r = window.__disha.dir.routes[0], p = r.coords[r.coords.length - 1]; return { lon: p[0], lat: p[1] }; });
+      await o.context.setGeolocation({ latitude: c.lat, longitude: c.lon, accuracy: 5 });
+    };
+
+    // ---- by car, with the app's share sheet ----
+    {
+      const o = await fresh(browser, base, { init: BRIDGE });
+      const page = o.page;
+      await step('during navigation a share button sends the arrival time and a link to the destination', async () => {
+        await toNav(page);
+        assert.equal(await page.locator('#nav .nav-share').isVisible(), true);
+        await shot(page, '24-nav-share');
+        await page.locator('#nav .nav-share').click();
+        await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 3000 });
+        const [title, body] = await page.evaluate(() => window.__shared[0]);
+        assert.equal(title, 'My arrival time');
+        assert.match(body, /^On my way to Cubbon Park\. I should arrive around \d{1,2}:\d{2}\s?(am|pm) \(\d+ min to go\)\.\n/i, body);
+        assert.match(body, /ll=12\.97\d+%2C77\.59\d+/, body);
+        assert.doesNotMatch(body, /Your location/);
+      });
+      await step('arriving by car offers parking, and the share button goes away', async () => {
+        await reachEnd(o);
+        await page.locator('#nav .nav-arrive').waitFor({ state: 'visible', timeout: 8000 });
+        const labels = await page.locator('#nav .nav-arrive .btn').allInnerTexts();
+        assert.deepEqual(labels.map((t) => t.trim()), ['I’ve parked here', 'Find parking nearby', 'Done']);
+        assert.equal(await page.locator('#nav .nav-share').isVisible(), false);
+        await shot(page, '25-arrived-drive');
+      });
+      await step('Find parking nearby ends the trip and lists parking around the destination', async () => {
+        await page.locator('#nav .nav-arrive .btn', { hasText: 'Find parking nearby' }).click();
+        await page.waitForFunction(() => document.getElementById('nav').hidden, null, { timeout: 5000 });
+        await page.waitForFunction(() => window.__disha.router.viewName === 'results', null, { timeout: 6000 });
+        assert.equal(await text(page, '#panel .view-title'), 'Parking');
+        // the search is made around the destination (the map then fits whatever it finds)
+        const c = await page.evaluate(() => window.__disha.router.cur.st.params.center);
+        assert.ok(Math.abs(c[1] - DEST.lat) < 0.004 && Math.abs(c[0] - DEST.lon) < 0.004, JSON.stringify(c));
+        assert.equal(await page.evaluate(() => window.__disha.navActive), false);
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+
+    // ---- "I've parked here" with a real position ----
+    {
+      const o = await fresh(browser, base, { init: BRIDGE });
+      const page = o.page;
+      await step('I’ve parked here saves where the car is and finishes the trip', async () => {
+        await toNav(page);
+        await reachEnd(o);
+        await page.locator('#nav .nav-arrive').waitFor({ state: 'visible', timeout: 8000 });
+        await page.locator('#nav .nav-arrive .btn', { hasText: 'I’ve parked here' }).click();
+        await page.waitForFunction(() => document.getElementById('nav').hidden, null, { timeout: 6000 });
+        assert.ok(nearDest(await parking(page)), JSON.stringify(await parking(page)));
+        assert.match(await text(page, '#toasts'), /Parking saved/);
+        assert.equal(await page.locator('.mk-park').count(), 1);
+        assert.equal(await page.evaluate(() => window.__disha.navActive), false);
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+
+    // ---- on foot: no parking offers ----
+    {
+      const o = await fresh(browser, base, { init: BRIDGE });
+      const page = o.page;
+      await step('arriving on foot has just Done', async () => {
+        await toNav(page, { walk: true });
+        await reachEnd(o);
+        await page.locator('#nav .nav-arrive').waitFor({ state: 'visible', timeout: 8000 });
+        const labels = await page.locator('#nav .nav-arrive .btn').allInnerTexts();
+        assert.deepEqual(labels.map((t) => t.trim()), ['Done']);
+        assert.equal(await page.locator('#nav .nav-arrive').getByText('parked').count(), 0);
+      });
+      await o.context.close();
+    }
+
+    // ---- a preview drive: nothing real to share, and the destination stands in for the car ----
+    {
+      const o = await fresh(browser, base, { init: BRIDGE });
+      const page = o.page;
+      await step('a preview has no share button, and I’ve parked here uses the destination', async () => {
+        await toNav(page, { preview: true });
+        assert.equal(await page.locator('#nav .nav-share').isVisible(), false);
+        await page.locator('.nav-sim button', { hasText: '8×' }).click();
+        await page.locator('#nav .nav-arrive').waitFor({ state: 'visible', timeout: 30000 });
+        await page.locator('#nav .nav-arrive .btn', { hasText: 'I’ve parked here' }).click();
+        await page.waitForFunction(() => document.getElementById('nav').hidden, null, { timeout: 6000 });
+        assert.ok(nearDest(await parking(page)), JSON.stringify(await parking(page)));
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+
+    // ---- in a browser without a share sheet: the message and link are copied together ----
+    {
+      const o = await fresh(browser, base, { permissions: ['geolocation', 'clipboard-read', 'clipboard-write'], init: `try { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); } catch (e) {}` });
+      const page = o.page;
+      await step('without a share sheet the whole message is copied', async () => {
+        await toNav(page);
+        await page.locator('#nav .nav-share').click();
+        await page.waitForFunction(() => /Message copied/.test(document.getElementById('toasts').innerText), null, { timeout: 4000 });
+        const clip = await page.evaluate(() => navigator.clipboard.readText());
+        assert.match(clip, /^On my way to Cubbon Park\..*\n.*ll=12\.97/s, clip);
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · Hindi interface');
+  {
+    // A stand-in speech recogniser that records which language it was asked to listen for.
+    const FAKE_SR = `(() => {
+      window.__voice = { starts: 0, lang: null, next: { type: 'result', text: 'पेट्रोल पंप' } };
+      class FakeSR {
+        start() {
+          const v = window.__voice, n = v.next; v.starts++; v.lang = this.lang;
+          const say = (t, f) => this.onresult && this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: f })] });
+          setTimeout(() => { say(n.text.slice(0, 3), false); setTimeout(() => say(n.text, true), 300); }, 100);
+        }
+        stop() { this.onend && this.onend(); }
+        abort() {}
+      }
+      window.SpeechRecognition = FakeSR; window.webkitSpeechRecognition = FakeSR;
+    })();`;
+
+    // English that is data and not interface: names from the fixtures, the services' own names and
+    // units. Any other Latin word on screen in Hindi is a sentence that was never translated.
+    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
+    const leftovers = (page, { skip = '' } = {}) => page.evaluate(([dataSrc, skipSel]) => {
+      const data = new RegExp(dataSrc, 'gi');
+      const out = new Set();
+      const note = (s, where) => { const rest = s.replace(data, ' ').replace(/[^A-Za-z]+/g, ' ').trim(); if (/[A-Za-z]{2,}/.test(rest)) out.add(`${where}: ${s.trim()}`); };
+      const shown = (el) => { for (let e = el; e && e !== document.documentElement; e = e.parentElement) { if (e.hidden) return false; const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') return false; } return true; };
+      const skipped = (el) => /^(SCRIPT|STYLE|NOSCRIPT|OPTION|SVG|PATH)$/i.test(el.tagName) || (skipSel && el.closest(skipSel));
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const el = n.parentElement;
+        if (!el || skipped(el) || !shown(el) || !n.nodeValue.trim()) continue;
+        note(n.nodeValue, `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : ''}`);
+      }
+      for (const el of document.querySelectorAll('[aria-label],[placeholder],[title],[alt]')) {
+        if (skipped(el) || !shown(el)) continue;
+        for (const a of ['aria-label', 'placeholder', 'title', 'alt']) { const v = el.getAttribute(a); if (v) note(v, `@${a}`); }
+      }
+      return [...out];
+    }, [DATA.source, ['#attrib', skip].filter(Boolean).join(', ')]); // the map credits are a licence text and stay as the data providers wrote them
+    const noEnglish = async (page, where, opts) => assert.deepEqual(await leftovers(page, opts), [], `English left on ${where}`);
+    const hiText = (page) => page.evaluate(() => document.getElementById('panel').innerText);
+    const stored = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), key);
+    const bootAgain = async (page) => { await page.waitForLoadState('domcontentloaded'); await waitBoot(page); await settle(page, 350); };
+    const openSettings = async (page, title) => { await page.click('#sb-menu'); await page.locator('#panel .view-title', { hasText: title }).waitFor({ timeout: 4000 }); };
+
+    // ---- a Hindi phone ----
+    {
+      const o = await fresh(browser, base, { locale: 'hi-IN', init: FAKE_SR });
+      const page = o.page;
+      await step('a phone set to Hindi opens the app in Hindi without being asked', async () => {
+        assert.equal(await page.evaluate(() => document.documentElement.lang), 'hi');
+        assert.equal(await page.locator('#q').getAttribute('placeholder'), HI['Search Disha']);
+        assert.equal(await page.locator('#sb-dir').getAttribute('aria-label'), HI['Directions']);
+        assert.equal(await page.locator('#c-locate').getAttribute('aria-label'), HI['Show my location']);
+        assert.equal(await page.locator('#sb-mic').getAttribute('aria-label'), HI['Search by voice']);
+        assert.match(await hiText(page), new RegExp(HI['Set home']));
+        await shot(page, '30-hindi-explore');
+      });
+      await step('nothing on the first screen is left in English', async () => { await noEnglish(page, 'the first screen'); });
+      await step('the search screen is in Hindi too', async () => {
+        await page.click('#q');
+        await settle(page, 400);
+        await noEnglish(page, 'the search screen');
+        await shot(page, '31-hindi-search');
+        await page.fill('#q', 'cubbon');
+        await page.locator('#suggest .item', { hasText: 'Cubbon Park' }).first().waitFor({ timeout: 5000 });
+        await noEnglish(page, 'search suggestions');
+        await page.fill('#q', '');
+        await page.keyboard.press('Escape');
+        await settle(page, 300);
+      });
+      await step('typing a category in Hindi finds it, and the results are in Hindi', async () => {
+        await page.click('#q');
+        await page.fill('#q', 'पेट्रोल पंप');
+        const row = page.locator('#suggest .item').first();
+        await row.waitFor({ timeout: 4000 });
+        assert.match(await row.innerText(), new RegExp(`${HI.Fuel}[\\s\\S]*${HI['Search nearby']}`));
+        await row.click();
+        await page.waitForFunction(() => window.__disha.router.viewName === 'results', null, { timeout: 5000 });
+        await page.locator('#panel .item', { hasText: 'Indian Oil Petrol Pump' }).first().waitFor({ timeout: 8000 });
+        assert.equal(await text(page, '#panel .view-title'), HI.Fuel);
+        assert.match(await text(page, '#panel .view-sub'), /^\d+ स्थान/);
+        assert.match(await text(page, '#panel .item'), new RegExp(HI['Fuel station']));
+        await noEnglish(page, 'the results list');
+        await shot(page, '32-hindi-results');
+        await page.locator('#panel .view-head .icon-btn').first().click().catch(() => {});
+      });
+      await step('"near me" in Hindi is understood', async () => {
+        await page.evaluate(() => window.__disha.router.home());
+        await settle(page, 300);
+        await page.click('#q');
+        await page.fill('#q', 'मेरे पास एटीएम');
+        const row = page.locator('#suggest .item').first();
+        await row.waitFor({ timeout: 4000 });
+        const t = await row.innerText();
+        assert.ok(t.includes(HI.ATMs) && t.includes(HI['Search near you']), t);
+        await page.fill('#q', '');
+        await page.keyboard.press('Escape');
+      });
+      await step('a place sheet and its hours are in Hindi', async () => {
+        await searchAndOpen(page, 'truf', 'Truffles');
+        const t = await hiText(page);
+        assert.match(t, new RegExp(HI.Restaurant));
+        assert.match(t, /(खुला|जल्द बंद होगा|बंद) · /); // open, closing soon or closed, whatever the clock says
+        assert.ok(t.includes(HI.Directions), t);
+        await noEnglish(page, 'a place sheet', { skip: '.wiki, .hero, .kv .s-sub' });
+        await shot(page, '33-hindi-place');
+      });
+      await step('directions are in Hindi: modes, times and distances', async () => {
+        await pill(page, HI.Directions).click();
+        await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+        assert.equal(await page.locator('#panel .mode').first().getAttribute('title'), HI.Drive);
+        const t = await hiText(page);
+        assert.match(t, /\d+ (मिनट|घंटे|घंटा)/);
+        assert.match(t, /\d+(\.\d)? (किमी|मी)/);
+        await noEnglish(page, 'the route list', { skip: '.steps, .step, .route-via' });
+        await shot(page, '34-hindi-directions');
+      });
+      await step('navigation is in Hindi', async () => {
+        await page.locator('#panel .btn', { hasText: HI.Preview }).first().click();
+        await page.locator('#nav .nav-top').waitFor({ state: 'visible', timeout: 5000 });
+        await settle(page, 400);
+        // the turn text itself comes from the routing service (asked for in the instruction language)
+        await noEnglish(page, 'the navigation bar', { skip: '.nav-instr, .nav-street, .nav-then, .nav-next' });
+        await shot(page, '35-hindi-nav');
+        await page.evaluate(() => window.__disha.nav && window.__disha.nav.stop && window.__disha.nav.stop());
+      });
+      assert.deepEqual(o.errors, []);
+      await o.context.close();
+    }
+
+    // ---- settings, and changing the language ----
+    {
+      const o = await fresh(browser, base, { locale: 'hi-IN', init: FAKE_SR });
+      const page = o.page;
+      await step('Settings is in Hindi and offers Auto, English and हिन्दी', async () => {
+        await openSettings(page, HI.Settings);
+        const labels = (await page.locator('#panel .segmented').nth(3).locator('button').allInnerTexts()).map((s) => s.trim());
+        assert.deepEqual(labels, [HI.Auto, 'English', 'हिन्दी']);
+        assert.equal(await page.locator('#panel .segmented').nth(3).locator('button.on').innerText(), HI.Auto);
+        await noEnglish(page, 'Settings', { skip: '.about, .s-about' });
+        await shot(page, '36-hindi-settings');
+      });
+      await step('choosing English switches the whole app, and it is remembered', async () => {
+        await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), page.locator('#panel .segmented').nth(3).locator('button', { hasText: 'English' }).click()]);
+        await bootAgain(page);
+        assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+        assert.equal(await page.locator('#q').getAttribute('placeholder'), 'Search Disha');
+        assert.equal((await stored(page, 'disha:settings')).uiLang, 'en');
+        await openSettings(page, 'Settings');
+        assert.equal(await page.locator('#panel .segmented').nth(3).locator('button.on').innerText(), 'English');
+      });
+      await step('choosing हिन्दी on an English-set phone works too, and a reload keeps it', async () => {
+        await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), page.locator('#panel .segmented').nth(3).locator('button', { hasText: 'हिन्दी' }).click()]);
+        await bootAgain(page);
+        assert.equal(await page.evaluate(() => document.documentElement.lang), 'hi');
+        assert.equal((await stored(page, 'disha:settings')).uiLang, 'hi');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await bootAgain(page);
+        assert.equal(await page.locator('#q').getAttribute('placeholder'), HI['Search Disha']);
+      });
+      assert.deepEqual(o.errors, []);
+      await o.context.close();
+    }
+
+    // ---- an English phone that picks Hindi, and what gets saved ----
+    {
+      const o = await fresh(browser, base, { init: `${FAKE_SR}; try { if (!localStorage.getItem('disha:settings')) localStorage.setItem('disha:settings', JSON.stringify({ uiLang: 'hi' })); } catch (e) {}` });
+      const page = o.page;
+      const savedPlaces = () => page.evaluate(() => JSON.parse(localStorage.getItem('disha:saved') || '{"places":[]}').places);
+      await step('an English phone can be set to Hindi, and then the mic listens for Hindi', async () => {
+        assert.equal(await page.evaluate(() => document.documentElement.lang), 'hi');
+        assert.equal(await page.evaluate(() => navigator.language), 'en-IN');
+        await page.click('#sb-mic');
+        await page.waitForFunction(() => window.__voice.lang === 'hi-IN', null, { timeout: 3000 });
+        // what it hears is a kind of place in Hindi, so that category opens
+        await page.waitForFunction(() => window.__disha.router.viewName === 'results', null, { timeout: 5000 });
+        assert.equal(await text(page, '#panel .view-title'), HI.Fuel);
+        assert.equal(await page.evaluate(() => document.querySelector('#chips .chip.on')?.textContent.trim()), HI.Fuel);
+        await page.evaluate(() => window.__disha.router.home());
+        await settle(page, 300);
+      });
+      await step('what gets saved while using Hindi is kept in English on the device', async () => {
+        await searchAndOpen(page, 'truf', 'Truffles');
+        await pill(page, HI.Save).click();
+        await settle(page, 300);
+        await page.evaluate(() => window.__disha.router.home());
+        await settle(page, 300);
+        await page.click('#q');
+        await page.fill('#q', '12.9716, 77.5946');
+        const row = page.locator('#suggest .item', { hasText: HI['Go to these coordinates'] }).first();
+        await row.waitFor({ timeout: 4000 });
+        await row.click();
+        await page.locator('#panel .view-title', { hasText: HI['Dropped pin'] }).waitFor({ timeout: 4000 });
+        await pill(page, HI.Save).click();
+        await settle(page, 300);
+        const places = await savedPlaces();
+        assert.equal(places.length, 2, JSON.stringify(places));
+        const truffles = places.find((p) => p.name === 'Truffles'), pin = places.find((p) => p.name === 'Dropped pin');
+        assert.equal(truffles.label, 'Restaurant');
+        assert.equal(pin.label, 'Dropped pin');
+        for (const p of places) assert.ok(!/[\u0900-\u097F]/.test(JSON.stringify(p)), JSON.stringify(p));
+        const lists = (await page.evaluate(() => JSON.parse(localStorage.getItem('disha:saved')).lists)).map((l) => l.name);
+        assert.ok(!lists.some((n) => /[\u0900-\u097F]/.test(n)), JSON.stringify(lists));
+      });
+      await step('the Saved list shows them in Hindi', async () => {
+        await page.evaluate(() => window.__disha.router.home());
+        await settle(page, 300);
+        await page.getByRole('button', { name: HI.Saved }).last().click();
+        await page.locator('#panel .view-title', { hasText: HI.Saved }).waitFor({ timeout: 3000 });
+        const t = await text(page, '#panel-scroll');
+        assert.ok(t.includes(HI['Dropped pin']) && t.includes(HI.Restaurant) && t.includes('Truffles'), t);
+        assert.ok(t.includes(HI.Favorites), t);
+        await noEnglish(page, 'the saved list');
+        await shot(page, '39-hindi-saved');
+      });
+      await step('switching back to English shows the same saved places in English', async () => {
+        await openSettings(page, HI.Settings);
+        await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), page.locator('#panel .segmented').nth(3).locator('button', { hasText: 'English' }).click()]);
+        await bootAgain(page);
+        assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+        await page.getByRole('button', { name: 'Saved' }).last().click();
+        await page.locator('#panel .view-title', { hasText: 'Saved' }).waitFor({ timeout: 3000 });
+        const t = await text(page, '#panel-scroll');
+        assert.ok(t.includes('Dropped pin') && t.includes('Restaurant') && t.includes('Favorites'), t);
+        assert.ok(!/[\u0900-\u097F]/.test(t), t);
+      });
+      assert.deepEqual(o.errors, []);
+      await o.context.close();
+    }
+
+    // ---- weather and the layers sheet ----
+    {
+      const o = await fresh(browser, base, { locale: 'hi-IN' });
+      const page = o.page;
+      await step('weather and air quality are in Hindi', async () => {
+        await page.click('#c-locate');
+        await page.waitForFunction(() => document.querySelectorAll('#wx .wx-chip').length === 2, null, { timeout: 9000 });
+        const label = await page.locator('#wx .wx-chip').first().getAttribute('aria-label');
+        assert.match(label, /^मौसम: /, label);
+        await page.locator('#wx .wx-chip').nth(1).click();
+        await page.locator('#modal .wx-card').waitFor({ timeout: 3000 });
+        const t = await text(page, '#modal');
+        for (const want of [HI['Partly cloudy'], HI.Humidity, HI['Chance of rain today'], HI.Unhealthy, 'Open-Meteo']) assert.ok(t.includes(want), `${want} missing in: ${t}`);
+        await noEnglish(page, 'the weather card');
+        await shot(page, '37-hindi-weather');
+        await page.locator('#modal .btn', { hasText: HI.Done }).click();
+      });
+      await step('the layers sheet is in Hindi', async () => {
+        await page.click('#c-layers');
+        await page.locator('#modal', { hasText: HI['Map layers'] }).waitFor({ state: 'visible', timeout: 3000 });
+        await noEnglish(page, 'the layers sheet');
+        await shot(page, '38-hindi-layers');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => document.getElementById('modal').hidden, null, { timeout: 3000 });
+      });
+      assert.deepEqual(o.errors, []);
+      await o.context.close();
+    }
+
+    // ---- dialogs, banners, messages and the end of a trip ----
+    {
+      const BRIDGE = `window.__shared = []; window.DishaAndroid = { keepAwake() {}, setBars() {}, navActive() {}, share(title, text) { window.__shared.push([title, text]); } };`;
+      const o = await fresh(browser, base, { locale: 'hi-IN', init: BRIDGE });
+      const page = o.page;
+      await step('the clear-all-data dialog is in Hindi', async () => {
+        await openSettings(page, HI.Settings);
+        await page.locator('#panel .setting', { hasText: HI['Clear all data'] }).click();
+        await page.locator('#modal').waitFor({ state: 'visible', timeout: 3000 });
+        const t = await text(page, '#modal');
+        assert.ok(t.includes(HI['Clear all data?']) && t.includes(HI['Clear everything']) && t.includes(HI.Cancel), t);
+        await noEnglish(page, 'the clear-all-data dialog');
+        await page.locator('#modal button', { hasText: HI.Cancel }).click();
+        await page.waitForFunction(() => document.getElementById('modal').hidden, null, { timeout: 3000 });
+        await page.evaluate(() => window.__disha.router.home());
+        await settle(page, 300);
+      });
+      await step('saving gives a Hindi message and the list picker is in Hindi', async () => {
+        await searchAndOpen(page, 'third', 'Third Wave Coffee');
+        await pill(page, HI.Save).click();
+        await settle(page, 250);
+        assert.ok((await text(page, '#toasts')).includes(HI['Saved to Favorites']), await text(page, '#toasts'));
+        await noEnglish(page, 'the saved message');
+        await pill(page, HI.Saved).click();
+        await page.locator('#modal').waitFor({ state: 'visible', timeout: 3000 });
+        assert.ok((await text(page, '#modal')).includes(HI.Favorites));
+        await noEnglish(page, 'the list picker');
+        await shot(page, '44-hindi-list-picker');
+        await page.locator('#modal button', { hasText: HI.Done }).first().click().catch(() => {});
+        await page.waitForFunction(() => document.getElementById('modal').hidden, null, { timeout: 3000 });
+        await page.evaluate(() => window.__disha.router.home());
+        await settle(page, 300);
+      });
+      await step('measuring and parking show Hindi banners and messages', async () => {
+        await page.getByRole('button', { name: HI.Measure }).click();
+        await page.locator('.map-banner').waitFor({ timeout: 3000 });
+        await noEnglish(page, 'the measuring banner');
+        await page.locator('.map-banner button', { hasText: HI.Done }).click();
+        await settle(page, 300);
+        await page.getByRole('button', { name: HI['Park here'] }).first().click();
+        await page.locator('#toasts .toast').waitFor({ timeout: 4000 });
+        assert.ok((await text(page, '#toasts')).includes(HI['Parking saved']), await text(page, '#toasts'));
+        await noEnglish(page, 'the parking message');
+      });
+      await step('the arrival time is shared in Hindi, and the arrival card offers parking in Hindi', async () => {
+        await page.evaluate(() => window.__disha.router.home());
+        await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+        await pill(page, HI.Directions).click();
+        await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+        await page.locator('#panel .btn', { hasText: HI.Start }).first().click();
+        await page.locator('#nav .nav-top').waitFor({ state: 'visible', timeout: 5000 });
+        await page.locator('#nav .nav-share').click();
+        await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 3000 });
+        const [title, body] = await page.evaluate(() => window.__shared[0]);
+        assert.equal(title, HI['My arrival time']);
+        assert.match(body, /^Cubbon Park के रास्ते में हूँ। पहुँचने का अनुमानित समय \d{1,2}:\d{2}\s?(am|pm) \(\d+ मिनट बाकी\)।\n/i, body);
+        const c = await page.evaluate(() => { const r = window.__disha.dir.routes[0], p = r.coords[r.coords.length - 1]; return { lon: p[0], lat: p[1] }; });
+        await o.context.setGeolocation({ latitude: c.lat, longitude: c.lon, accuracy: 5 });
+        await page.locator('#nav .nav-arrive').waitFor({ state: 'visible', timeout: 8000 });
+        const labels = (await page.locator('#nav .nav-arrive .btn').allInnerTexts()).map((x) => x.trim());
+        assert.deepEqual(labels, [HI['I’ve parked here'], HI['Find parking nearby'], HI.Done]);
+        await noEnglish(page, 'the arrival card');
+        await shot(page, '45-hindi-arrived');
+      });
+      assert.deepEqual(o.errors, []);
+      await o.context.close();
+    }
+
+    // ---- the first run asks to use your location ----
+    {
+      const PROMPT = `try { const q = navigator.permissions.query.bind(navigator.permissions); navigator.permissions.query = (d) => (d && d.name === 'geolocation' ? Promise.resolve({ state: 'prompt' }) : q(d)); } catch (e) {}`;
+      const o = await fresh(browser, base, { locale: 'hi-IN', seedView: false, init: PROMPT });
+      await step('the first-run location card is in Hindi', async () => {
+        await o.page.locator('.askcard').waitFor({ timeout: 5000 });
+        const t = await text(o.page, '.askcard');
+        assert.ok(t.includes(HI['See where you are']) && t.includes(HI['Use my location']) && t.includes(HI['Not now']), t);
+        await noEnglish(o.page, 'the location card');
+        await shot(o.page, '46-hindi-askcard');
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+
+    // ---- the smallest phones: Hindi words are longer ----
+    {
+      const o = await fresh(browser, base, { locale: 'hi-IN', device: { ...PHONE, viewport: { width: 320, height: 640 } } });
+      const page = o.page;
+      const fits = (where) => page.evaluate((w) => {
+        const scrolls = (el) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowX; if ((o === 'auto' || o === 'scroll') && e.scrollWidth > e.clientWidth) return true; } return false; };
+        const wide = [...document.querySelectorAll('#panel *, #top *, #wx *')].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1) && !scrolls(el) && !(getComputedStyle(el).overflowX === 'auto' && el.scrollWidth > el.clientWidth);
+        }).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(el.getBoundingClientRect().left)}..${Math.round(el.getBoundingClientRect().right)}`);
+        // every scrolling strip itself must sit inside the screen
+        const strips = [...document.querySelectorAll('#chips, #panel .pills, #panel .opt-row, #panel .segmented')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1); }).map((el) => `strip ${el.id || el.className}`);
+        return { where: w, page: document.documentElement.scrollWidth - window.innerWidth, wide: [...wide, ...strips].slice(0, 6) };
+      }, where);
+      await step('at 320 px wide nothing runs off the screen: explore, place, directions, settings', async () => {
+        const bad = [];
+        const check = async (w) => { const r = await fits(w); if (r.page > 1 || r.wide.length) bad.push(JSON.stringify(r)); };
+        await check('explore');
+        await shot(page, '40-hindi-320-explore');
+        await searchAndOpen(page, 'truf', 'Truffles');
+        await check('place');
+        await shot(page, '41-hindi-320-place');
+        await pill(page, HI.Directions).click();
+        await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+        await check('directions');
+        await shot(page, '42-hindi-320-directions');
+        await page.evaluate(() => window.__disha.router.home());
+        await settle(page, 300);
+        await page.click('#sb-menu');
+        await page.locator('#panel .view-title', { hasText: HI.Settings }).waitFor({ timeout: 3000 });
+        await check('settings');
+        await shot(page, '43-hindi-320-settings');
+        assert.deepEqual(bad, []);
+      });
+      assert.deepEqual(o.errors, []);
+      await o.context.close();
+    }
+  }
+
+  // ============================================================================================
   console.log('\nPhone · when services fail');
   {
     const state = newState();
@@ -784,6 +1637,28 @@ try {
       assert.deepEqual(o.errors.filter((e) => /^pageerror/.test(e)), []);
     });
     await o.context.close();
+
+    // The map library comes from a CDN (two addresses are tried). If neither answers, the start-up
+    // screen says so, in the person's language, with a button that reloads.
+    for (const [label, opts, wanted, button] of [
+      ['English', {}, /map couldn.t be loaded/i, /Try again/],
+      ['Hindi', { locale: 'hi-IN' }, new RegExp(HI["The map couldn't be loaded. Check your internet connection and try again."]), new RegExp(HI['Try again'])],
+    ]) {
+      await step(`map library unreachable (${label}): start-up error with a retry button, nothing thrown`, async () => {
+        const st = newState(); st.fail.maplib = 2;
+        const m = await open(browser, base, { state: st, ...opts });
+        await m.page.locator('#boot-error:not([hidden])').waitFor({ timeout: 8000 });
+        const msg = await text(m.page, '#boot-error');
+        assert.ok(wanted.test(msg), msg);
+        assert.ok(button.test(await text(m.page, '#boot-error button')), msg);
+        assert.equal(await m.page.locator('#boot-spin').isHidden(), true);
+        assert.deepEqual(m.errors.filter((e) => /^pageerror/.test(e)), []);
+        st.fail.maplib = 0;
+        await m.page.click('#boot-error button');            // "Try again" reloads, and this time it loads
+        await waitBoot(m.page);
+        await m.context.close();
+      });
+    }
   }
 
   // ============================================================================================

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hindi text for the parts of the app that belong to the phone itself (notification, voice dialog,
+     launcher shortcuts). Used when the phone's language is Hindi. The app name stays "Disha".
+     Written by Claude, not yet reviewed by a native speaker. -->
+<resources>
+    <!-- navigation notification (shown while guidance runs with the screen off) -->
+    <string name="nav_channel_name">नेविगेशन</string>
+    <string name="nav_notification_title">दिशा आपको रास्ता दिखा रही है</string>
+    <string name="nav_notification_text">नेविगेशन चल रहा है। नक्शा खोलने के लिए छुएँ।</string>
+
+    <!-- voice search: the heading of the phone's own listening dialog -->
+    <string name="voice_prompt">दिशा में खोजें</string>
+
+    <!-- launcher shortcuts (long-press the app icon) -->
+    <string name="sc_home">घर</string>
+    <string name="sc_home_long">घर के लिए दिशा-निर्देश</string>
+    <string name="sc_work">कार्यस्थल</string>
+    <string name="sc_work_long">कार्यस्थल के लिए दिशा-निर्देश</string>
+    <string name="sc_car">मेरी कार</string>
+    <string name="sc_car_long">पैदल अपनी कार तक वापस</string>
+</resources>

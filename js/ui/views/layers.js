@@ -3,6 +3,7 @@
 import { h, ic, openModal, closeModal } from '../dom.js';
 import { getSettings, setSetting } from '../../storage.js';
 import { segmented, switchRow } from '../parts.js';
+import { t } from '../../i18n.js';
 
 export function openLayers(ctx) {
   const s = getSettings();
@@ -22,11 +23,11 @@ export function openLayers(ctx) {
     h('span', { class: `sw ${cls}` }), h('span', null, label));
 
   const body = h('div', null,
-    h('div', { class: 'layer-grid' }, opt('map', 'Default', 'map'), opt('sat', 'Satellite', 'sat'), opt('terrain', 'Terrain', 'terrain')),
+    h('div', { class: 'layer-grid' }, opt('map', t('Default'), 'map'), opt('sat', t('Satellite'), 'sat'), opt('terrain', t('Terrain'), 'terrain')),
     h('div', { style: { margin: '14px -18px 0' } },
-      switchRow({ icon: 'train', title: 'Transit lines', checked: s.rail, onChange: (v) => setSetting('rail', v) }),
-      switchRow({ icon: 'cube', title: '3D buildings', checked: s.buildings3d, onChange: (v) => setSetting('buildings3d', v) })),
-    h('div', { style: { marginTop: '10px' } }, segmented([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], s.theme, (v) => setSetting('theme', v))),
-    h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn', onClick: () => closeModal() }, 'Done')));
-  return openModal(body, { title: 'Map layers' });
+      switchRow({ icon: 'train', title: t('Transit lines'), checked: s.rail, onChange: (v) => setSetting('rail', v) }),
+      switchRow({ icon: 'cube', title: t('3D buildings'), checked: s.buildings3d, onChange: (v) => setSetting('buildings3d', v) })),
+    h('div', { style: { marginTop: '10px' } }, segmented([['system', t('Auto')], ['light', t('Light')], ['dark', t('Dark')]], s.theme, (v) => setSetting('theme', v))),
+    h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn', onClick: () => closeModal() }, t('Done'))));
+  return openModal(body, { title: t('Map layers') });
 }

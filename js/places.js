@@ -9,6 +9,7 @@ import { kindFromTags, labelFor, humanize, kindInfo } from './kinds.js';
 import { haversine } from './geo.js';
 import { parseOpeningHours } from './openinghours.js';
 import { escapeHTML } from './format.js';
+import { t } from './i18n.js';
 
 const detailCache = new Cache(60, 15 * 60 * 1000);
 const wikiCache = new Cache(60, 60 * 60 * 1000);
@@ -79,31 +80,31 @@ export function describeTags(tags = {}, { now = new Date() } = {}) {
   const facts = [];
   const add = (icon, text) => { if (text && !facts.some((f) => f.text === text)) facts.push({ icon, text }); };
 
-  if (tags.wheelchair === 'yes') add('check', 'Wheelchair accessible');
-  else if (tags.wheelchair === 'limited') add('info', 'Partly wheelchair accessible');
-  else if (tags.wheelchair === 'no') add('warn', 'Not wheelchair accessible');
-  if (tags.takeaway === 'only') add('check', 'Takeaway only'); else if (yes(tags.takeaway)) add('check', 'Takeaway');
-  if (yes(tags.delivery)) add('check', 'Delivery');
-  if (yes(tags.drive_through)) add('check', 'Drive-through');
-  if (yes(tags.outdoor_seating)) add('check', 'Outdoor seating');
+  if (tags.wheelchair === 'yes') add('check', t('Wheelchair accessible'));
+  else if (tags.wheelchair === 'limited') add('info', t('Partly wheelchair accessible'));
+  else if (tags.wheelchair === 'no') add('warn', t('Not wheelchair accessible'));
+  if (tags.takeaway === 'only') add('check', t('Takeaway only')); else if (yes(tags.takeaway)) add('check', t('Takeaway'));
+  if (yes(tags.delivery)) add('check', t('Delivery'));
+  if (yes(tags.drive_through)) add('check', t('Drive-through'));
+  if (yes(tags.outdoor_seating)) add('check', t('Outdoor seating'));
   if (tags.internet_access === 'wlan' || tags.internet_access === 'yes' || tags.internet_access === 'wifi') {
-    add('check', tags['internet_access:fee'] === 'no' ? 'Free Wi-Fi' : 'Wi-Fi');
+    add('check', tags['internet_access:fee'] === 'no' ? t('Free Wi-Fi') : t('Wi-Fi'));
   }
-  if (tags['diet:vegetarian'] === 'only') add('check', 'Vegetarian only');
-  else if (yes(tags['diet:vegetarian'])) add('check', 'Vegetarian options');
-  if (tags['diet:vegan'] === 'only') add('check', 'Vegan only'); else if (yes(tags['diet:vegan'])) add('check', 'Vegan options');
-  if (yes(tags['diet:halal'])) add('check', 'Halal');
-  if (yes(tags['payment:upi'])) add('check', 'UPI accepted');
-  if (yes(tags['payment:cards']) || yes(tags['payment:credit_cards']) || yes(tags['payment:debit_cards'])) add('check', 'Cards accepted');
-  if (tags.fee === 'no') add('check', 'Free'); else if (tags.fee === 'yes') add('info', 'Paid');
-  if (tags.capacity && /^\d+$/.test(tags.capacity) && (kind === 'parking' || kind === 'ev')) add('info', `${tags.capacity} ${kind === 'ev' ? 'charging points' : 'spaces'}`);
-  if (tags.stars && /^\d(\.\d)?$/.test(tags.stars)) add('info', `${tags.stars}-star`);
-  if (tags.ele && /^-?\d+(\.\d+)?$/.test(tags.ele)) add('info', `Elevation ${Math.round(+tags.ele).toLocaleString('en')} m`);
+  if (tags['diet:vegetarian'] === 'only') add('check', t('Vegetarian only'));
+  else if (yes(tags['diet:vegetarian'])) add('check', t('Vegetarian options'));
+  if (tags['diet:vegan'] === 'only') add('check', t('Vegan only')); else if (yes(tags['diet:vegan'])) add('check', t('Vegan options'));
+  if (yes(tags['diet:halal'])) add('check', t('Halal'));
+  if (yes(tags['payment:upi'])) add('check', t('UPI accepted'));
+  if (yes(tags['payment:cards']) || yes(tags['payment:credit_cards']) || yes(tags['payment:debit_cards'])) add('check', t('Cards accepted'));
+  if (tags.fee === 'no') add('check', t('Free')); else if (tags.fee === 'yes') add('info', t('Paid'));
+  if (tags.capacity && /^\d+$/.test(tags.capacity) && (kind === 'parking' || kind === 'ev')) add('info', t(kind === 'ev' ? '{n} charging points' : '{n} spaces', { n: tags.capacity }));
+  if (tags.stars && /^\d(\.\d)?$/.test(tags.stars)) add('info', t('{n}-star', { n: tags.stars }));
+  if (tags.ele && /^-?\d+(\.\d+)?$/.test(tags.ele)) add('info', t('Elevation {n} m', { n: Math.round(+tags.ele).toLocaleString('en') }));
   const year = String(tags.start_date || '').match(/^\d{4}/);
-  if (year && (tags.historic || tags.tourism)) add('info', `Since ${year[0]}`);
+  if (year && (tags.historic || tags.tourism)) add('info', t('Since {year}', { year: year[0] }));
 
   const fuels = [];
-  const fuelMap = [['fuel:octane_91', 'Petrol 91'], ['fuel:octane_95', 'Petrol 95'], ['fuel:octane_98', 'Petrol 98'], ['fuel:octane_100', 'Petrol 100'], ['fuel:diesel', 'Diesel'], ['fuel:cng', 'CNG'], ['fuel:lpg', 'LPG'], ['fuel:e85', 'E85']];
+  const fuelMap = [['fuel:octane_91', t('Petrol 91')], ['fuel:octane_95', t('Petrol 95')], ['fuel:octane_98', t('Petrol 98')], ['fuel:octane_100', t('Petrol 100')], ['fuel:diesel', t('Diesel')], ['fuel:cng', 'CNG'], ['fuel:lpg', 'LPG'], ['fuel:e85', 'E85']];
   for (const [k, label] of fuelMap) if (yes(tags[k])) fuels.push(label);
 
   const sockets = [];

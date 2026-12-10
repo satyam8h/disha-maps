@@ -12,6 +12,8 @@ import { isAbort, debounce } from '../net.js';
 import { kindBadge, iconBadge } from './parts.js';
 import { pinId } from '../storage.js';
 import { icon } from './icons.js';
+import { VoiceSearch, recognitionLang, voiceErrorMessage } from '../voicesearch.js';
+import { t, placeName, language } from '../i18n.js';
 
 export class SearchUI {
   constructor(ctx) {
@@ -19,6 +21,7 @@ export class SearchUI {
     this.input = document.getElementById('q');
     this.host = document.getElementById('suggest');
     this.clearBtn = document.getElementById('sb-clear');
+    this.micBtn = document.getElementById('sb-mic');
     this.menuBtn = document.getElementById('sb-menu');
     this.dirBtn = document.getElementById('sb-dir');
     this.open = false;
@@ -32,6 +35,13 @@ export class SearchUI {
     this.menuBtn.innerHTML = icon('menu', { size: 22 });
     this.clearBtn.innerHTML = icon('close', { size: 20 });
     this.dirBtn.innerHTML = icon('directions', { size: 24 });
+
+    // Speaking a search: only when this device can listen (the Android app, or a browser that can).
+    this.voice = new VoiceSearch();
+    if (this.voice.kind) {
+      this.micBtn.innerHTML = icon('mic', { size: 22 });
+      this.micBtn.addEventListener('click', () => this.listen());
+    }
 
     const debounced = debounce(() => this.refresh(), 230);
     this.input.addEventListener('focus', () => this.show());
@@ -52,6 +62,7 @@ export class SearchUI {
       if (this.open) this.close().then(() => ctx.directionsTo(null));
       else ctx.directionsTo(null);
     });
+    this.syncClear();
     document.addEventListener('keydown', (e) => {
       if (e.key === '/' && !this.open && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) { e.preventDefault(); this.input.focus(); }
     });
@@ -66,18 +77,22 @@ export class SearchUI {
   pick(mode) {
     this.mode = mode;
     this.input.value = '';
+    this.syncClear();
     this.input.placeholder = mode.title;
+    this.show();          // first: the box may be tucked away (directions screen) and cannot take focus until shown
     this.input.focus();
-    this.show();
   }
 
   show() {
     if (this.open) return;
     this.open = true;
+    // The directions screen tucks the search bar away; the box has to be on screen to type in.
+    this.hidTop = this.ctx.topVisible === false;
+    if (this.hidTop) this.ctx.setTopVisible(true);
     this.host.hidden = false;
     this.ctx.router.overlay('suggest', () => this.afterClose());
     this.menuBtn.innerHTML = icon('back', { size: 22 });
-    this.menuBtn.setAttribute('aria-label', 'Back');
+    this.menuBtn.setAttribute('aria-label', t('Back'));
     document.getElementById('top').classList.add('searching');
     this.renderQuick();
     this.refresh();
@@ -95,15 +110,63 @@ export class SearchUI {
     this.host.hidden = true;
     clear(this.host);
     this.mode = null;
-    this.input.placeholder = 'Search Disha';
+    this.input.placeholder = t('Search Disha');
     this.input.blur();
     this.menuBtn.innerHTML = icon('menu', { size: 22 });
-    this.menuBtn.setAttribute('aria-label', 'Menu');
+    this.menuBtn.setAttribute('aria-label', t('Menu'));
     document.getElementById('top').classList.remove('searching');
+    if (this.hidTop) {
+      this.hidTop = false;
+      if (this.ctx.router.viewName === 'directions') this.ctx.setTopVisible(false);
+    }
     this.ctx.onSearchClosed?.();
   }
 
-  syncClear() { this.clearBtn.hidden = !this.input.value; }
+  /** The X shows when there is text to clear; otherwise the mic (if this device can listen) takes its place. */
+  syncClear() {
+    const has = !!this.input.value;
+    this.clearBtn.hidden = !has;
+    this.micBtn.hidden = !this.voice.kind || (has && !this.voice.listening);
+  }
+
+  placeholderText() { return this.mode ? this.mode.title : t('Search Disha'); }
+
+  /** Tap the mic: listen, then search for what was said. Tapping again while listening finishes early. */
+  listen() {
+    if (this.voice.listening) { this.voice.stop(); return; }
+    const ctx = this.ctx;
+    this.voice.start({
+      // Someone using the app in Hindi is most likely to speak Hindi to it.
+      lang: recognitionLang(language() === 'hi' ? 'hi-IN' : ctx.settings().voiceLang, navigator.language),
+      prompt: t('Search Disha'),
+      onState: (on) => {
+        this.micBtn.classList.toggle('listening', on);
+        this.micBtn.setAttribute('aria-pressed', String(on));
+        this.micBtn.setAttribute('aria-label', on ? t('Stop listening') : t('Search by voice'));
+        this.input.placeholder = on ? t('Listening…') : this.placeholderText();
+        this.syncClear();
+      },
+      onInterim: (text) => { this.input.placeholder = text; },
+      onResult: (text) => this.heard(text),
+      onError: (code) => { const m = voiceErrorMessage(code); if (m) ctx.toast(m); },
+    });
+  }
+
+  /** What the person said: search for it, or (when picking a point) offer it as suggestions. */
+  heard(text) {
+    if (this.open || this.mode) {
+      this.input.value = text;
+      this.syncClear();
+      this.index = -1;
+      this.renderQuick();
+      if (this.mode) this.refresh();   // choosing a point: let the person pick from the list
+      else this.submit();
+      return;
+    }
+    const cat = matchCategory(text);
+    if (cat) { this.ctx.openCategory(cat); return; }
+    this.ctx.openSearchResults(text);
+  }
 
   // ---- rendering ----
 
@@ -136,34 +199,34 @@ export class SearchUI {
     const units = this.ctx.settings().units;
 
     if (mode?.allowMe && !q) {
-      items.push({ key: 'me', node: this.row({ badge: iconBadge('locate-fill', { soft: true }), title: 'Your location', sub: 'Use where you are now', onClick: () => this.useMe() }) });
+      items.push({ key: 'me', node: this.row({ badge: iconBadge('locate-fill', { soft: true }), title: t('Your location'), sub: t('Use where you are now'), onClick: () => this.useMe() }) });
     }
     if (mode?.allowMap && !q) {
-      items.push({ key: 'map', node: this.row({ badge: iconBadge('crosshair', { soft: true }), title: 'Choose on map', sub: 'Tap a spot on the map', onClick: () => this.chooseOnMap() }) });
+      items.push({ key: 'map', node: this.row({ badge: iconBadge('crosshair', { soft: true }), title: t('Choose on map'), sub: t('Tap a spot on the map'), onClick: () => this.chooseOnMap() }) });
     }
     if (!q) {
       const home = getHome(), work = getWork();
       if (!mode || mode.allowSaved !== false) {
-        if (home) items.push({ key: 'home', node: this.row({ badge: iconBadge('home'), title: 'Home', sub: home.name || home.address, onClick: () => this.pickPlace({ ...home, name: home.name || 'Home' }) }) });
-        if (work) items.push({ key: 'work', node: this.row({ badge: iconBadge('work'), title: 'Work', sub: work.name || work.address, onClick: () => this.pickPlace({ ...work, name: work.name || 'Work' }) }) });
+        if (home) items.push({ key: 'home', node: this.row({ badge: iconBadge('home'), title: t('Home'), sub: home.name || home.address, onClick: () => this.pickPlace({ ...home, name: home.name || 'Home' }) }) });
+        if (work) items.push({ key: 'work', node: this.row({ badge: iconBadge('work'), title: t('Work'), sub: work.name || work.address, onClick: () => this.pickPlace({ ...work, name: work.name || 'Work' }) }) });
       }
       const recents = getRecents().slice(0, 6);
-      for (const p of recents) items.push({ key: `r:${p.id}`, node: this.row({ badge: iconBadge('history'), title: p.name || p.label, sub: [p.label, p.address].filter(Boolean).join(' · '), onClick: () => this.pickPlace(p) }) });
+      for (const p of recents) items.push({ key: `r:${p.id}`, node: this.row({ badge: iconBadge('history'), title: placeName(p.name) || (p.label ? t(p.label) : ''), sub: [p.label ? t(p.label) : '', p.address].filter(Boolean).join(' · '), onClick: () => this.pickPlace(p) }) });
       return items;
     }
 
     // typed: coordinates, plus codes, categories, saved places
     const coords = parseCoordinates(q) || parsePlusCode(q);
     if (coords) {
-      items.push({ key: 'coords', node: this.row({ badge: iconBadge('mappin'), title: formatCoord(coords.lat, coords.lon), sub: 'Go to these coordinates', onClick: () => this.pickPlace({ id: pinId(coords.lat, coords.lon), name: 'Dropped pin', address: '', lat: coords.lat, lon: coords.lon, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' }) }) });
+      items.push({ key: 'coords', node: this.row({ badge: iconBadge('mappin'), title: formatCoord(coords.lat, coords.lon), sub: t('Go to these coordinates'), onClick: () => this.pickPlace({ id: pinId(coords.lat, coords.lon), name: 'Dropped pin', address: '', lat: coords.lat, lon: coords.lon, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' }) }) });
     }
     const cat = !mode ? matchCategory(q) : null;
     if (cat) {
-      items.push({ key: `cat:${cat.id}`, node: this.row({ badge: h('span', { class: 'badge colored', style: { background: GROUP_COLORS[cat.group] } }, ic(cat.icon, { size: 20 })), title: cat.label, sub: isNearMeQuery(q) ? 'Search near you' : 'Search nearby', onClick: () => this.runCategory(cat) }) });
+      items.push({ key: `cat:${cat.id}`, node: this.row({ badge: h('span', { class: 'badge colored', style: { background: GROUP_COLORS[cat.group] } }, ic(cat.icon, { size: 20 })), title: t(cat.label), sub: isNearMeQuery(q) ? t('Search near you') : t('Search nearby'), onClick: () => this.runCategory(cat) }) });
     }
     const ql = q.toLowerCase();
     const saved = getSavedPlaces().filter((p) => p.name && p.name.toLowerCase().includes(ql)).slice(0, 3);
-    for (const p of saved) items.push({ key: `s:${p.id}`, node: this.row({ badge: iconBadge('star-fill'), title: p.name, sub: ['Saved', p.address].filter(Boolean).join(' · '), onClick: () => this.pickPlace(p) }) });
+    for (const p of saved) items.push({ key: `s:${p.id}`, node: this.row({ badge: iconBadge('star-fill'), title: p.name, sub: [t('Saved'), p.address].filter(Boolean).join(' · '), onClick: () => this.pickPlace(p) }) });
     return items;
   }
 
@@ -181,7 +244,7 @@ export class SearchUI {
     all.forEach((it, i) => { it.node.classList.toggle('kbd', i === this.index); wrap.append(it.node); });
     const q = this.input.value.trim();
     if (q && !this.mode) {
-      wrap.append(this.row({ badge: iconBadge('search'), title: `Search for “${q}”`, sub: 'See all results on the map', onClick: () => this.submit() }));
+      wrap.append(this.row({ badge: iconBadge('search'), title: t('Search for “{q}”', { q }), sub: t('See all results on the map'), onClick: () => this.submit() }));
     }
     if (this.status) wrap.append(h('div', { class: 'suggest-hint' }, this.status));
     this.host.append(wrap);
@@ -190,11 +253,11 @@ export class SearchUI {
       const cats = h('div', { class: 'cats' });
       for (const c of CATEGORIES.slice(0, 12)) {
         cats.append(h('button', { type: 'button', onClick: () => this.runCategory(c) },
-          h('span', { class: 'badge colored lg', style: { background: GROUP_COLORS[c.group] } }, ic(c.icon, { size: 24 })), h('span', null, c.label)));
+          h('span', { class: 'badge colored lg', style: { background: GROUP_COLORS[c.group] } }, ic(c.icon, { size: 24 })), h('span', null, t(c.label))));
       }
-      this.host.append(h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, 'Explore nearby')), cats));
+      this.host.append(h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, t('Explore nearby'))), cats));
     } else if (!q && !all.length) {
-      this.host.append(h('div', { class: 'suggest-hint' }, 'Type a place or address, coordinates, or a Plus Code.'));
+      this.host.append(h('div', { class: 'suggest-hint' }, t('Type a place or address, coordinates, or a Plus Code.')));
     }
   }
 
@@ -208,7 +271,7 @@ export class SearchUI {
     const my = ++this.seq;
     this.ctl = new AbortController();
     const c = this.center;
-    this.status = 'Searching…';
+    this.status = t('Searching…');
     this.draw();
     try {
       const places = await suggest(q, { lat: c.lat, lon: c.lon, signal: this.ctl.signal });
@@ -219,17 +282,17 @@ export class SearchUI {
         place: p,
         node: this.row({
           badge: kindBadge(p.kind),
-          title: p.name || p.label,
-          sub: [p.label && p.kind !== 'house' && p.kind !== 'street' ? p.label : '', p.address].filter(Boolean).join(' · '),
+          title: p.name || (p.label ? t(p.label) : ''),
+          sub: [p.label && p.kind !== 'house' && p.kind !== 'street' ? t(p.label) : '', p.address].filter(Boolean).join(' · '),
           end: fmtDistance(haversine(c.lat, c.lon, p.lat, p.lon), units),
           onClick: () => this.pickPlace(p),
         }),
       }));
-      this.status = places.length || this.quick.length ? '' : 'No matches. Try different words, or press Enter to search everywhere.';
+      this.status = places.length || this.quick.length ? '' : t('No matches. Try different words, or press Enter to search everywhere.');
       this.draw();
     } catch (e) {
       if (isAbort(e) || my !== this.seq) return;
-      this.status = this.quick.length ? '' : "Can't reach the search service. Check your connection.";
+      this.status = this.quick.length ? '' : t("Can't reach the search service. Check your connection.");
       this.draw();
     }
   }
@@ -278,7 +341,7 @@ export class SearchUI {
       const f = await this.ctx.loc.once();
       this.close().then(() => mode.onPick({ isMe: true, name: 'Your location', lat: f.lat, lon: f.lon, kind: 'generic' }));
     } catch {
-      this.ctx.toast('Could not get your location. Check that location access is allowed for this site.');
+      this.ctx.toast(t('Could not get your location. Check that location access is allowed for this site.'));
     }
   }
 

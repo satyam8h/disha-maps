@@ -17,6 +17,7 @@ import { button } from '../dom.js';
 import { kindBadge, pill, statusEl, iconBadge } from '../parts.js';
 import { listPicker } from '../dialogs.js';
 import { GROUP_COLORS } from '../../kinds.js';
+import { t, placeName } from '../../i18n.js';
 
 const REACH_MINUTES = { drive: [10, 20, 30], moto: [10, 20, 30], bike: [10, 20, 30], walk: [5, 10, 15] };
 const REACH_DOTS = ['#12b886', '#fab005', '#fd7e14', '#e03131'];
@@ -39,7 +40,7 @@ export default function placeView(ctx, params) {
   const statusEl_ = h('div', { class: 'view-sub', style: { fontWeight: '600' } });
   const head = h('div', { class: 'view-head', style: { alignItems: 'flex-start', paddingTop: '4px' } },
     h('div', { style: { flex: '1', minWidth: '0', paddingTop: '6px' } }, titleEl, subEl, statusEl_),
-    button({ icon: 'close', cls: 'icon-btn', title: 'Close', onClick: () => ctx.router.back() }));
+    button({ icon: 'close', cls: 'icon-btn', title: t('Close'), onClick: () => ctx.router.back() }));
   const pills = h('div', { class: 'pills' });
   const reachHost = h('div');
   const body = h('div');
@@ -48,14 +49,14 @@ export default function placeView(ctx, params) {
   function distanceText() {
     const f = ctx.loc.last;
     if (!f) return '';
-    return `${fmtDistance(haversine(f.lat, f.lon, place.lat, place.lon), units)} away`;
+    return t('{d} away', { d: fmtDistance(haversine(f.lat, f.lon, place.lat, place.lon), units) });
   }
 
   function drawHeader(info) {
-    titleEl.textContent = place.name || place.label || 'Place';
+    titleEl.textContent = placeName(place.name) || (place.label ? t(place.label) : t('Place'));
     const bits = [];
-    const label = info?.label || place.label;
-    if (place.isParking) bits.push(`Parked ${parkedAgo(place.parkedAt)}`);
+    const label = (info?.label || place.label) ? t(info?.label || place.label) : '';
+    if (place.isParking) bits.push(t('Parked {ago}', { ago: parkedAgo(place.parkedAt) }));
     else if (label && place.kind !== 'street' && place.kind !== 'house') bits.push(label);
     const area = place.address ? place.address.split(',').slice(0, 2).join(',').trim() : '';
     if (area && !(PLACE_GROUPS.has(kindInfo(place.kind).group) && !place.address)) bits.push(area);
@@ -73,27 +74,27 @@ export default function placeView(ctx, params) {
   function drawActions(info) {
     pills.replaceChildren();
     if (place.isParking) {
-      pills.append(pill({ icon: 'walk', label: 'Walk back', primary: true, onClick: () => ctx.directionsTo(place, { mode: 'walk' }) }));
-      pills.append(pill({ icon: 'navigate', label: 'Start', go: true, onClick: () => ctx.directionsTo(place, { autoStart: true, mode: 'walk' }) }));
-      pills.append(pill({ icon: 'share', label: 'Share', onClick: () => shareLink({ title: 'My parked car', text: 'My car is parked here', url: placeLink(place) }) }));
-      pills.append(pill({ icon: 'trash', label: 'Clear', onClick: () => { clearParking(); toast('Parking cleared'); ctx.router.back(); } }));
+      pills.append(pill({ icon: 'walk', label: t('Walk back'), primary: true, onClick: () => ctx.directionsTo(place, { mode: 'walk' }) }));
+      pills.append(pill({ icon: 'navigate', label: t('Start'), go: true, onClick: () => ctx.directionsTo(place, { autoStart: true, mode: 'walk' }) }));
+      pills.append(pill({ icon: 'share', label: t('Share'), onClick: () => shareLink({ title: t('My parked car'), text: t('My car is parked here'), url: placeLink(place) }) }));
+      pills.append(pill({ icon: 'trash', label: t('Clear'), onClick: () => { clearParking(); toast(t('Parking cleared')); ctx.router.back(); } }));
       return;
     }
-    pills.append(pill({ icon: 'directions', label: 'Directions', primary: true, onClick: () => ctx.directionsTo(place) }));
-    pills.append(pill({ icon: 'navigate', label: 'Start', go: true, onClick: () => ctx.directionsTo(place, { autoStart: true }) }));
+    pills.append(pill({ icon: 'directions', label: t('Directions'), primary: true, onClick: () => ctx.directionsTo(place) }));
+    pills.append(pill({ icon: 'navigate', label: t('Start'), go: true, onClick: () => ctx.directionsTo(place, { autoStart: true }) }));
     const saved = isSaved(place);
-    pills.append(pill({ icon: saved ? 'star-fill' : 'star', label: saved ? 'Saved' : 'Save', on: saved, onClick: () => {
+    pills.append(pill({ icon: saved ? 'star-fill' : 'star', label: saved ? t('Saved') : t('Save'), on: saved, onClick: () => {
       if (isSaved(place)) listPicker(place);
       else {
         savePlace(place, ['fav']);
-        toast('Saved to Favorites', { action: { label: 'Change', onClick: () => listPicker(place) } });
+        toast(t('Saved to Favorites'), { action: { label: t('Change'), onClick: () => listPicker(place) } });
       }
     } }));
-    pills.append(pill({ icon: 'share', label: 'Share', onClick: () => shareLink({ title: place.name || 'Place on Disha', text: [place.name, place.address].filter(Boolean).join(', '), url: placeLink(place) }) }));
-    if (place.isPin) pills.append(pill({ icon: 'parking', label: 'Park here', title: 'Remember that the car is parked here', onClick: () => ctx.parkHere(place) }));
-    if (info?.phone) pills.append(h('a', { class: 'pill', href: `tel:${info.phone.replace(/[^\d+]/g, '')}` }, ic('phone', { size: 19 }), h('span', null, 'Call')));
-    if (info?.website) pills.append(h('a', { class: 'pill', href: info.website, target: '_blank', rel: 'noopener noreferrer' }, ic('globe', { size: 19 }), h('span', null, 'Website')));
-    pills.append(pill({ icon: 'reach', label: 'Reach', on: !!reach, title: 'Show how far you can get in 10, 20 and 30 minutes', onClick: () => toggleReach() }));
+    pills.append(pill({ icon: 'share', label: t('Share'), onClick: () => shareLink({ title: place.name || t('Place on Disha'), text: [place.name, place.address].filter(Boolean).join(', '), url: placeLink(place) }) }));
+    if (place.isPin) pills.append(pill({ icon: 'parking', label: t('Park here'), title: t('Remember that the car is parked here'), onClick: () => ctx.parkHere(place) }));
+    if (info?.phone) pills.append(h('a', { class: 'pill', href: `tel:${info.phone.replace(/[^\d+]/g, '')}` }, ic('phone', { size: 19 }), h('span', null, t('Call'))));
+    if (info?.website) pills.append(h('a', { class: 'pill', href: info.website, target: '_blank', rel: 'noopener noreferrer' }, ic('globe', { size: 19 }), h('span', null, t('Website'))));
+    pills.append(pill({ icon: 'reach', label: t('Reach'), on: !!reach, title: t('Show how far you can get in 10, 20 and 30 minutes'), onClick: () => toggleReach() }));
   }
 
   // ---- reachable area ----
@@ -116,7 +117,7 @@ export default function placeView(ctx, params) {
       if (pts.length) ctx.map.fitCoords(pts, { maxZoom: 15, padding: ctx.map.padding({ top: 20, bottom: 20, left: 20, right: 20 }) });
     } catch (e) {
       if (isAbort(e)) return;
-      toast("Couldn't work out the reachable area right now");
+      toast(t("Couldn't work out the reachable area right now"));
       hideReach();
     }
   }
@@ -142,7 +143,7 @@ export default function placeView(ctx, params) {
       modes.append(h('button', { type: 'button', class: id === reach.mode ? 'on' : '', onClick: () => showReach(id) }, MODES[id].label));
     }
     const legend = h('div', { class: 'facts', style: { paddingTop: '0' } });
-    mins.forEach((m, i) => legend.append(h('span', { class: 'fact' }, h('span', { style: { width: '10px', height: '10px', borderRadius: '50%', background: REACH_DOTS[i], display: 'inline-block' } }), `${m} min`)));
+    mins.forEach((m, i) => legend.append(h('span', { class: 'fact' }, h('span', { style: { width: '10px', height: '10px', borderRadius: '50%', background: REACH_DOTS[i], display: 'inline-block' } }), t('{n} min', { n: m }))));
     reachHost.append(modes, legend);
   }
 
@@ -159,12 +160,12 @@ export default function placeView(ctx, params) {
     return h('div', { class: 'kv' }, ...inner);
   }
 
-  const copyRow = (name, text, label, sub) => kv({ icon: name, main: text, sub, end: ic('copy', { size: 18 }), onClick: async () => { toast((await copyText(text)) ? `${label} copied` : 'Could not copy'); } });
+  const copyRow = (name, text, label, sub) => kv({ icon: name, main: text, sub, end: ic('copy', { size: 18 }), onClick: async () => { toast((await copyText(text)) ? t('{label} copied', { label }) : t('Could not copy')); } });
 
   function hoursRow(info) {
     const parsed = info.hours;
     if (!parsed) return null;
-    if (!parsed.ok) return kv({ icon: 'clock', main: 'Opening hours', sub: info.hoursRaw });
+    if (!parsed.ok) return kv({ icon: 'clock', main: t('Opening hours'), sub: info.hoursRaw });
     const now = new Date();
     const st = openStatus(parsed, now);
     const table = h('table', { class: 'hours-table', hidden: true });
@@ -173,7 +174,7 @@ export default function placeView(ctx, params) {
     const row = h('button', { type: 'button', class: 'kv', onClick: () => {
       table.hidden = !table.hidden;
       chev.style.transform = table.hidden ? '' : 'rotate(180deg)';
-    } }, ic('clock', { size: 22 }), h('div', { class: 'kv-main' }, statusEl(st) || 'Opening hours', table), h('span', { class: 'end' }, chev));
+    } }, ic('clock', { size: 22 }), h('div', { class: 'kv-main' }, statusEl(st) || t('Opening hours'), table), h('span', { class: 'end' }, chev));
     return row;
   }
 
@@ -187,17 +188,17 @@ export default function placeView(ctx, params) {
     if (wiki && wiki.image) {
       body.append(h('div', { class: 'hero' },
         h('img', { src: wiki.image, alt: place.name || '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (e) => e.target.closest('.hero').remove() }),
-        wiki.commonsOnly ? null : h('span', { class: 'credit' }, 'Wikipedia')));
+        wiki.commonsOnly ? null : h('span', { class: 'credit' }, t('Wikipedia'))));
     }
     if (wiki && wiki.extract) {
       const about = h('div', { class: 'about' }, wiki.extract.length > 360 ? `${wiki.extract.slice(0, 340).replace(/\s+\S*$/, '')}…` : wiki.extract);
-      if (wiki.url) about.append(h('div', { class: 'src' }, h('a', { href: wiki.url, target: '_blank', rel: 'noopener noreferrer' }, 'Read more on Wikipedia')));
+      if (wiki.url) about.append(h('div', { class: 'src' }, h('a', { href: wiki.url, target: '_blank', rel: 'noopener noreferrer' }, t('Read more on Wikipedia'))));
       body.append(about);
     } else if (info?.description) body.append(h('div', { class: 'about' }, info.description));
 
     if (info) {
       const facts = [];
-      if (info.cuisine.length) facts.push({ icon: 'restaurant', text: info.cuisine.join(' · ') });
+      if (info.cuisine.length) facts.push({ icon: 'restaurant', text: info.cuisine.map((c) => t(c)).join(' · ') });
       if (info.fuels.length) facts.push({ icon: 'fuel', text: info.fuels.join(' · ') });
       if (info.sockets.length) facts.push({ icon: 'bolt', text: info.sockets.join(' · ') });
       for (const f of info.facts) facts.push(f);
@@ -210,7 +211,7 @@ export default function placeView(ctx, params) {
 
     const rows = h('div');
     const address = place.address || info?.address;
-    if (address) rows.append(copyRow('pin', address, 'Address'));
+    if (address) rows.append(copyRow('pin', address, t('Address')));
     else if (reversing) rows.append(kv({ icon: 'pin', main: h('span', { class: 'skel', style: { display: 'inline-block', width: '60%', height: '14px' } }) }));
     if (info) {
       const hr = hoursRow(info);
@@ -218,20 +219,20 @@ export default function placeView(ctx, params) {
       for (const ph of info.phones.slice(0, 3)) rows.append(kv({ icon: 'phone', main: ph, href: `tel:${ph.replace(/[^\d+]/g, '')}` }));
       if (info.website) rows.append(kv({ icon: 'globe', main: info.websiteLabel, href: info.website, newTab: true }));
       if (info.email) rows.append(kv({ icon: 'mail', main: info.email, href: `mailto:${info.email}` }));
-      if (info.operator && info.operator !== place.name) rows.append(kv({ icon: 'info', main: info.operator, sub: 'Operator' }));
+      if (info.operator && info.operator !== place.name) rows.append(kv({ icon: 'info', main: info.operator, sub: t('Operator') }));
     }
     const olc = encodeOLC(place.lat, place.lon);
-    rows.append(copyRow('crosshair', olc, 'Plus code', 'Plus code'));
-    rows.append(copyRow('mappin', formatCoord(place.lat, place.lon), 'Coordinates', 'Latitude, longitude'));
+    rows.append(copyRow('crosshair', olc, t('Plus code'), t('Plus code')));
+    rows.append(copyRow('mappin', formatCoord(place.lat, place.lon), t('Coordinates'), t('Latitude, longitude')));
     if (place.osmType && place.osmId) {
-      rows.append(kv({ icon: 'edit', main: 'Edit on OpenStreetMap', sub: 'Fix a wrong or missing detail for everyone', href: `https://www.openstreetmap.org/${place.osmType}/${place.osmId}`, newTab: true, end: ic('external', { size: 18 }) }));
+      rows.append(kv({ icon: 'edit', main: t('Edit on OpenStreetMap'), sub: t('Fix a wrong or missing detail for everyone'), href: `https://www.openstreetmap.org/${place.osmType}/${place.osmId}`, newTab: true, end: ic('external', { size: 18 }) }));
     }
     body.append(rows);
 
     if (d?.error) {
-      body.append(h('div', { class: 'notice' }, ic('info', { size: 20 }), h('span', null, "Couldn't load more details."), h('button', { type: 'button', onClick: () => load() }, 'Retry')));
+      body.append(h('div', { class: 'notice' }, ic('info', { size: 20 }), h('span', null, t("Couldn't load more details.")), h('button', { type: 'button', onClick: () => load() }, t('Retry'))));
     }
-    body.append(h('div', { class: 'about', style: { paddingTop: '14px' } }, h('div', { class: 'src' }, 'Place data © OpenStreetMap contributors')));
+    body.append(h('div', { class: 'about', style: { paddingTop: '14px' } }, h('div', { class: 'src' }, t('Place data © OpenStreetMap contributors'))));
     drawHeader(info);
     drawActions(info);
   }

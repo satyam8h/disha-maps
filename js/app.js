@@ -22,10 +22,12 @@ import { parseLinkParams, fetchById } from './places.js';
 import { reverseGeocode, searchText } from './search.js';
 import { haversine } from './geo.js';
 import { fmtDistance } from './format.js';
-import { getSettings, setSetting, on, addRecent, getLastView, setLastView, pinId, getParking, setParking, getHome, getWork } from './storage.js';
+import { getSettings, setSetting, on, addRecent, getLastView, setLastView, getJSON, setJSON, pinId, getParking, setParking, getHome, getWork } from './storage.js';
 import { parkingPlace } from './parking.js';
 import { initWeather } from './ui/weather.js';
+import { startPlan, locationPermission } from './startview.js';
 import { debounce, isAbort } from './net.js';
+import { t, placeName } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -126,7 +128,7 @@ export async function initApp() {
   // the parked car stays on the map until it is cleared
   map.setParking(getParking());
   on('parking', () => map.setParking(getParking()));
-  if (map.degraded) toast('Using a simpler map: the detailed map style could not be loaded.', { ms: 6000 });
+  if (map.degraded) toast(t('Using a simpler map: the detailed map style could not be loaded.'), { ms: 6000 });
 
   // attribution (required by the data licences)
   const attrib = $('#attrib');
@@ -158,7 +160,7 @@ export async function initApp() {
   const chipEls = new Map();
   for (const c of CATEGORIES.slice(0, 12)) {
     const b = h('button', { type: 'button', class: 'chip', onClick: () => ctx.openCategory(c) },
-      h('span', { class: 'cdot', style: { background: GROUP_COLORS[c.group] } }, ic(c.icon, { size: 14, sw: 2.4 })), c.label);
+      h('span', { class: 'cdot', style: { background: GROUP_COLORS[c.group] } }, ic(c.icon, { size: 14, sw: 2.4 })), t(c.label));
     chipEls.set(c.id, b);
     chips.append(b);
   }
@@ -167,7 +169,7 @@ export async function initApp() {
     const showChips = name === 'explore' || name === 'results';
     chips.hidden = !showChips;
     const place = ctx.state.place;
-    ctx.search.setText(name === 'place' && place ? place.name : '');
+    ctx.search.setText(name === 'place' && place ? placeName(place.name) : '');
     const active = name === 'results' ? inst.categoryId : null;
     for (const [id, el] of chipEls) el.classList.toggle('on', id === active);
     if (name !== 'directions' && !ctx.navActive) ctx.setTopVisible(true);
@@ -185,7 +187,7 @@ export async function initApp() {
   // Backing out of the search box restores whatever the box showed before.
   ctx.onSearchClosed = () => {
     const place = ctx.state.place;
-    ctx.search.setText(ctx.router.viewName === 'place' && place ? place.name : '');
+    ctx.search.setText(ctx.router.viewName === 'place' && place ? placeName(place.name) : '');
   };
 
   // ---- opening things ----
@@ -210,7 +212,7 @@ export async function initApp() {
       if (!fix) {
         try { fix = await ctx.loc.once({ timeout: 8000 }); } catch { fix = null; }
       }
-      if (!fix) { toast('Zoom in on the map, or allow location, to search nearby.', { ms: 4500 }); return; }
+      if (!fix) { toast(t('Zoom in on the map, or allow location, to search nearby.'), { ms: 4500 }); return; }
       center = [fix.lon, fix.lat];
       map.goTo(fix.lon, fix.lat, { zoom: 14.5, duration: 0 });
       showMe(fix);
@@ -223,17 +225,26 @@ export async function initApp() {
   // ---- parking ----
   ctx.parkHere = (place) => {
     const p = setParking({ lat: place.lat, lon: place.lon, address: place.address || '' });
-    if (!p) return;
-    toast('Parking saved', { action: { label: 'View', onClick: () => ctx.openPlace(parkingPlace(p), { fly: 'focus', remember: false }) } });
+    if (!p) return false;
+    toast(t('Parking saved'), { action: { label: t('View'), onClick: () => ctx.openPlace(parkingPlace(p), { fly: 'focus', remember: false }) } });
+    return true;
   };
   ctx.saveParking = async () => {
     let fix = ctx.loc.last && Date.now() - ctx.loc.last.ts < 90000 ? ctx.loc.last : null;
     if (!fix) {
-      toast('Finding your location…', { ms: 2500 });
+      toast(t('Finding your location…'), { ms: 2500 });
       try { fix = await ctx.loc.once({ timeout: 10000 }); } catch { fix = null; }
     }
-    if (!fix) { toast("Couldn't find your location. Turn location on and try again.", { ms: 5000 }); return; }
-    ctx.parkHere({ lat: fix.lat, lon: fix.lon });
+    if (!fix) { toast(t("Couldn't find your location. Turn location on and try again."), { ms: 5000 }); return false; }
+    return ctx.parkHere({ lat: fix.lat, lon: fix.lon });
+  };
+
+  /** Look for parking around a point (the arrival card uses this). */
+  ctx.findParkingNear = (pt) => {
+    const cat = CATEGORIES.find((c) => c.id === 'parking');
+    if (!cat || !Number.isFinite(pt?.lat) || !Number.isFinite(pt?.lon)) return;
+    map.goTo(pt.lon, pt.lat, { zoom: 16.2, duration: 0 });
+    ctx.openCategory(cat);
   };
 
   ctx.directionsTo = (to, { autoStart = false, from = null, mode = null } = {}) => {
@@ -259,7 +270,7 @@ export async function initApp() {
     const route = d && (d.routes.find((r) => r.id === d.selectedId) || d.routes[0]);
     if (!route) return;
     if (!simulate && ctx.loc.state === 'denied') {
-      toast('Location is blocked for this site. Allow it in your browser settings, or use Preview.', { ms: 6000 });
+      toast(t('Location is blocked for this site. Allow it in your browser settings, or use Preview.'), { ms: 6000 });
       return;
     }
     ctx.navigator.start({ route, waypoints: d.waypoints.map((w) => ({ ...w })), mode: d.mode, simulate });
@@ -313,8 +324,8 @@ export async function initApp() {
   ctx.pickOnMap = ({ title, onPick }) => {
     mapPick = onPick;
     ctx.panel.setSnap('peek');
-    showBanner(h('div', { class: 'map-banner', role: 'status' }, ic('crosshair', { size: 18 }), h('span', null, title || 'Tap a spot on the map'),
-      h('button', { type: 'button', class: 'quiet', onClick: () => endPick() }, 'Cancel')));
+    showBanner(h('div', { class: 'map-banner', role: 'status' }, ic('crosshair', { size: 18 }), h('span', null, title || t('Tap a spot on the map')),
+      h('button', { type: 'button', class: 'quiet', onClick: () => endPick() }, t('Cancel'))));
   };
   function endPick() { mapPick = null; hideBanner(); ctx.panel.apply(true); }
   function finishPick(place) {
@@ -331,10 +342,10 @@ export async function initApp() {
       measure.points = [];
       map.setMeasuring(true);
       ctx.panel.setSnap('peek');
-      measure.total = h('b', null, 'Tap the map to add points');
+      measure.total = h('b', null, t('Tap the map to add points'));
       showBanner(h('div', { class: 'map-banner', role: 'status' }, ic('ruler', { size: 18 }), measure.total,
-        h('button', { type: 'button', onClick: () => { measure.points.pop(); ctx.measure.update(); } }, 'Undo'),
-        h('button', { type: 'button', class: 'quiet', onClick: () => ctx.measure.stop() }, 'Done')));
+        h('button', { type: 'button', onClick: () => { measure.points.pop(); ctx.measure.update(); } }, t('Undo')),
+        h('button', { type: 'button', class: 'quiet', onClick: () => ctx.measure.stop() }, t('Done'))));
       measure.off?.();
       measure.off = map.on('measure-point', (p) => { measure.points.push(p); ctx.measure.update(); });
     },
@@ -342,7 +353,7 @@ export async function initApp() {
       map.setMeasure(measure.points);
       let d = 0;
       for (let i = 1; i < measure.points.length; i++) d += haversine(measure.points[i - 1].lat, measure.points[i - 1].lon, measure.points[i].lat, measure.points[i].lon);
-      measure.total.textContent = measure.points.length > 1 ? fmtDistance(d, getSettings().units) : 'Tap the map to add points';
+      measure.total.textContent = measure.points.length > 1 ? fmtDistance(d, getSettings().units) : t('Tap the map to add points');
     },
     stop() {
       measure.on = false;
@@ -390,7 +401,7 @@ export async function initApp() {
     const place = parkingPlace(getParking());
     if (place) ctx.openPlace(place, { fly: 'focus', remember: false });
   });
-  map.on('maperror', () => toast("Having trouble loading the map. Check your connection.", { ms: 5000 }));
+  map.on('maperror', () => toast(t("Having trouble loading the map. Check your connection."), { ms: 5000 }));
 
   // ---- controls ----
   $('#c-layers').addEventListener('click', () => openLayers(ctx));
@@ -416,7 +427,7 @@ export async function initApp() {
     locateBtn.classList.toggle('on', locMode !== 'off' && locMode !== 'free');
     locateBtn.classList.toggle('follow', false);
     locateBtn.innerHTML = icon(locMode === 'heading' ? 'navigate' : locMode === 'off' ? 'locate' : 'locate-fill', { size: 22 });
-    locateBtn.setAttribute('aria-label', locMode === 'heading' ? 'Stop rotating with my heading' : locMode === 'track' ? 'Rotate the map with my heading' : 'Show my location');
+    locateBtn.setAttribute('aria-label', locMode === 'heading' ? t('Stop rotating with my heading') : locMode === 'track' ? t('Rotate the map with my heading') : t('Show my location'));
   };
   paintLocate();
 
@@ -443,26 +454,40 @@ export async function initApp() {
   });
   map.on('userinteract', () => { if (!ctx.navActive && (locMode === 'track' || locMode === 'heading')) { locMode = 'free'; paintLocate(); } });
 
+  const blockedMessage = () => (window.DishaAndroid
+    ? t('Location is off for Disha. Turn it on in your phone’s Settings, under Apps, Disha, Permissions.')
+    : t('Location is blocked for this site. Allow it in your browser’s site settings.'));
+
+  /** Take the map to the person's position and start following. silent: say nothing if it fails. */
+  async function goToMe({ silent = false, zoom = 15.5 } = {}) {
+    try {
+      const fix = await ctx.loc.once({ maxAgeMs: 8000 });
+      ctx.loc.watch({ high: false });
+      locMode = 'track';
+      paintLocate();
+      showMe(fix);
+      map.goTo(fix.lon, fix.lat, { zoom: Math.max(map.view().zoom, zoom), duration: 900 });
+      ctx.loc.startCompass().catch(() => {});
+      return true;
+    } catch (e) {
+      if (!silent) {
+        if (e && e.code === 1) toast(blockedMessage(), { ms: 6000 });
+        else toast(t("Couldn't find your location. Try again outdoors, or check that location is on."), { ms: 5000 });
+      }
+      return false;
+    }
+  }
+  ctx.goToMe = goToMe;
+
   locateBtn.addEventListener('click', async () => {
     if (ctx.navActive) return;
     if (locMode === 'off' || locMode === 'free') {
-      try {
-        const fix = await ctx.loc.once({ maxAgeMs: 8000 });
-        ctx.loc.watch({ high: false });
-        locMode = 'track';
-        paintLocate();
-        showMe(fix);
-        map.goTo(fix.lon, fix.lat, { zoom: Math.max(map.view().zoom, 15.5), duration: 900 });
-        ctx.loc.startCompass().catch(() => {});
-      } catch (e) {
-        if (e && e.code === 1) toast('Location is blocked for this site. Allow it in your browser’s site settings.', { ms: 6000 });
-        else toast("Couldn't find your location. Try again outdoors, or check that location is on.", { ms: 5000 });
-      }
+      await goToMe();
     } else if (locMode === 'track') {
       const ok = await ctx.loc.startCompass();
       locMode = 'heading';
       paintLocate();
-      if (!ok) toast('Compass not available: following your direction of travel instead.', { ms: 3500 });
+      if (!ok) toast(t('Compass not available: following your direction of travel instead.'), { ms: 3500 });
       const f = ctx.loc.last;
       if (f) map.ease({ center: [f.lon, f.lat], bearing: ctx.loc.compass ?? map.view().bearing, pitch: 0, duration: 600, padding: ctx.insets() });
     } else {
@@ -473,11 +498,8 @@ export async function initApp() {
   });
 
   // show the puck without asking again if permission was already given
-  if (navigator.permissions?.query) {
-    navigator.permissions.query({ name: 'geolocation' }).then((p) => {
-      if (p.state === 'granted') { ctx.loc.watch({ high: false }); if (locMode === 'off') { locMode = 'free'; paintLocate(); } }
-    }).catch(() => {});
-  }
+  const permission = await locationPermission();
+  if (permission === 'granted') { ctx.loc.watch({ high: false }); if (locMode === 'off') { locMode = 'free'; paintLocate(); } }
 
   // ---- settings changes ----
   const applyAll = () => {
@@ -508,7 +530,18 @@ export async function initApp() {
 
   // ---- go ----
   ctx.router.start('explore');
-  await openFromLink(ctx);
+  const linked = await openFromLink(ctx);
+
+  // Open where the person is, not over the whole country: straight there if location is already
+  // allowed, otherwise a one-time card offering it (shown in the Explore panel).
+  const plan = startPlan({ permission, lastView: getLastView(), hadLink: linked, dismissed: getJSON('locask', false) === true });
+  if (plan === 'locate') goToMe({ silent: true, zoom: 15 });
+  else if (plan === 'ask') { ctx.locAsk = true; ctx.router.refresh(); }
+  ctx.dismissLocAsk = (remember = true) => {
+    ctx.locAsk = false;
+    if (remember) setJSON('locask', true);
+    ctx.router.refresh();
+  };
 
   // Hooks for the Android app. It calls these on a running page: a location shared from another
   // app, and GPS readings pushed while the screen is off (the browser pauses its own then).
@@ -516,7 +549,7 @@ export async function initApp() {
     if (typeof search !== 'string' || search.length > 2000) return false;
     const plan = parseLinkParams(search);
     if (!plan.place && !plan.route && !plan.q && !plan.go) return false;
-    if (ctx.navActive) { toast('Finish navigation first, then open that location again.', { ms: 5000 }); return true; }
+    if (ctx.navActive) { toast(t('Finish navigation first, then open that location again.'), { ms: 5000 }); return true; }
     closeModal();
     openFromLink(ctx, search);
     return true;
@@ -539,7 +572,7 @@ export async function initApp() {
 
 async function openFromLink(ctx, search = location.search) {
   const plan = parseLinkParams(search);
-  if (!plan.place && !plan.route && !plan.q && !plan.go) return;
+  if (!plan.place && !plan.route && !plan.q && !plan.go) return false;
   try {
     if (plan.route) {
       const [a, ...rest] = plan.route.waypoints;
@@ -558,9 +591,10 @@ async function openFromLink(ctx, search = location.search) {
       // app shortcuts: "Home", "Work", "Parked car"
       const target = plan.go === 'home' ? getHome() : plan.go === 'work' ? getWork() : parkingPlace(getParking());
       if (target) ctx.directionsTo(target, plan.go === 'parking' ? { mode: 'walk' } : {});
-      else toast(plan.go === 'parking' ? 'No parking saved yet. Tap “Park here” when you park.' : `Set your ${plan.go} address first.`, { ms: 4500 });
+      else toast(plan.go === 'parking' ? t('No parking saved yet. Tap “Park here” when you park.') : (plan.go === 'home' ? t('Set your home address first.') : t('Set your work address first.')), { ms: 4500 });
     }
   } catch (e) { console.warn(e); }
   // tidy the address bar so a refresh doesn't re-open the same thing forever
   if (search === location.search) { try { history.replaceState(history.state, '', location.pathname); } catch { /* sandboxed */ } }
+  return true;
 }

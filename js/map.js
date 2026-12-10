@@ -14,6 +14,7 @@ import { makeBadge, makeRouteArrow, icon } from './ui/icons.js';
 import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, snapToRoute, pointAlong, sliceLine, fitCamera } from './geo.js';
 import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
+import { t, placeName } from './i18n.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus'];
@@ -425,7 +426,7 @@ export class MapView extends Emitter {
   setParking(p) {
     if (this.markers.parking) { this.markers.parking.marker.remove(); this.markers.parking = null; }
     if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return;
-    const inner = h('div', { class: 'mk-park', title: 'Parked car' }, ic('parking', { size: 18, sw: 2.4 }));
+    const inner = h('div', { class: 'mk-park', title: t('Parked car') }, ic('parking', { size: 18, sw: 2.4 }));
     const m = this._mk(inner, [p.lon, p.lat], { anchor: 'center' });
     m.root.style.zIndex = '3';
     m.root.addEventListener('click', (e) => { e.stopPropagation(); this._markerClick = Date.now(); this.emit('parking-click'); });
@@ -454,7 +455,7 @@ export class MapView extends Emitter {
     for (const p of places || []) {
       const inner = this._pinEl(p.kind, { small: true });
       const m = this._mk(inner, [p.lon, p.lat], { anchor: 'bottom' });
-      m.root.title = p.name || p.label || '';
+      m.root.title = p.name || (p.label ? t(p.label) : '');
       m.root.addEventListener('click', (e) => { e.stopPropagation(); this._markerClick = Date.now(); this.emit('result', p); });
       this.markers.results.set(p.id, m);
     }
@@ -616,12 +617,12 @@ export class MapView extends Emitter {
     let meters, label;
     if (this.units === 'imperial') {
       const maxFt = maxM * 3.28084;
-      if (maxFt >= 5280 / 2) { const mi = niceLength(maxFt / 5280); meters = mi * 1609.344; label = `${mi} mi`; }
-      else { const ft = niceLength(maxFt); meters = ft / 3.28084; label = `${ft} ft`; }
+      if (maxFt >= 5280 / 2) { const mi = niceLength(maxFt / 5280); meters = mi * 1609.344; label = t('{n} mi', { n: mi }); }
+      else { const ft = niceLength(maxFt); meters = ft / 3.28084; label = t('{n} ft', { n: ft }); }
     } else {
       const n = niceLength(maxM);
       meters = n;
-      label = n >= 1000 ? `${n / 1000} km` : `${n} m`;
+      label = n >= 1000 ? t('{n} km', { n: n / 1000 }) : t('{n} m', { n });
     }
     el.hidden = false;
     el.style.width = `${Math.round(meters / mpp) + 12}px`;

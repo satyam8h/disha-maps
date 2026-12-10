@@ -113,6 +113,10 @@ a:hover { text-decoration: underline; }
 #searchbar .sb-btn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--text-2); flex: none; }
 #searchbar .sb-btn:hover { background: var(--surface-2); }
 #searchbar .sb-btn.accent { color: var(--accent); }
+#searchbar .sb-btn[hidden] { display: none; }
+#searchbar .sb-btn.listening { color: #fff; background: #e03b3b; animation: micpulse 1.3s ease-in-out infinite; }
+@keyframes micpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 59, 59, 0.45); } 50% { box-shadow: 0 0 0 9px rgba(224, 59, 59, 0); } }
+@media (prefers-reduced-motion: reduce) { #searchbar .sb-btn.listening { animation: none; } }
 #q { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: 16px; padding: 0 4px; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
 #q::placeholder { color: var(--text-3); }
 #q::-webkit-search-cancel-button { display: none; }
@@ -124,6 +128,14 @@ a:hover { text-decoration: underline; }
 .chip:hover { background: var(--surface-2); }
 .chip.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .chip.on .cdot { background: rgba(255, 255, 255, 0.25) !important; }
+
+.askcard { display: flex; gap: 12px; padding: 14px; margin: 2px 0 12px; border-radius: 16px; background: var(--accent-soft); }
+.ask-ico { color: var(--accent); flex: none; margin-top: 1px; }
+.ask-main { min-width: 0; }
+.ask-title { font-weight: 700; font-size: 16px; }
+.ask-sub { color: var(--text-2); font-size: 13.5px; margin-top: 2px; }
+.ask-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.ask-actions .btn { height: 38px; padding: 0 16px; }
 
 /* weather and air quality chips, under the category chips */
 .wx { display: flex; gap: 8px; align-self: flex-start; margin-top: -4px; pointer-events: none; }
@@ -358,6 +370,8 @@ mark { background: none; color: inherit; font-weight: 800; }
 .nav-then .ic { width: 22px; height: 22px; }
 .nav-notice { padding: 8px 16px; background: #b45309; font-weight: 650; display: flex; gap: 8px; align-items: center; }
 .nav-bottom { position: absolute; left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); bottom: calc(8px + var(--safe-b)); background: var(--surface); border-radius: 22px; box-shadow: var(--shadow-2); padding: 10px 10px 10px 18px; display: flex; align-items: center; gap: 10px; max-width: 560px; border: 1px solid var(--line); }
+.nav-share { width: 44px; height: 44px; }
+.nav-share[hidden] { display: none; }
 .nav-stats { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
 .nav-eta { font-size: 26px; font-weight: 750; letter-spacing: -0.01em; }
 .nav-eta small { font-size: 14px; font-weight: 600; color: var(--text-2); margin-left: 2px; }
@@ -374,6 +388,8 @@ mark { background: none; color: inherit; font-weight: 800; }
 .nav-arrive { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: var(--surface); border-radius: 24px; padding: 22px 22px 18px; text-align: center; box-shadow: var(--shadow-2); width: min(86vw, 340px); border: 1px solid var(--line); }
 .nav-arrive .badge { margin: 0 auto 10px; background: var(--go); color: #fff; width: 56px; height: 56px; }
 .nav-arrive h3 { margin: 0 0 4px; font-size: 22px; }
+.nav-arrive .arrive-extra { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
+.nav-arrive .arrive-extra .btn { width: 100%; }
 .nav-arrive p { margin: 0 0 16px; color: var(--text-2); }
 
 /* ------------------------------------------------------------------ map markers (DOM) */
@@ -488,6 +504,8 @@ button.setting:hover { background: var(--surface-2); }
 @media (max-width: 380px) {
   .nav-dist { font-size: 30px; }
   .nav-street { font-size: 17px; }
+  /* longer words (Hindi, or a trip of an hour or more) may use two lines instead of colliding */
+  .mode .t { font-size: 10.5px; white-space: normal; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }

@@ -69,7 +69,7 @@ async function installMocks(context, state) {
     const fail = (key) => state.fail[key] && state.fail[key] > 0 && (state.fail[key]--, true);
     if (state.delay) await new Promise((r) => setTimeout(r, state.delay));
 
-    if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.js')) return route.fulfill({ contentType: 'text/javascript', body: STUB_JS });
+    if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.js')) return fail('maplib') ? route.abort() : route.fulfill({ contentType: 'text/javascript', body: STUB_JS });
     if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.css')) return route.fulfill({ contentType: 'text/css', body: MAPLIBRE_CSS });
     if (host === 'tiles.openfreemap.org') return fail('style') ? route.fulfill({ status: 503, body: 'down' }) : json(fx.LIBERTY_STYLE());
     if (host === 'photon.komoot.io') {
@@ -102,9 +102,15 @@ export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor:
 export const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false };
 
 /** A fresh browser context + page with mocks and an error collector. */
-export async function open(browser, base, { device = PHONE, state = newState(), path: p = '/', colorScheme = 'light', geolocation = { latitude: fx.CENTER.lat, longitude: fx.CENTER.lon, accuracy: 12 }, permissions = ['geolocation'] } = {}) {
-  const context = await browser.newContext({ ...device, locale: 'en-IN', timezoneId: 'Asia/Kolkata', colorScheme, geolocation, permissions });
+export async function open(browser, base, { init = '', seedView = true, device = PHONE, state = newState(), path: p = '/', colorScheme = 'light', geolocation = { latitude: fx.CENTER.lat, longitude: fx.CENTER.lon, accuracy: 12 }, permissions = ['geolocation'], locale = 'en-IN' } = {}) {
+  const context = await browser.newContext({ ...device, locale, timezoneId: 'Asia/Kolkata', colorScheme, geolocation, permissions });
   await context.addInitScript(INIT_SCRIPT);
+  if (init) await context.addInitScript(init);
+  // A returning person has a recent saved view, so the app keeps it instead of flying to their
+  // location. Most tests rely on that starting camera; pass seedView: false to test a first run.
+  if (seedView) {
+    await context.addInitScript(`try { if (!localStorage.getItem('disha:lastview')) localStorage.setItem('disha:lastview', JSON.stringify({ center: [78.9629, 22.5937], zoom: 4.4, ts: Date.now() })); } catch (e) {}`);
+  }
   await installMocks(context, state);
   const page = await context.newPage();
   const errors = [];

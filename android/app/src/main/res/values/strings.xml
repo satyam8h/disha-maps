@@ -7,6 +7,9 @@
     <string name="nav_notification_title">Disha is guiding you</string>
     <string name="nav_notification_text">Navigation is running. Tap to open the map.</string>
 
+    <!-- voice search: the heading of the phone's own listening dialog -->
+    <string name="voice_prompt">Search Disha</string>
+
     <!-- launcher shortcuts (long-press the app icon) -->
     <string name="sc_home">Home</string>
     <string name="sc_home_long">Directions home</string>

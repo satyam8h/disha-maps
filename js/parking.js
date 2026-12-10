@@ -1,15 +1,16 @@
+import { t } from './i18n.js';
 // Where the car is parked: saved on this device, shown on the map, one tap to walk back to it.
 
-/** "just now", "12 min ago", "3 h ago", "yesterday", "5 days ago". */
+/** t("just now"), "12 min ago", "3 h ago", t("yesterday"), "5 days ago". */
 export function parkedAgo(ts, now = Date.now()) {
   const secs = Math.max(0, Math.floor((now - ts) / 1000));
-  if (secs < 90) return 'just now';
+  if (secs < 90) return t('just now');
   const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins} min ago`;
+  if (mins < 60) return t('{n} min ago', { n: mins });
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs} h ago`;
+  if (hrs < 24) return t('{n} h ago', { n: hrs });
   const days = Math.floor(hrs / 24);
-  return days === 1 ? 'yesterday' : `${days} days ago`;
+  return days === 1 ? t('yesterday') : t('{n} days ago', { n: days });
 }
 
 /** The saved parking spot as a place the rest of the app can open (null if nothing is saved). */

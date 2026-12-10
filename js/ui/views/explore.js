@@ -7,6 +7,7 @@ import { CATEGORIES } from '../../kinds.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { iconBadge, placeRow, section } from '../parts.js';
 import { toast } from '../dom.js';
+import { t } from '../../i18n.js';
 
 export default function explore(ctx) {
   const el = h('div', { class: 'view' });
@@ -19,11 +20,11 @@ export default function explore(ctx) {
 
   function setPlaceFlow(kind) {
     ctx.pickPlace({
-      title: kind === 'home' ? 'Set home address' : 'Set work address',
+      title: kind === 'home' ? t('Set home address') : t('Set work address'),
       allowMe: false,
       onPick: (p) => {
         (kind === 'home' ? setHome : setWork)(p);
-        toast(kind === 'home' ? 'Home saved' : 'Work saved');
+        toast(kind === 'home' ? t('Home saved') : t('Work saved'));
       },
     });
   }
@@ -32,21 +33,32 @@ export default function explore(ctx) {
     const home = getHome(), work = getWork();
     el.replaceChildren();
 
+    if (ctx.locAsk) {
+      el.append(h('div', { class: 'askcard' },
+        h('span', { class: 'ask-ico' }, ic('locate-fill', { size: 24 })),
+        h('div', { class: 'ask-main' },
+          h('div', { class: 'ask-title' }, t('See where you are')),
+          h('div', { class: 'ask-sub' }, t('Until Disha knows your location the map shows the whole country. It is used on this device to centre the map and draw the blue dot.')),
+          h('div', { class: 'ask-actions' },
+            h('button', { type: 'button', class: 'btn primary', onClick: () => { ctx.dismissLocAsk(true); ctx.goToMe(); } }, t('Use my location')),
+            h('button', { type: 'button', class: 'btn', onClick: () => ctx.dismissLocAsk(true) }, t('Not now'))))));
+    }
+
     const parked = getParking();
     el.append(h('div', { class: 'quick', style: { paddingTop: '2px' } },
-      quick('home', home ? 'Home' : 'Set home', () => (home ? ctx.directionsTo(home) : setPlaceFlow('home'))),
-      quick('work', work ? 'Work' : 'Set work', () => (work ? ctx.directionsTo(work) : setPlaceFlow('work'))),
-      quick('parking', parked ? 'My car' : 'Park here', () => (parked ? ctx.openPlace(parkingPlace(parked), { fly: 'focus', remember: false }) : ctx.saveParking())),
-      quick('star', 'Saved', () => ctx.router.open('saved')),
-      quick('ruler', 'Measure', () => ctx.measure.start())));
+      quick('home', home ? t('Home') : t('Set home'), () => (home ? ctx.directionsTo(home) : setPlaceFlow('home'))),
+      quick('work', work ? t('Work') : t('Set work'), () => (work ? ctx.directionsTo(work) : setPlaceFlow('work'))),
+      quick('parking', parked ? t('My car') : t('Park here'), () => (parked ? ctx.openPlace(parkingPlace(parked), { fly: 'focus', remember: false }) : ctx.saveParking())),
+      quick('star', t('Saved'), () => ctx.router.open('saved')),
+      quick('ruler', t('Measure'), () => ctx.measure.start())));
 
     const cats = h('div', { class: 'cats' });
     for (const c of CATEGORIES) {
       cats.append(h('button', { type: 'button', onClick: () => ctx.openCategory(c) },
         h('span', { class: 'badge colored lg', style: { background: GROUP_COLORS[c.group] } }, ic(c.icon, { size: 24 })),
-        h('span', null, c.label)));
+        h('span', null, t(c.label))));
     }
-    el.append(section('Explore nearby', cats));
+    el.append(section(t('Explore nearby'), cats));
 
     const recents = getRecents();
     if (recents.length) {
@@ -54,19 +66,19 @@ export default function explore(ctx) {
       for (const p of recents.slice(0, 6)) {
         list.append(placeRow(p, { units: ctx.settings().units, onClick: () => ctx.openPlace(p, { remember: false }), badge: iconBadge('history', { size: '' }) }));
       }
-      const clear = h('button', { type: 'button', onClick: () => clearRecents() }, 'Clear');
-      el.append(h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, 'Recent'), clear), list));
+      const clear = h('button', { type: 'button', onClick: () => clearRecents() }, t('Clear'));
+      el.append(h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, t('Recent')), clear), list));
     }
 
     el.append(h('div', { class: 'sec' },
       h('button', { type: 'button', class: 'setting', style: { margin: '0 -16px', width: 'calc(100% + 32px)' }, onClick: () => ctx.router.open('settings') },
-        ic('settings', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, 'Settings'), h('div', { class: 's-sub' }, 'Theme, units, voice, map details, data')), ic('chev-right', { size: 20 }))));
+        ic('settings', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Settings')), h('div', { class: 's-sub' }, t('Theme, units, voice, map details, data'))), ic('chev-right', { size: 20 }))));
   }
 
   render();
 
   return {
-    el, snap: 'peek', peek: 132, allowed: ['peek', 'half', 'full'],
+    el, snap: ctx.locAsk ? 'half' : 'peek', peek: 132, allowed: ['peek', 'half', 'full'],
     onShow() { ctx.showResults([]); ctx.map.setPlace(null); ctx.map.setIsochrone(null); },
     dispose() { unsubs.forEach((u) => u()); },
   };

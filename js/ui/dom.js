@@ -2,6 +2,7 @@
 // and addresses come from the open web. The only HTML we ever inject is our own icon SVG.
 
 import { icon } from './icons.js';
+import { t } from '../i18n.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -88,7 +89,7 @@ export function openModal(content, { title = '', onClose, wide = false } = {}) {
   const host = document.getElementById('modal');
   clear(host);
   const prevFocus = document.activeElement;
-  const box = h('div', { class: `modal-box${wide ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title || 'Dialog' },
+  const box = h('div', { class: `modal-box${wide ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title || t('Dialog') },
     title ? h('div', { class: 'modal-title' }, title) : null, content);
   const backdrop = h('div', { class: 'modal-backdrop', onClick: () => closeModal() });
   host.append(backdrop, box);
@@ -110,7 +111,7 @@ export function openModal(content, { title = '', onClose, wide = false } = {}) {
   });
 }
 
-export function confirmDialog({ title, body, confirmLabel = 'OK', cancelLabel = 'Cancel', danger = false }) {
+export function confirmDialog({ title, body, confirmLabel = 'OK', cancelLabel = t('Cancel'), danger = false }) {
   const content = h('div', null,
     body ? h('p', { class: 'modal-body' }, body) : null,
     h('div', { class: 'modal-actions' },
@@ -120,12 +121,12 @@ export function confirmDialog({ title, body, confirmLabel = 'OK', cancelLabel = 
 }
 
 /** Single-line text prompt. Resolves with the string, or null if cancelled. */
-export function promptDialog({ title, label = '', value = '', confirmLabel = 'Save', placeholder = '' }) {
+export function promptDialog({ title, label = '', value = '', confirmLabel = t('Save'), placeholder = '' }) {
   const input = h('input', { type: 'text', class: 'field', value, placeholder, maxlength: '60', 'aria-label': label || title });
   const form = h('form', { onSubmit: (e) => { e.preventDefault(); closeModal(input.value.trim()); } },
     input,
     h('div', { class: 'modal-actions' },
-      h('button', { type: 'button', class: 'btn', onClick: () => closeModal(null) }, 'Cancel'),
+      h('button', { type: 'button', class: 'btn', onClick: () => closeModal(null) }, t('Cancel')),
       h('button', { type: 'submit', class: 'btn primary' }, confirmLabel)));
   const p = openModal(form, { title });
   setTimeout(() => { input.focus(); input.select(); }, 30);
@@ -154,7 +155,7 @@ export async function copyText(text) {
 }
 
 /** Native share sheet where there is one, otherwise copy the link. */
-export async function shareLink({ title, text, url }) {
+export async function shareLink({ title, text, url, withText = false }) {
   // Inside the Android app the page hands the text to the phone's own share sheet.
   const app = typeof window !== 'undefined' ? window.DishaAndroid : null;
   if (app && typeof app.share === 'function') {
@@ -163,8 +164,9 @@ export async function shareLink({ title, text, url }) {
   if (navigator.share) {
     try { await navigator.share({ title, text, url }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
   }
-  const ok = await copyText(url);
-  toast(ok ? 'Link copied' : 'Could not copy the link');
+  // With no share sheet the words are worth keeping along with the link when they are the point (an arrival time).
+  const ok = await copyText(withText ? [text, url].filter(Boolean).join('\n') : url);
+  toast(ok ? (withText ? t('Message copied') : t('Link copied')) : t('Could not copy the link'));
   return ok ? 'copied' : 'failed';
 }
 

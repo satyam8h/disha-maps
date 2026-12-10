@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.speech.RecognizerIntent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -37,6 +38,7 @@ import org.json.JSONObject;
 
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -55,6 +57,7 @@ public class MainActivity extends Activity {
     private static final int REQ_LOCATION = 41;
     private static final int REQ_FILE = 42;
     private static final int REQ_NOTIF = 43;
+    private static final int REQ_VOICE = 44;
 
     private static final String OFFLINE_HTML =
             "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -195,6 +198,65 @@ public class MainActivity extends Activity {
             Uri[] picked = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             fileCallback.onReceiveValue(picked);
             fileCallback = null;
+        } else if (requestCode == REQ_VOICE) {
+            onVoiceResult(resultCode, data);
+        }
+    }
+
+    /** The phone's speech recogniser has finished: give the page what was said, or why not. */
+    private void onVoiceResult(int resultCode, Intent data) {
+        if (resultCode == RESULT_OK && data != null) {
+            ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (heard != null && !heard.isEmpty() && heard.get(0) != null && heard.get(0).trim().length() > 0) {
+                callPage("window.dishaVoiceResult&&window.dishaVoiceResult(" + JSONObject.quote(heard.get(0)) + ")");
+                return;
+            }
+            voiceFailed("no-match");
+        } else if (resultCode == RESULT_CANCELED) {
+            voiceFailed("cancelled");
+        } else if (resultCode == RecognizerIntent.RESULT_NO_MATCH) {
+            voiceFailed("no-match");
+        } else if (resultCode == RecognizerIntent.RESULT_NETWORK_ERROR) {
+            voiceFailed("network");
+        } else {
+            voiceFailed("error");
+        }
+    }
+
+    private void voiceFailed(String code) {
+        callPage("window.dishaVoiceError&&window.dishaVoiceError(" + JSONObject.quote(code) + ")");
+    }
+
+    /** Open the phone's speech recogniser for a search; the page hears the answer through dishaVoiceResult. */
+    private void listenForSearch(String lang, String prompt) {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH);
+        if (lang != null && lang.length() > 0 && lang.length() < 16) {
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+        }
+        String text = prompt == null ? "" : prompt.trim();
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, text.length() > 0 && text.length() < 60 ? text : getString(R.string.voice_prompt));
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        try {
+            startActivityForResult(i, REQ_VOICE);
+        } catch (RuntimeException e) {
+            // no recogniser installed (ActivityNotFoundException), or it refused to start
+            voiceFailed("unavailable");
+        }
+    }
+
+    private boolean canListen() {
+        try {
+            return !getPackageManager().queryIntentActivities(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isEmpty();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Run a line of script on the page, if there is one. */
+    private void callPage(String js) {
+        if (web != null) {
+            web.evaluateJavascript("(function(){try{" + js + "}catch(e){}})()", null);
         }
     }
 
@@ -586,7 +648,30 @@ public class MainActivity extends Activity {
         /** Which generation of the bridge this app has (the page checks each function it uses anyway). */
         @JavascriptInterface
         public int version() {
-            return 2;
+            return 3;
+        }
+
+        /** Whether the app already has location permission (a WebView cannot always tell the page). */
+        @JavascriptInterface
+        public boolean hasLocationPermission() {
+            return MainActivity.this.hasLocationPermission();
+        }
+
+        /** Whether this phone has a speech recogniser the search box can use. */
+        @JavascriptInterface
+        public boolean hasVoiceSearch() {
+            return canListen();
+        }
+
+        /** Listen for a search. The answer comes back as window.dishaVoiceResult(text) or window.dishaVoiceError(code). */
+        @JavascriptInterface
+        public void startVoiceSearch(final String lang, final String prompt) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    listenForSearch(lang, prompt);
+                }
+            });
         }
 
         /** Speak with the phone's own voice. False means "no voice for that language: use the browser". */

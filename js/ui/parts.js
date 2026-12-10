@@ -4,6 +4,7 @@ import { h, ic, button } from './dom.js';
 import { kindInfo } from '../kinds.js';
 import { fmtDistance } from '../format.js';
 import { haversine } from '../geo.js';
+import { t, placeName } from '../i18n.js';
 
 /** Round coloured badge with the icon for a kind of place. */
 export function kindBadge(kindId, { size = '' } = {}) {
@@ -39,7 +40,7 @@ export function placeRow(place, opts = {}) {
   const bits = [];
   if (opts.sub !== undefined) bits.push(opts.sub);
   else {
-    if (place.label && place.kind !== 'house' && place.kind !== 'street') bits.push(place.label);
+    if (place.label && place.kind !== 'house' && place.kind !== 'street') bits.push(t(place.label));
     if (place.address) bits.push(place.address);
   }
   const text = bits.filter(Boolean).join(' · ');
@@ -50,7 +51,7 @@ export function placeRow(place, opts = {}) {
   const dist = opts.from ? distanceFrom(place, opts.from, opts.units) : (place.distance !== undefined ? fmtDistance(place.distance, opts.units) : '');
   const row = h('button', { type: 'button', class: `item${opts.active ? ' active' : ''}`, onClick: opts.onClick, dataset: { id: place.id || '' } },
     opts.badge || kindBadge(place.kind),
-    h('span', { class: 'item-main' }, h('div', { class: 'item-title' }, place.name || place.label || 'Place'), sub),
+    h('span', { class: 'item-main' }, h('div', { class: 'item-title' }, placeName(place.name) || (place.label ? t(place.label) : t('Place'))), sub),
     opts.end || (dist ? h('span', { class: 'item-end' }, dist) : null));
   return row;
 }
@@ -58,13 +59,13 @@ export function placeRow(place, opts = {}) {
 /** Sticky header with optional back/close buttons and extra actions. */
 export function viewHead({ title, sub, onBack, onClose, actions = [], tight = false }) {
   return h('div', { class: `view-head${onBack ? ' tight' : ''}${tight ? ' tight' : ''}` },
-    onBack ? button({ icon: 'back', cls: 'icon-btn plain', title: 'Back', onClick: onBack }) : null,
+    onBack ? button({ icon: 'back', cls: 'icon-btn plain', title: t('Back'), onClick: onBack }) : null,
     h('div', { style: { flex: '1', minWidth: '0' } },
       h('div', { class: 'view-title' }, title),
       // an empty string still gets its element: views fill it in later ("Searching…", "12 places")
       sub !== undefined && sub !== null ? h('div', { class: 'view-sub' }, sub) : null),
     ...actions,
-    onClose ? button({ icon: 'close', cls: 'icon-btn', title: 'Close', onClick: onClose }) : null);
+    onClose ? button({ icon: 'close', cls: 'icon-btn', title: t('Close'), onClick: onClose }) : null);
 }
 
 export function emptyState(iconName, title, text, action) {
@@ -119,3 +120,6 @@ export function segmented(options, value, onChange) {
   }
   return wrap;
 }
+
+/** A list's name for display. The two lists every install starts with are kept in English and translated here; a name someone typed is theirs. */
+export const listName = (l) => ((l.id === 'fav' && l.name === 'Favorites') || (l.id === 'want' && l.name === 'Want to go') ? t(l.name) : l.name);

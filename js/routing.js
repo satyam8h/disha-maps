@@ -12,12 +12,13 @@ import { CONFIG } from './config.js';
 import { getJSON, limiter, isAbort } from './net.js';
 import { decodePolyline, cumulative, bboxOf, haversine } from './geo.js';
 import { valhallaIcon, valhallaKind, osrmIcon, osrmStepText, stepKindFromOSRM } from './instructions.js';
+import { t } from './i18n.js';
 
 export const MODES = {
-  drive: { id: 'drive', label: 'Drive', icon: 'car', costing: 'auto', osrm: 'car' },
-  moto: { id: 'moto', label: 'Two-wheeler', icon: 'moto', costing: 'motor_scooter', osrm: 'car' },
-  walk: { id: 'walk', label: 'Walk', icon: 'walk', costing: 'pedestrian', osrm: 'foot' },
-  bike: { id: 'bike', label: 'Cycle', icon: 'bike', costing: 'bicycle', osrm: 'bike' },
+  drive: { id: 'drive', get label() { return t('Drive'); }, icon: 'car', costing: 'auto', osrm: 'car' },
+  moto: { id: 'moto', get label() { return t('Two-wheeler'); }, icon: 'moto', costing: 'motor_scooter', osrm: 'car' },
+  walk: { id: 'walk', get label() { return t('Walk'); }, icon: 'walk', costing: 'pedestrian', osrm: 'foot' },
+  bike: { id: 'bike', get label() { return t('Cycle'); }, icon: 'bike', costing: 'bicycle', osrm: 'bike' },
 };
 export const MODE_ORDER = ['drive', 'moto', 'walk', 'bike'];
 
@@ -233,10 +234,10 @@ export class RouteError extends Error {
  * Returns { routes, provider }. Throws RouteError with kind 'noroute' | 'same' | 'unavailable'.
  */
 export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lang = 'en-US', alternatives = true, signal }) {
-  if (!waypoints || waypoints.length < 2) throw new RouteError('Choose a start and a destination.', 'same');
+  if (!waypoints || waypoints.length < 2) throw new RouteError(t('Choose a start and a destination.'), 'same');
   const first = waypoints[0], last = waypoints[waypoints.length - 1];
   if (waypoints.length === 2 && haversine(first.lat, first.lon, last.lat, last.lon) < 15) {
-    throw new RouteError('The start and destination are the same place.', 'same');
+    throw new RouteError(t('The start and destination are the same place.'), 'same');
   }
   const lim = limiter('routing', CONFIG.throttle.routing);
 
@@ -247,7 +248,7 @@ export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lan
   } catch (e) {
     if (isAbort(e)) throw e;
     if (e.status === 400 && VALHALLA_NO_ROUTE.has(e.body?.error_code)) {
-      throw new RouteError("We couldn't find a route between these places for this way of travelling.", 'noroute');
+      throw new RouteError(t("We couldn't find a route between these places for this way of travelling."), 'noroute');
     }
   }
 
@@ -258,9 +259,9 @@ export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lan
     if (routes.length) return { routes, provider: 'osrm' };
   } catch (e) {
     if (isAbort(e)) throw e;
-    if (e.noRoute) throw new RouteError("We couldn't find a route between these places for this way of travelling.", 'noroute');
+    if (e.noRoute) throw new RouteError(t("We couldn't find a route between these places for this way of travelling."), 'noroute');
   }
-  throw new RouteError("Routing isn't responding right now. Check your connection and try again in a moment.", 'unavailable');
+  throw new RouteError(t("Routing isn't responding right now. Check your connection and try again in a moment."), 'unavailable');
 }
 
 /** Reachable area (Valhalla isochrone). Returns a GeoJSON FeatureCollection of polygons. */

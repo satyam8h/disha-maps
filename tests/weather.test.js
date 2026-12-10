@@ -18,6 +18,7 @@ test('weather codes map to a label and an icon, day or night', () => {
   assert.equal(describeWeather(75).icon, 'snow');
   assert.equal(describeWeather(81).icon, 'rain');
   assert.equal(describeWeather(95).icon, 'storm');
+  assert.equal(describeWeather(97).label, 'Thunderstorm'); // some models report 97
   assert.equal(describeWeather(99).label, 'Thunderstorm, hail');
   // an unknown code never breaks the chip
   assert.equal(describeWeather(1234).icon, 'cloud');

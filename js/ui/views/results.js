@@ -1,5 +1,5 @@
 // A list of places that match a category ("Petrol pumps") or a typed search ("biryani in Pune").
-// Pins for every result appear on the map; "Search this area" re-runs a category search after
+// Pins for every result appear on the map; “Search this area” re-runs a category search after
 // the map has been moved.
 
 import { h, ic, button, toast } from '../dom.js';
@@ -8,6 +8,7 @@ import { isAbort } from '../../net.js';
 import { haversine } from '../../geo.js';
 import { viewHead, placeRow, skeletonRows, emptyState } from '../parts.js';
 import { GROUP_COLORS } from '../../kinds.js';
+import { t, tn } from '../../i18n.js';
 
 export default function results(ctx, params) {
   const el = h('div', { class: 'view' });
@@ -24,7 +25,7 @@ export default function results(ctx, params) {
   const listEl = h('div', { class: 'list' });
   const body = h('div');
   const head = viewHead({
-    title: params.title,
+    title: cat ? t(params.title) : params.title,
     sub: '',
     onBack: () => ctx.router.back(),
     onClose: () => ctx.router.home(),
@@ -41,18 +42,18 @@ export default function results(ctx, params) {
     filters.replaceChildren();
     if (!cat || !places || !places.some((p) => p.hours)) return;
     filters.append(h('button', { type: 'button', class: `pill${onlyOpen ? ' on' : ''}`, onClick: () => { onlyOpen = !onlyOpen; params.onlyOpen = onlyOpen; renderFilters(); renderList(); showPins(); } },
-      ic('clock', { size: 18 }), h('span', null, 'Open now')));
+      ic('clock', { size: 18 }), h('span', null, t('Open now'))));
   }
 
   function renderList() {
     const list = visible();
     body.replaceChildren();
-    if (!places) { body.append(skeletonRows(5)); subEl.textContent = 'Searching…'; return; }
+    if (!places) { body.append(skeletonRows(5)); subEl.textContent = t('Searching…'); return; }
     const total = places.length;
-    subEl.textContent = total ? `${list.length} ${list.length === 1 ? 'place' : 'places'}${onlyOpen ? ' open now' : ''}` : '';
+    subEl.textContent = total ? (onlyOpen ? tn(list.length, '{n} place open now', '{n} places open now') : tn(list.length, '{n} place', '{n} places')) : '';
     if (!list.length) {
-      body.append(emptyState('search', onlyOpen && total ? 'Nothing is open right now' : 'No matches here',
-        onlyOpen && total ? 'Turn off “Open now” to see all places.' : (cat ? 'Move or zoom the map and search this area again.' : 'Try different words, or check the spelling.')));
+      body.append(emptyState('search', onlyOpen && total ? t('Nothing is open right now') : t('No matches here'),
+        onlyOpen && total ? t('Turn off “Open now” to see all places.') : (cat ? t('Move or zoom the map and search this area again.') : t('Try different words, or check the spelling.'))));
       return;
     }
     listEl.replaceChildren();
@@ -75,9 +76,9 @@ export default function results(ctx, params) {
   }
 
   function fail(e, retry) {
-    body.replaceChildren(emptyState('warn', "Couldn't load places",
-      'The map data service is busy or offline. Check your connection and try again.',
-      h('button', { type: 'button', class: 'btn primary', onClick: retry }, 'Try again')));
+    body.replaceChildren(emptyState('warn', t("Couldn't load places"),
+      t('The map data service is busy or offline. Check your connection and try again.'),
+      h('button', { type: 'button', class: 'btn primary', onClick: retry }, t('Try again'))));
     subEl.textContent = '';
     if (e) console.warn(e);
   }
@@ -112,7 +113,7 @@ export default function results(ctx, params) {
     }
   }
 
-  // "Search this area" after the map has moved far from where the search ran
+  // “Search this area” after the map has moved far from where the search ran
   function watchMoves() {
     if (!cat) return;
     unsubs.push(ctx.map.on('moveend', (v) => {
@@ -121,7 +122,7 @@ export default function results(ctx, params) {
       const span = haversine(v.bbox[1], v.bbox[0], v.bbox[3], v.bbox[2]) / 2.8;
       const far = moved > Math.max(250, span * 0.45);
       if (far && !areaBtn) {
-        areaBtn = h('button', { type: 'button', class: 'search-area', onClick: () => { removeArea(); params.center = null; center = null; params.noFit = true; run(); } }, ic('search', { size: 18 }), h('span', null, 'Search this area'));
+        areaBtn = h('button', { type: 'button', class: 'search-area', onClick: () => { removeArea(); params.center = null; center = null; params.noFit = true; run(); } }, ic('search', { size: 18 }), h('span', null, t('Search this area')));
         document.getElementById('app').append(areaBtn);
       } else if (!far) removeArea();
     }));

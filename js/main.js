@@ -6,7 +6,8 @@ window.__dishaStarted = true;
 // Chrome fires this once, early, when the app can be installed. Keep it for the Settings button.
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installPrompt = e; });
 
-function fail(message, detail) {
+// `say` is the translate function once the interface language is loaded, and plain English before.
+function fail(message, detail, say = (x) => x) {
   const spin = document.getElementById('boot-spin');
   const box = document.getElementById('boot-error');
   if (spin) spin.hidden = true;
@@ -25,16 +26,25 @@ function fail(message, detail) {
   const retry = document.createElement('button');
   retry.type = 'button';
   retry.className = 'btn primary';
-  retry.textContent = 'Try again';
+  retry.textContent = say('Try again');
   retry.addEventListener('click', () => location.reload());
   box.append(retry);
 }
 
 async function boot() {
+  // The interface language is settled first, so that even a start-up problem is shown in it.
+  let say = (x) => x;
+  try {
+    const { resolveLanguage, loadLanguage, translatePage, t } = await import('./i18n.js');
+    const { getSettings } = await import('./storage.js');
+    await loadLanguage(resolveLanguage(getSettings().uiLang, navigator.languages || [navigator.language]));
+    translatePage();
+    say = t;
+  } catch (e) { console.error(e); }
   try {
     await window.__ml;
   } catch {
-    fail("The map couldn't be loaded. Check your internet connection and try again.");
+    fail(say("The map couldn't be loaded. Check your internet connection and try again."), '', say);
     return;
   }
   try {
@@ -42,7 +52,7 @@ async function boot() {
     await initApp();
   } catch (e) {
     console.error(e);
-    fail('Something went wrong while starting Disha.', e && e.message ? String(e.message).slice(0, 160) : '');
+    fail(say('Something went wrong while starting Disha.'), e && e.message ? String(e.message).slice(0, 160) : '', say);
   }
 }
 

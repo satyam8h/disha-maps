@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // What kind of place is this? Maps OpenStreetMap tags, OpenMapTiles POI classes and typed
 // search words onto one small vocabulary of "kinds", each with a label, an icon and a colour.
 // Pure data and functions, no DOM.
@@ -248,6 +249,31 @@ export function poiImages() {
   return [...byName.values()];
 }
 
+// Hindi words for the same categories (typed, or spoken with the Hindi voice setting), and for "near me".
+const HI_NEAR = /(मेरे पास|पास में|पास के|पास की|आस-पास|आसपास|नज़दीकी|नजदीकी|नज़दीक|नजदीक|यहाँ के पास|यहां के पास)/;
+const HI_NEAR_ALL = new RegExp(HI_NEAR.source, 'g');
+const HI_WORDS = {
+  restaurants: ['रेस्टोरेंट', 'रेस्तरां', 'रेस्तरा', 'खाना', 'भोजन', 'ढाबा', 'बिरयानी'],
+  cafes: ['कैफ़े', 'कैफे', 'चाय', 'कॉफ़ी', 'कॉफी', 'बेकरी'],
+  fuel: ['पेट्रोल पंप', 'पेट्रोल', 'डीज़ल', 'डीजल', 'सीएनजी', 'पंप', 'पेट्रोल स्टेशन', 'गैस स्टेशन', 'ईंधन'],
+  atm: ['एटीएम', 'कैश', 'नकद'],
+  banks: ['बैंक'],
+  pharmacy: ['दवा', 'दवाई', 'दवाइयाँ', 'दवाइयां', 'दवा की दुकान', 'मेडिकल स्टोर', 'फार्मेसी', 'केमिस्ट'],
+  hospital: ['अस्पताल', 'हॉस्पिटल', 'क्लिनिक', 'डॉक्टर', 'इमरजेंसी'],
+  grocery: ['किराना', 'राशन', 'सुपरमार्केट', 'किराना दुकान'],
+  hotels: ['होटल', 'लॉज', 'धर्मशाला', 'गेस्ट हाउस', 'रुकने की जगह'],
+  parking: ['पार्किंग'],
+  ev: ['ईवी चार्जिंग', 'ईवी चार्जर', 'चार्जिंग स्टेशन', 'चार्जर'],
+  sights: ['घूमने की जगह', 'घूमने की जगहें', 'पर्यटन स्थल', 'दर्शनीय स्थल', 'संग्रहालय', 'म्यूज़ियम', 'म्यूजियम'],
+  parks: ['पार्क', 'बाग', 'बगीचा', 'उद्यान'],
+  transit: ['मेट्रो', 'मेट्रो स्टेशन', 'ट्रेन', 'रेलवे स्टेशन', 'स्टेशन', 'रेल'],
+  toilets: ['शौचालय', 'टॉयलेट', 'वॉशरूम', 'बाथरूम'],
+  worship: ['मंदिर', 'मस्जिद', 'चर्च', 'गुरुद्वारा', 'पूजा स्थल'],
+  gyms: ['जिम', 'व्यायामशाला', 'फिटनेस'],
+  cinema: ['सिनेमा', 'सिनेमाघर', 'फ़िल्म', 'फिल्म', 'मल्टीप्लेक्स', 'थिएटर'],
+  shopping: ['मॉल', 'शॉपिंग', 'बाज़ार', 'बाजार'],
+};
+
 // Search categories shown as chips, and matched against typed queries.
 export const CATEGORIES = [
   { id: 'restaurants', label: 'Restaurants', icon: 'restaurant', group: 'food', sel: ['["amenity"~"^(restaurant|fast_food|food_court)$"]'], words: ['restaurant', 'restaurants', 'food', 'eat', 'dinner', 'lunch', 'dhaba', 'biryani', 'places to eat'] },
@@ -275,13 +301,18 @@ export const categoryById = (id) => CATEGORIES.find((c) => c.id === id) || null;
 
 /** If a typed query is really a category ("petrol pump near me"), return that category. */
 export function matchCategory(text) {
-  const t = String(text || '').toLowerCase().replace(/\b(near me|nearby|near by|around me|close to me|in my area|near here|around here|open now)\b/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!t) return null;
-  for (const c of CATEGORIES) if (c.words.includes(t) || c.id === t || c.label.toLowerCase() === t) return c;
+  // NFC makes the two ways of typing a Hindi nukta (ज़ as one character, or ज plus a mark) equal.
+  const q = String(text || '').normalize('NFC').toLowerCase().replace(/\b(near me|nearby|near by|around me|close to me|in my area|near here|around here|open now)\b/g, '').replace(HI_NEAR_ALL, ' ')
+    .replace(/[^\p{L}\p{M}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!q) return null;
+  for (const c of CATEGORIES) {
+    if (c.words.includes(q) || c.id === q || c.label.toLowerCase() === q) return c;
+    if ((HI_WORDS[c.id] || []).some((w) => w.normalize('NFC') === q)) return c;
+  }
   return null;
 }
 
 /** Common words that are likely to be a place name search rather than a category. */
 export function isNearMeQuery(text) {
-  return /\b(near me|nearby|near by|around me|close to me|in my area|near here|around here)\b/i.test(text || '');
+  return /\b(near me|nearby|near by|around me|close to me|in my area|near here|around here)\b/i.test(text || '') || HI_NEAR.test(text || '');
 }
