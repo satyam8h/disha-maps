@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cellKey, cellsForBBox, worldPx, cluster, shortCount, kindLabel, kindWord, checkStatus, cadenceText,
-  nearest, cameraLink, agoText, spanText, feedOf, isVideo, staleAfter, DETAIL_ZOOM,
+  nearest, cameraLink, agoText, spanText, feedOf, isVideo, staleAfter, DETAIL_ZOOM, lookingText,
 } from '../js/live/data.js';
 import { Catalog, cleanCamera } from '../js/live/catalog.js';
 import { savedCameras, toggleSaved, isSaved, removeSaved, hiddenIds, hideCamera, unhideAll } from '../js/live/keep.js';
@@ -107,6 +107,13 @@ test('how often a new picture comes, only when the owner says', () => {
   assert.equal(cadenceText(clip()), 'The clip is replaced every few minutes');
   assert.equal(cadenceText(stream()), null);
   assert.equal(cadenceText(photo({ every: undefined })), null);
+});
+
+test('which way a camera looks, in words', () => {
+  assert.equal(lookingText('NW'), 'Looking northwest');
+  assert.equal(lookingText('W'), 'Looking west');
+  assert.equal(lookingText('West'), null);
+  assert.equal(lookingText(undefined), null);
 });
 
 test('times read naturally', () => {

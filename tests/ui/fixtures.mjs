@@ -179,7 +179,7 @@ export function liveCameras() {
   const s = LIVE_NOW();
   return {
     '64_25': [
-      { id: 'fx:photo1', src: 'fx', name: 'MG Road Junction', lat: 12.9752, lon: 77.6003, cc: 'IN', cat: 'road', kind: 'photo', region: 'Bengaluru', every: 300, views: [{ img: 'https://cams.example/photo1.jpg' }], check: { at: s - 3600, ok: true, age: 120 } },
+      { id: 'fx:photo1', src: 'fx', name: 'MG Road Junction', lat: 12.9752, lon: 77.6003, cc: 'IN', cat: 'road', kind: 'photo', region: 'Bengaluru', every: 300, dir: 'NE', views: [{ img: 'https://cams.example/photo1.jpg' }], check: { at: s - 3600, ok: true, age: 120 } },
       { id: 'fx:multi', src: 'fx', name: 'Cubbon Road, two views', lat: 12.9735, lon: 77.5965, cc: 'IN', cat: 'road', kind: 'photo', every: 600, views: [{ img: 'https://cams.example/multi1.jpg' }, { img: 'https://cams.example/multi2.jpg' }] },
       { id: 'fx:clip1', src: 'fx', name: 'Brigade Road clip', lat: 12.9700, lon: 77.6070, cc: 'IN', cat: 'road', kind: 'clip', views: [{ img: 'https://cams.example/clip1.jpg', vid: 'https://cams.example/clip1.mp4' }], check: { at: s - 600, ok: true, age: 60 } },
       { id: 'fx:hls1', src: 'fx', name: 'Hebbal Flyover stream', lat: 12.9900, lon: 77.5850, cc: 'IN', cat: 'road', kind: 'live', views: [{ hls: 'https://stream.example/hebbal/playlist.m3u8', img: 'https://cams.example/hls1.jpg' }], check: { at: s - 900, ok: true, live: true, cors: true } },

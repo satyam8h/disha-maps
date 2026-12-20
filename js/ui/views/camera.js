@@ -6,7 +6,7 @@
 import { h, ic, toast, openModal, closeModal, shareLink } from '../dom.js';
 import { viewHead, emptyState, skeletonRows, section } from '../parts.js';
 import { getSettings, pinId } from '../../storage.js';
-import { kindLabel, checkStatus, cadenceText, isVideo, nearest, cameraLink, DETAIL_ZOOM } from '../../live/data.js';
+import { kindLabel, checkStatus, cadenceText, lookingText, isVideo, nearest, cameraLink, DETAIL_ZOOM } from '../../live/data.js';
 import { isSaved, toggleSaved, hideCamera } from '../../live/keep.js';
 import { createPlayer } from '../../live/player.js';
 import { cameraRow } from './live.js';
@@ -107,7 +107,8 @@ export default function cameraView(ctx, params) {
     const cad = cadenceText(rec);
     if (cad) lines.push(h('div', { class: 'cam-line' }, ic('history', { size: 18 }), h('span', null, cad)));
     if (rec.about) lines.push(h('div', { class: 'cam-line' }, ic('info', { size: 18 }), h('span', null, rec.about)));
-    if (rec.dir) lines.push(h('div', { class: 'cam-line' }, ic('navigate', { size: 18 }), h('span', null, t('Facing: {dir}', { dir: rec.dir }))));
+    const looking = lookingText(rec.dir);
+    if (looking) lines.push(h('div', { class: 'cam-line' }, ic('navigate', { size: 18 }), h('span', null, looking)));
     if (rec.hours) lines.push(h('div', { class: 'cam-line' }, ic('clock', { size: 18 }), h('span', null, t('Usually streams {hours} ({tz})', { hours: rec.hours, tz: rec.tz || t('local time') }))));
     if (rec.by) lines.push(h('div', { class: 'cam-line' }, ic('video', { size: 18 }), h('span', null, t('Stream by {by}, shown in YouTube’s player', { by: rec.by }))));
     return h('div', { class: 'cam-facts-list' }, ...lines,

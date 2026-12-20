@@ -110,6 +110,7 @@ try {
       assert.ok(!/\bLIVE\b|Live video/.test(top), 'a photo must not be called live');
       assert.match(t, /Working when checked 1 hour ago/);
       assert.match(t, /A new photo about every 5 minutes/);
+      assert.match(t, /Looking northeast/);
       assert.match(t, /Source: the test road agency, CC BY 4.0/);
       assert.match(t, /Never use it to decide that a road is safe/);
       const src = await page.getAttribute('#panel .cam-media img.cam-img', 'src');

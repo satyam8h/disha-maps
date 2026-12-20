@@ -101,6 +101,21 @@ export function kindWord(kind) {
   return t('Official page');
 }
 
+/** Which way the camera looks, from the compass point the catalogue gives; null if it doesn't say. */
+export function lookingText(dir) {
+  switch (dir) {
+    case 'N': return t('Looking north');
+    case 'NE': return t('Looking northeast');
+    case 'E': return t('Looking east');
+    case 'SE': return t('Looking southeast');
+    case 'S': return t('Looking south');
+    case 'SW': return t('Looking southwest');
+    case 'W': return t('Looking west');
+    case 'NW': return t('Looking northwest');
+    default: return null;
+  }
+}
+
 /** "5 min", "2 h", "3 days" for a number of seconds. */
 export function spanText(sec) {
   const s = Math.max(0, Math.round(sec));
