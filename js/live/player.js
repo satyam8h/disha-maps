@@ -12,7 +12,7 @@
 
 import { h, ic } from '../ui/dom.js';
 import { CONFIG } from '../config.js';
-import { feedOf } from './data.js';
+import { feedOf, streamDown } from './data.js';
 import { t } from '../i18n.js';
 
 let hlsLoading = null;
@@ -294,7 +294,18 @@ export function createPlayer(rec, index = 0, opts = {}) {
   // ---- go ----
   if (feed === 'photo') showPhoto(view.img, rec.every);
   else if (feed === 'clip') showClip();
-  else if (feed === 'hls') showStream();
+  else if (feed === 'hls' && index === 0 && view.img && streamDown(rec)) {
+    // the stream was down at the last check: start on the photo and let the person try the video
+    showPhoto(view.img, rec.every);
+    say(t('The video wasn’t working when Disha last checked.'), [h('button', { type: 'button', class: 'linkbtn', onClick: () => {
+      clearInterval(timer);
+      img = null;
+      say('');
+      showStream();
+      if (video) { video.addEventListener('playing', drawBar); video.addEventListener('pause', drawBar); }
+      drawBar();
+    } }, t('Try the video'))], 'fallback');
+  } else if (feed === 'hls') showStream();
   else if (feed === 'yt') showYouTube();
   else { setState('none'); }
   if (video) { video.addEventListener('playing', drawBar); video.addEventListener('pause', drawBar); }

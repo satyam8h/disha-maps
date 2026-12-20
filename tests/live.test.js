@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cellKey, cellsForBBox, worldPx, cluster, shortCount, kindLabel, kindWord, checkStatus, cadenceText,
-  nearest, cameraLink, agoText, spanText, feedOf, isVideo, staleAfter, DETAIL_ZOOM, lookingText,
+  nearest, cameraLink, agoText, spanText, feedOf, isVideo, staleAfter, DETAIL_ZOOM, lookingText, streamDown, effectiveKind,
 } from '../js/live/data.js';
 import { Catalog, cleanCamera } from '../js/live/catalog.js';
 import { savedCameras, toggleSaved, isSaved, removeSaved, hiddenIds, hideCamera, unhideAll } from '../js/live/keep.js';
@@ -83,6 +83,15 @@ test('a photo or a clip is never called live', () => {
   assert.equal(feedOf(stream().views[0]), 'hls');
   assert.equal(isVideo(clip()), true);
   assert.equal(isVideo(photo()), false);
+});
+
+test('a camera whose stream was down but whose photo worked counts as a photo for now', () => {
+  const down = stream({ check: { at: S - 600, ok: false, live: false, why: 'HTTP 404', photo: { ok: true, age: 100 } } });
+  assert.equal(streamDown(down, NOW), true);
+  assert.equal(effectiveKind(down, NOW), 'photo');
+  assert.equal(streamDown(stream({ check: { at: S - 600, ok: false, why: 'HTTP 404' } }), NOW), false, 'no working photo: still a stream');
+  assert.equal(streamDown(stream({ check: { at: S - 3 * 86400, ok: false, photo: { ok: true } } }), NOW), false, 'an old check proves nothing');
+  assert.equal(effectiveKind(stream({ check: { at: S - 60, ok: true, live: true } }), NOW), 'live');
 });
 
 test('status: when Disha last saw the camera working, and how old its picture was', () => {

@@ -81,13 +81,25 @@ export function feedOf(view) {
   return null;
 }
 
-export const isVideo = (rec) => rec.kind === 'live' || rec.kind === 'clip';
+/**
+ * A stream that was down at Disha's last check while its photo loaded. Many road cameras list a
+ * stream that is off for long stretches; such a camera opens on its photo and offers the video.
+ */
+export function streamDown(rec, now = Date.now()) {
+  const c = rec.check;
+  return !!(feedOf(rec.views?.[0]) === 'hls' && c && c.ok === false && c.photo && c.photo.ok && now / 1000 - c.at <= RECENT_S);
+}
+
+/** What the camera gives now, as far as Disha knows: a camera whose stream is down counts as a photo. */
+export const effectiveKind = (rec, now = Date.now()) => (streamDown(rec, now) ? 'photo' : rec.kind);
+
+export const isVideo = (rec) => { const k = effectiveKind(rec); return k === 'live' || k === 'clip'; };
 
 /** What the camera gives, in a few words. Never says "live" for a photo or a clip. */
 export function kindLabel(rec) {
   const f = feedOf(rec.views?.[0]);
   if (f === 'yt') return t('Live stream on YouTube');
-  if (f === 'hls') return t('Live video');
+  if (f === 'hls') return streamDown(rec) ? t('Photo (its video was down)') : t('Live video');
   if (f === 'clip') return t('Recent video clip');
   if (f === 'photo') return t('Photo');
   return t('Official page');

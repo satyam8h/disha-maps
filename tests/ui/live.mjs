@@ -65,8 +65,8 @@ try {
       await page.locator('#map .mk-camgroup').first().waitFor({ timeout: 5000 });
       const counts = await page.$$eval('#map .mk-camgroup', (els) => els.map((e) => e.textContent));
       assert.ok(counts.length >= 1, 'no count bubbles');
-      assert.equal(counts.map(Number).reduce((a, b) => a + b, 0), 7);
-      assert.match(await text(page, '#panel .view-sub'), /7 cameras to see/);
+      assert.equal(counts.map(Number).reduce((a, b) => a + b, 0), 8);
+      assert.match(await text(page, '#panel .view-sub'), /8 cameras to see/);
       assert.equal(state.requests.filter((r) => /tiles\//.test(r)).length, 0, 'no camera squares loaded at country zoom');
       await shot(page, 'live-01-overview');
     });
@@ -193,6 +193,22 @@ try {
       await page.locator('#panel .live-view').waitFor();
       assert.equal(await page.evaluate(() => window.__hls.destroyed), 1);
       assert.equal(await page.locator('video').count(), 0);
+    });
+    await step('a stream that was down at the last check opens on its photo and offers the video', async () => {
+      await jump(page, 77.6230, 12.9175, 14);
+      await page.locator('#panel .cam-row', { hasText: 'Silk Board stream' }).waitFor({ timeout: 5000 });
+      assert.match(await text(page, '#panel .cam-row[data-id="fx:hlsdown"]'), /Photo \(its video was down\)/);
+      assert.equal(await page.locator('#map .mk-cam.pic[aria-label^="Silk Board"]').count(), 1, 'drawn as a photo camera');
+      await openCameraRow(page, 'Silk Board stream');
+      assert.match(await text(page, '#panel .cam-facts'), /Video was down when checked 20 min ago; the photo worked/);
+      assert.match(await page.getAttribute('#panel .cam-media img.cam-img', 'src'), /silk\.jpg/);
+      assert.match(await text(page, '#panel .cam-note'), /The video wasn’t working when Disha last checked/);
+      await page.locator('#panel .cam-note .linkbtn', { hasText: 'Try the video' }).click();
+      await page.waitForFunction(() => window.__hls && window.__hls.sources.includes('https://stream.example/silk/playlist.m3u8'), null, { timeout: 5000 });
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await jump(page, 77.5946, 12.9716, 13);
+      await page.locator('#panel .cam-row').first().waitFor();
     });
     await step('a YouTube stream plays muted in the privacy-enhanced player, with who streams it and when', async () => {
       await openCameraRow(page, 'Temple live darshan');

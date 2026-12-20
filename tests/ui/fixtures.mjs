@@ -184,6 +184,7 @@ export function liveCameras() {
       { id: 'fx:clip1', src: 'fx', name: 'Brigade Road clip', lat: 12.9700, lon: 77.6070, cc: 'IN', cat: 'road', kind: 'clip', views: [{ img: 'https://cams.example/clip1.jpg', vid: 'https://cams.example/clip1.mp4' }], check: { at: s - 600, ok: true, age: 60 } },
       { id: 'fx:hls1', src: 'fx', name: 'Hebbal Flyover stream', lat: 12.9900, lon: 77.5850, cc: 'IN', cat: 'road', kind: 'live', views: [{ hls: 'https://stream.example/hebbal/playlist.m3u8', img: 'https://cams.example/hls1.jpg' }], check: { at: s - 900, ok: true, live: true, cors: true } },
       { id: 'yt:fx-temple', src: 'fx', name: 'Temple live darshan', lat: 12.9600, lon: 77.5900, cc: 'IN', cat: 'temple', kind: 'live', by: 'Temple Trust', hours: 'about 6 am to 9 pm', tz: 'Asia/Kolkata', page: 'https://temple.example/live', views: [{ yt: { v: 'Dr-7_xI1l8E' } }] },
+      { id: 'fx:hlsdown', src: 'fx', name: 'Silk Board stream', lat: 12.9175, lon: 77.6230, cc: 'IN', cat: 'road', kind: 'live', views: [{ hls: 'https://stream.example/silk/playlist.m3u8', img: 'https://cams.example/silk.jpg' }], check: { at: s - 1200, ok: false, live: false, why: 'HTTP 404', photo: { ok: true, age: 90 } } },
       { id: 'fx:broken', src: 'fx', name: 'Old Airport Road', lat: 12.9600, lon: 77.6400, cc: 'IN', cat: 'road', kind: 'photo', every: 300, views: [{ img: 'https://cams.example/broken.jpg' }], check: { at: s - 1800, ok: false, why: 'HTTP 404' } },
     ],
     '64_29': [
@@ -198,7 +199,7 @@ export function liveIndex() {
     cells[key] = { n: cams.length, v: cams.filter((c) => c.kind === 'live' || c.kind === 'clip').length, lon: cams.reduce((a, c) => a + c.lon, 0) / cams.length, lat: cams.reduce((a, c) => a + c.lat, 0) / cams.length };
   }
   return {
-    version: 1, generated: new Date(Date.now() - 3600e3).toISOString(), build: 'test1', cell: 4, total: 7, cells, report: 'report.json',
+    version: 1, generated: new Date(Date.now() - 3600e3).toISOString(), build: 'test1', cell: 4, total: 8, cells, report: 'report.json',
     sources: { fx: { name: 'Test cameras', operator: 'The test road agency', country: 'IN', licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/', credit: 'Source: the test road agency, CC BY 4.0', media: 'photo' } },
   };
 }
