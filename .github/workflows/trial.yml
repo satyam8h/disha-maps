@@ -25,7 +25,17 @@ jobs:
       - name: Build with a full check of every camera
         env:
           FULL_CHECK: '1'
-        run: node builder/run.mjs 2>&1 | tee build.log
+          MAX_PER_HOST: '6'
+        run: |
+          node builder/run.mjs 2>&1 | tee build.log
+          echo "===== REPORT ====="
+          cat _site/v1/report.json
+          echo "===== INDEX CELLS ====="
+          node -e "const i=require('./_site/v1/index.json'); console.log(JSON.stringify(i.cells))"
+          echo "===== FAILING SAMPLE ====="
+          node -e "const s=require('./.carry/status.json'); const bad=Object.entries(s).filter(([k,v])=>v&&v.ok===false); const why={}; for (const [k,v] of bad) { const key=k.split(':')[0]+' | '+(v.why||'?'); why[key]=(why[key]||0)+1; } console.log(JSON.stringify(why,null,1)); console.log(JSON.stringify(bad.slice(0,15)))"
+          echo "===== STREAM SAMPLE ====="
+          node -e "const s=require('./.carry/status.json'); const ok=Object.entries(s).filter(([k,v])=>v&&v.live===true).slice(0,5); console.log(JSON.stringify(ok))"
       - name: Summary
         if: always()
         run: |

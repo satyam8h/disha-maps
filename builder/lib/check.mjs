@@ -113,11 +113,14 @@ export function pickForCheck(records, prev, { budget = 120, full = false, skip =
     if (!bySrc.has(r.src)) bySrc.set(r.src, []);
     bySrc.get(r.src).push(r);
   }
-  const out = [];
+  const lists = [];
   for (const list of bySrc.values()) {
     list.sort((a, b) => (prev[a.id]?.at || 0) - (prev[b.id]?.at || 0) || (a.id < b.id ? -1 : 1));
-    out.push(...(full ? list : list.slice(0, budget)));
+    lists.push(full ? list : list.slice(0, budget));
   }
+  // one from each source in turn, so the checks run on several providers at once
+  const out = [];
+  for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) out.push(l[i]);
   return out;
 }
 
