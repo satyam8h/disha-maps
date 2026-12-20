@@ -22,12 +22,12 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Voice search with the mic in the search bar. Say a place, or a kind of place ("coffee", "पेट्रोल पंप", "ATM near me")
 - "Explore nearby" categories (food, coffee, fuel, ATMs, pharmacies, hospitals, parking, EV charging, and more), an "Open now" filter, and "Search this area"
 - Tap any point of interest on the map for details: address, opening hours with live open/closed status, phone, website, accessibility and amenity tags, and a Wikipedia photo and summary where one exists
-- Share links for places and routes; copy address or coordinates
+- Share links for places and routes; copy address or coordinates. A route link keeps the road you picked (see [Shared routes](#shared-routes))
 
 **Directions and navigation**
-- Drive, two-wheeler, walk and cycle, with alternative routes, extra stops, and avoid tolls / highways / ferries
+- Drive, two-wheeler, walk and cycle, with alternative routes, extra stops, and avoid tolls / highways / ferries / hills. A setting the backup routing server can't apply is named on screen, never dropped quietly. If two-wheeler routing is down, Disha says so instead of showing a car route
 - Step-by-step list, arrival times, distance, and a route preview
-- Turn-by-turn navigation: spoken instructions (browser speech), automatic rerouting, speed display, screen wake lock, arrival card
+- Turn-by-turn navigation: spoken instructions (browser speech), automatic rerouting (which says so if it leaves the road you picked, or can't apply a setting), speed display, screen wake lock, arrival card. Arriving needs two readings in a row that are close to the end of the route as well as along it, accurate enough, and believable after the reading before, so a parallel road or one GPS jump doesn't end the trip. When the place is away from the road, the card says you are at the nearest road point
 - Share your arrival time while you drive (a message with the time and a link to where you are going), and at the end of a drive "I've parked here" or "Find parking nearby"
 - A simulated drive for trying navigation without moving
 
@@ -135,15 +135,28 @@ MapLibre GL JS is loaded from jsDelivr (with an unpkg fallback). To remove that 
 | `?ll=12.9716,77.5946&z=17` | A dropped pin at that point |
 | `?place=n123456&ll=lat,lon&name=Cubbon%20Park` | A place (OSM node `n`, way `w` or relation `r` plus its id) |
 | `?route=lat,lon;lat,lon&names=From\|To&mode=walk` | Directions; `mode` is `drive` (default), `moto`, `walk` or `bike`; up to 8 points |
+| `?route=me;lat,lon` | Directions from wherever the person opening the link is |
+| `?route=...&rr=1.…` | Directions on a kept road (see [Shared routes](#shared-routes)) |
 | `?q=coffee` | Search results |
 | `?go=home`, `?go=work`, `?go=parking` | Directions to your saved Home or Work, or a walk back to your parked car (these are the Android launcher shortcuts) |
 
 The share buttons in the app produce these links.
 
+## Shared routes
+
+A route link used to carry only the stops, so the person opening it got whichever road the router chose that day. Now Share route works like this:
+
+- **From "Your location"**, the share sheet asks first. The default, *From their location*, leaves your position out of the link, and they get directions from where they are, so the road may differ. *From where you are* puts your current position in the link, and they get the same road.
+- **With a start in the link**, Disha checks the road before sending. It asks the router for the route again with a few points pinned along the chosen road (each with its heading, so the right carriageway is used) and checks that the answer is the same road. The link then carries `rr`: a simplified copy of the road, the pinned points, its length and a fingerprint of its turns. If the road can't be pinned, the sheet says so and sends a plain link.
+- **Opening the link**, Disha asks for the pinned route again and compares it with the copy: in order, both ways, with headings, plus the length and turn fingerprint. Only a full match is called *Shared road*. A route that matches on the map but not in its turns is *Shared road, not confirmed*. If the road can't be found, or the router can't be reached, Disha says so, draws the shared road as a dotted line, and shows the ordinary routes. A 2D map can't tell a flyover from the road beneath it, which is why the turn fingerprint has to match too.
+
+Editing the stops or the travel mode makes it a new plan and drops the shared road. A reroute during navigation can't keep it yet, and says so when it leaves it.
+
 ## Privacy
 
 - No account, no analytics, no cookies, no backend. Saved places, lists, recents and settings stay in your browser's `localStorage`.
 - Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); and the map area you view for nearby places and tiles.
+- A shared route link leaves out a start at "Your location" unless you choose to include it. A link that keeps the road (`rr`) contains the road itself, start included, so anyone it is forwarded to can see it.
 - Weather and air quality (on by default, off in Settings) ask Open-Meteo about the middle of the map. The coordinates are rounded to a 0.1 degree grid, about 11 km, before they are sent, so the service never sees the exact spot.
 - Your parked car is stored only on the device, in `localStorage`, and removed by "Clear all data".
 - Voice search: Disha never records or keeps audio. The listening is done by the phone's speech service in the Android app and by the browser's speech service in a browser, and those may send the audio to their maker (Chrome and most Android phones use Google's). What they hear comes back as text, and that text is searched like anything you type.
@@ -162,6 +175,7 @@ js/
   map.js, mapstyle.js MapLibre wrapper, camera fitting, style patching
   search.js, places.js  geocoding, place details, link building
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine
+  routelock.js        keeping a chosen road in a share link, and checking it when the link opens
   geoloc.js, storage.js, pwa.js, net.js, format.js, geo.js, olc.js, openinghours.js, kinds.js
   weather.js, parking.js, trip.js, startview.js, voicesearch.js  weather and air quality, parked car, arrival message, where to open, voice search
   i18n.js, i18n-hi.js  interface language: t() and the Hindi table
@@ -182,7 +196,7 @@ No framework, no bundler. Dynamic text is always inserted with `textContent`, be
 npm test        # unit tests on Node's built-in runner (Node 22 in CI), no dependencies
 ```
 
-The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine, map style patching, parked-car storage, weather and air-quality parsing, voice search, the arrival message, where the map opens, the helpers the Android app calls into for voice and location, and the translations (every sentence passed to `t()` has a Hindi entry, `{placeholders}` match, no entry is left behind after a wording change, and Hindi search words work).
+The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine (including arrival cases replayed from product research: a parallel road, a GPS jump, a loop past the end), kept roads in links (two different chosen roads to one place must each reopen on their own road or be reported as different, never falsely confirmed), map style patching, parked-car storage, weather and air-quality parsing, voice search, the arrival message, where the map opens, the helpers the Android app calls into for voice and location, and the translations (every sentence passed to `t()` has a Hindi entry, `{placeholders}` match, no entry is left behind after a wording change, and Hindi search words work).
 
 There is also a headless browser smoke test:
 

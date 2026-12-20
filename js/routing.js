@@ -3,8 +3,12 @@
 //
 // Route = {
 //   id, mode, provider, coords: [[lon,lat]...], cum: Float64Array, distance (m), duration (s),
-//   steps: Step[], via, hasToll, hasHighway, hasFerry, bbox, approx, legs: [{ endIdx }]
+//   steps: Step[], via, hasToll, hasHighway, hasFerry, bbox, legs: [{ endIdx }],
+//   dropped: ['avoidTolls', ...]   the route settings that were on but could not be applied
 // }
+//
+// A waypoint is { lat, lon } (a stop), or { lat, lon, through: true, heading } for a point the
+// route must pass without stopping (used to keep a shared road; see routelock.js).
 // Step = { kind, icon, flip, text, spoken: { alert, pre, post }, street, distance, duration,
 //          startIdx, startAlong, endAlong, startTime, location: [lon,lat], waypointIndex? }
 
@@ -22,6 +26,25 @@ export const MODES = {
 };
 export const MODE_ORDER = ['drive', 'moto', 'walk', 'bike'];
 
+/** The route settings that mean something for each way of travelling. */
+export const MODE_OPTIONS = {
+  drive: ['avoidTolls', 'avoidHighways', 'avoidFerries'],
+  moto: ['avoidTolls', 'avoidHighways', 'avoidFerries'],
+  bike: ['avoidFerries', 'avoidHills'],
+  walk: ['avoidFerries', 'avoidHills'],
+};
+
+/** The settings that are switched on and apply to `mode`, in a fixed order. */
+export function activeOptions(mode, options = {}) {
+  return (MODE_OPTIONS[mode] || []).filter((k) => !!(options && options[k]));
+}
+
+/** Settings by name, for saying which ones could not be applied: "Avoid tolls, Avoid highways". */
+export function settingNames(keys) {
+  const names = { avoidTolls: () => t('Avoid tolls'), avoidHighways: () => t('Avoid highways'), avoidFerries: () => t('Avoid ferries'), avoidHills: () => t('Avoid hills') };
+  return keys.filter((k) => names[k]).map((k) => names[k]()).join(', ');
+}
+
 let routeSeq = 0;
 
 function viaName(steps) {
@@ -32,7 +55,7 @@ function viaName(steps) {
   return best;
 }
 
-function finishRoute({ coords, steps, distance, duration, mode, provider, flags = {}, legs = [], approx = false }) {
+function finishRoute({ coords, steps, distance, duration, mode, provider, flags = {}, legs = [] }) {
   const cum = cumulative(coords);
   const total = cum[cum.length - 1] || 0;
   steps.forEach((s, i) => {
@@ -45,7 +68,7 @@ function finishRoute({ coords, steps, distance, duration, mode, provider, flags 
   for (const s of steps) { s.startTime = t; t += s.duration || 0; }
   return {
     id: `r${++routeSeq}`,
-    mode, provider, approx,
+    mode, provider,
     coords, cum,
     distance: Number.isFinite(distance) ? distance : total,
     duration: Number.isFinite(duration) ? duration : t,
@@ -54,6 +77,7 @@ function finishRoute({ coords, steps, distance, duration, mode, provider, flags 
     hasToll: !!flags.toll, hasHighway: !!flags.highway, hasFerry: !!flags.ferry,
     bbox: bboxOf(coords),
     legs,
+    dropped: [],
   };
 }
 
@@ -115,24 +139,31 @@ function tripToRoute(trip, mode) {
   });
 }
 
-function valhallaBody(waypoints, mode, options, lang, wantAlternates) {
-  const costing = MODES[mode].costing;
-  const co = {};
-  if (costing === 'auto') {
-    if (options.avoidTolls) co.use_tolls = 0;
-    if (options.avoidHighways) co.use_highways = 0;
-    if (options.avoidFerries) co.use_ferry = 0;
-  } else if (costing === 'motor_scooter') {
-    if (options.avoidFerries) co.use_ferry = 0;
-  } else if (costing === 'bicycle') {
-    co.bicycle_type = 'Hybrid';
-    if (options.avoidHills) co.use_hills = 0;
-    if (options.avoidFerries) co.use_ferry = 0;
-  } else if (costing === 'pedestrian') {
-    if (options.avoidFerries) co.use_ferry = 0;
+/** One Valhalla location. A through point may not be turned at, and its heading picks the carriageway. */
+function valhallaLocation(w) {
+  const loc = { lat: +w.lat.toFixed(6), lon: +w.lon.toFixed(6) };
+  if (w.through) {
+    loc.type = 'through';
+    if (Number.isFinite(w.heading)) {
+      loc.heading = Math.round(((w.heading % 360) + 360) % 360) % 360;
+      loc.heading_tolerance = 35;
+    }
   }
+  return loc;
+}
+
+export function valhallaBody(waypoints, mode, options, lang, wantAlternates) {
+  const costing = MODES[mode].costing;
+  // Valhalla's two-wheeler costing takes every car setting too, so none of them is dropped for it.
+  const on = new Set(activeOptions(mode, options));
+  const co = {};
+  if (costing === 'bicycle') co.bicycle_type = 'Hybrid';
+  if (on.has('avoidTolls')) co.use_tolls = 0;
+  if (on.has('avoidHighways')) co.use_highways = 0;
+  if (on.has('avoidFerries')) co.use_ferry = 0;
+  if (on.has('avoidHills')) co.use_hills = 0;
   const body = {
-    locations: waypoints.map((w) => ({ lat: +w.lat.toFixed(6), lon: +w.lon.toFixed(6) })),
+    locations: waypoints.map(valhallaLocation),
     costing,
     costing_options: { [costing]: co },
     units: 'kilometers',
@@ -161,7 +192,7 @@ function nearestIndex(coords, [lon, lat], from) {
   return best;
 }
 
-export function parseOSRM(json, { mode = 'drive', approx = false } = {}) {
+export function parseOSRM(json, { mode = 'drive' } = {}) {
   return (json?.routes || []).filter((r) => r.geometry?.coordinates?.length).map((r) => {
     const coords = r.geometry.coordinates;
     const steps = [];
@@ -190,7 +221,7 @@ export function parseOSRM(json, { mode = 'drive', approx = false } = {}) {
       legs.push({ endIdx: from });
     });
     return finishRoute({
-      coords, steps, legs, mode, provider: 'osrm', approx,
+      coords, steps, legs, mode, provider: 'osrm',
       distance: r.distance, duration: r.duration, flags: { ferry: steps.some((s) => s.ferry) },
     });
   });
@@ -229,22 +260,26 @@ export class RouteError extends Error {
 }
 
 /**
- * Fetch routes between waypoints [{ lat, lon }, ...] (two or more).
+ * Fetch routes between waypoints [{ lat, lon }, ...] (two or more stops, plus any through points).
  * options: { avoidTolls, avoidHighways, avoidFerries, avoidHills }
- * Returns { routes, provider }. Throws RouteError with kind 'noroute' | 'same' | 'unavailable'.
+ * Returns { routes, provider, dropped }. `dropped` lists the settings that were on but could not be
+ * applied (the backup server takes none of them), so the screen can say so instead of hiding it.
+ * Throws RouteError with kind 'noroute' | 'same' | 'unavailable' | 'modeunavailable'.
  */
 export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lang = 'en-US', alternatives = true, signal }) {
-  if (!waypoints || waypoints.length < 2) throw new RouteError(t('Choose a start and a destination.'), 'same');
-  const first = waypoints[0], last = waypoints[waypoints.length - 1];
-  if (waypoints.length === 2 && haversine(first.lat, first.lon, last.lat, last.lon) < 15) {
+  const stops = (waypoints || []).filter((w) => w && !w.through);
+  if (stops.length < 2) throw new RouteError(t('Choose a start and a destination.'), 'same');
+  const first = stops[0], last = stops[stops.length - 1];
+  if (stops.length === 2 && waypoints.length === 2 && haversine(first.lat, first.lon, last.lat, last.lon) < 15) {
     throw new RouteError(t('The start and destination are the same place.'), 'same');
   }
   const lim = limiter('routing', CONFIG.throttle.routing);
+  const wanted = activeOptions(mode, options);
 
   try {
     const json = await lim.run(() => valhallaRoute(waypoints, mode, options, lang, alternatives, signal), signal);
     const routes = parseValhalla(json, { mode });
-    if (routes.length) return { routes, provider: 'valhalla' };
+    if (routes.length) return { routes, provider: 'valhalla', dropped: [] };
   } catch (e) {
     if (isAbort(e)) throw e;
     if (e.status === 400 && VALHALLA_NO_ROUTE.has(e.body?.error_code)) {
@@ -252,11 +287,17 @@ export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lan
     }
   }
 
+  // The backup server has no two-wheeler profile. A car route could use roads closed to two-wheelers,
+  // so Disha says so instead of showing one as a two-wheeler route.
+  if (mode === 'moto') throw new RouteError(t("Two-wheeler routing isn't responding right now."), 'modeunavailable');
+  // The backup server would turn every through point into a stop, so a kept road needs Valhalla.
+  if (waypoints.some((w) => w.through)) throw new RouteError(t("Routing isn't responding right now. Check your connection and try again in a moment."), 'unavailable');
+
   try {
-    const approx = mode === 'moto';
     const json = await lim.run(() => osrmRoute(waypoints, mode, alternatives, signal), signal);
-    const routes = parseOSRM(json, { mode, approx });
-    if (routes.length) return { routes, provider: 'osrm' };
+    const routes = parseOSRM(json, { mode });
+    for (const r of routes) r.dropped = wanted.slice();
+    if (routes.length) return { routes, provider: 'osrm', dropped: wanted.slice() };
   } catch (e) {
     if (isAbort(e)) throw e;
     if (e.noRoute) throw new RouteError(t("We couldn't find a route between these places for this way of travelling."), 'noroute');

@@ -79,6 +79,9 @@ export const CONFIG = {
     offRouteFixes: 3,         // consecutive off-route readings required
     rerouteMinGapMs: 12000,   // never re-route more often than this
     arriveMeters: { drive: 30, moto: 25, bike: 20, walk: 15 },
+    arriveFixes: 2,           // readings in a row that must each look like arriving
+    arriveMaxAccuracy: 50,    // a reading less precise than this (metres) cannot confirm arriving
+    nearestRoadMeters: 40,    // a destination this far from where the route ends is "near", not reached
     recenterAfterMs: 12000,   // go back to follow mode this long after the user stops panning
   },
 };

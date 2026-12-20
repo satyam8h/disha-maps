@@ -24,9 +24,9 @@ const LABEL_KIND = { label_city_capital: 'city', label_city: 'city', label_town:
 const ISO_COLORS = ['#12b886', '#fab005', '#fd7e14', '#e03131', '#9c36b5'];
 
 function routePalette(theme, satellite) {
-  if (satellite) return { sel: '#ff5c9a', selCasing: '#ffffff', alt: '#d6d3cc', altCasing: '#2f2d2a', done: '#a9a69f' };
-  if (theme === 'dark') return { sel: '#ff5c9a', selCasing: '#2a0f1b', alt: '#85837e', altCasing: '#2a2927', done: '#6e6c68' };
-  return { sel: '#b4145a', selCasing: '#ffffff', alt: '#b5b0a6', altCasing: '#ffffff', done: '#c9a9b8' };
+  if (satellite) return { sel: '#ff5c9a', selCasing: '#ffffff', alt: '#d6d3cc', altCasing: '#2f2d2a', done: '#a9a69f', ref: '#ffc04d' };
+  if (theme === 'dark') return { sel: '#ff5c9a', selCasing: '#2a0f1b', alt: '#85837e', altCasing: '#2a2927', done: '#6e6c68', ref: '#f2a93b' };
+  return { sel: '#b4145a', selCasing: '#ffffff', alt: '#b5b0a6', altCasing: '#ffffff', done: '#c9a9b8', ref: '#a15c00' };
 }
 
 const lineWidth = (a, b, c, d) => ['interpolate', ['linear'], ['zoom'], 5, a, 11, b, 15, c, 19, d];
@@ -199,6 +199,7 @@ export class MapView extends Emitter {
     const sat = this.opts.basemap === 'satellite';
     const C = routePalette(this.opts.theme, sat);
     const sources = {
+      'd-route-ref': { type: 'geojson', data: EMPTY },
       'd-route-alt': { type: 'geojson', data: EMPTY },
       'd-route': { type: 'geojson', data: EMPTY, lineMetrics: true },
       'd-iso': { type: 'geojson', data: EMPTY },
@@ -213,6 +214,7 @@ export class MapView extends Emitter {
     add({ id: 'd-acc-fill', type: 'fill', source: 'd-acc', paint: { 'fill-color': '#1a6df0', 'fill-opacity': 0.12 } });
     add({ id: 'd-iso-fill', type: 'fill', source: 'd-iso', paint: { 'fill-color': ['get', '_c'], 'fill-opacity': 0.2 } });
     add({ id: 'd-iso-line', type: 'line', source: 'd-iso', layout: round, paint: { 'line-color': ['get', '_c'], 'line-width': 2.2, 'line-opacity': 0.95 } });
+    add({ id: 'd-route-ref', type: 'line', source: 'd-route-ref', layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': C.ref, 'line-width': lineWidth(2.5, 4, 6, 8), 'line-dasharray': [1.4, 1.1], 'line-opacity': 0.9 } });
     add({ id: 'd-route-alt-casing', type: 'line', source: 'd-route-alt', layout: round, paint: { 'line-color': C.altCasing, 'line-width': lineWidth(3, 6, 10, 15) } });
     add({ id: 'd-route-alt', type: 'line', source: 'd-route-alt', layout: round, paint: { 'line-color': C.alt, 'line-width': lineWidth(1.8, 3.6, 6.4, 10) } });
     add({ id: 'd-route-casing', type: 'line', source: 'd-route', layout: round, paint: { 'line-color': C.selCasing, 'line-width': lineWidth(5, 8, 12, 18) } });
@@ -546,6 +548,11 @@ export class MapView extends Emitter {
     this._setData('d-route', EMPTY);
     this._setData('d-route-alt', EMPTY);
     this._drawBubbles(false);
+  }
+
+  /** The road from a shared link, drawn dotted while it is checked and when the route shown is not it. */
+  setReference(coords) {
+    this._setData('d-route-ref', coords && coords.length > 1 ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } } : EMPTY);
   }
 
   /** Grey out the part of the selected route that has been driven. */

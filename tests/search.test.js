@@ -6,7 +6,7 @@ import {
 } from '../js/search.js';
 import { categoryById } from '../js/kinds.js';
 import {
-  qlRegex, tagQuery, pickElement, describeTags, commonsImage, placeLink, routeLink, parseLinkParams,
+  qlRegex, tagQuery, pickElement, describeTags, commonsImage, placeLink, routeLink, parseLinkParams, linkStops,
 } from '../js/places.js';
 
 test('coordinates are understood in the usual notations', () => {
@@ -216,4 +216,33 @@ test('link parameters are validated', () => {
   assert.deepEqual(parseLinkParams('?route=1,2'), {});
   assert.equal(parseLinkParams('?route=1,2;3,4&mode=teleport').route.mode, 'drive');
   assert.equal(parseLinkParams('?q=pizza').q, 'pizza');
+});
+
+test('a route link can leave the sender’s position out: the start becomes the opener’s location', () => {
+  const base = 'https://example.github.io/disha-maps/';
+  const url = routeLink([{ here: true }, { lat: 12.9763, lon: 77.5929, name: 'Venue' }], 'moto', base);
+  assert.ok(url.includes('route=me%3B12.976300%2C77.592900'), url);
+  assert.ok(!/\d+\.\d+%2C\d+\.\d+%3B12\.9763/.test(url), 'a start position leaked into the link');
+  const p = parseLinkParams(new URL(url).search);
+  assert.deepEqual(p.route.waypoints[0], { here: true, name: '' });
+  assert.equal(p.route.waypoints[1].name, 'Venue');
+  assert.equal(p.route.mode, 'moto');
+  // "me" only means something as the start
+  assert.equal(parseLinkParams('?route=12.97,77.59;me').route, undefined);
+  // a road is never kept for a start that is not in the link
+  const withRoad = routeLink([{ here: true }, { lat: 12.9763, lon: 77.5929 }], 'drive', base, { road: '1.4.100.abc..AAAA' });
+  assert.ok(!withRoad.includes('rr='));
+});
+
+test('a damaged road in a link is ignored and the route still opens', () => {
+  const p = parseLinkParams('?route=12.9716,77.5946;12.9763,77.5929&rr=1.4.999.zz.0-1.%21%21');
+  assert.equal(p.route.waypoints.length, 2);
+  assert.equal(p.route.road, undefined);
+});
+
+test('the stops in a link are written to six places, the same numbers the road is checked with', () => {
+  const wps = [{ lat: 12.97163333, lon: 77.59461111, isMe: true }, { lat: 12.976, lon: 77.5929, name: 'X' }];
+  const url = routeLink(wps, 'drive', 'https://x/');
+  const back = parseLinkParams(new URL(url).search).route.waypoints.map((w) => ({ lat: w.lat, lon: w.lon }));
+  assert.deepEqual(back, linkStops(wps));
 });

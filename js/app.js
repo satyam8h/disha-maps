@@ -273,7 +273,9 @@ export async function initApp() {
       toast(t('Location is blocked for this site. Allow it in your browser settings, or use Preview.'), { ms: 6000 });
       return;
     }
-    ctx.navigator.start({ route, waypoints: d.waypoints.map((w) => ({ ...w })), mode: d.mode, simulate });
+    // A road picked over the first suggestion, or kept from a link: rerouting has to say if it leaves it.
+    const chosen = route !== d.routes[0] || !!route.shared;
+    ctx.navigator.start({ route, waypoints: d.waypoints.map((w) => ({ ...w })), mode: d.mode, simulate, chosen });
   };
 
   ctx.pickPlace = (mode) => ctx.search.pick(mode);
@@ -575,9 +577,12 @@ async function openFromLink(ctx, search = location.search) {
   if (!plan.place && !plan.route && !plan.q && !plan.go) return false;
   try {
     if (plan.route) {
-      const [a, ...rest] = plan.route.waypoints;
-      const wps = [a, ...rest].map((w) => toWaypoint({ lat: w.lat, lon: w.lon, name: w.name, kind: 'generic', id: pinId(w.lat, w.lon) }));
-      ctx.dir = { waypoints: wps, mode: plan.route.mode, routes: [], selectedId: null, status: 'idle', est: {}, autoStart: false };
+      // "me" as the start: from wherever the person opening the link is (the sender kept their own
+      // position out of it), as when tapping Directions on a place.
+      const here = () => (ctx.loc.supported && ctx.loc.state !== 'denied' ? { isMe: true, lat: NaN, lon: NaN, name: 'Your location', kind: 'generic' } : null);
+      const wps = plan.route.waypoints.map((w) => (w.here ? here() : toWaypoint({ lat: w.lat, lon: w.lon, name: w.name, kind: 'generic', id: pinId(w.lat, w.lon) })));
+      const shared = plan.route.road ? { ...plan.route.road, status: 'pending' } : null;
+      ctx.dir = { waypoints: wps, mode: plan.route.mode, routes: [], selectedId: null, status: 'idle', est: {}, autoStart: false, shared };
       ctx.router.open('directions', {});
     } else if (plan.place) {
       const p = plan.place;

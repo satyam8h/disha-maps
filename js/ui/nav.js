@@ -7,7 +7,7 @@
 import { h, ic, button, haptic, confirmDialog, toast, shareLink } from './dom.js';
 import { icon } from './icons.js';
 import { NavSession, Simulator } from '../navigation.js';
-import { fetchRoutes } from '../routing.js';
+import { fetchRoutes, settingNames } from '../routing.js';
 import { CONFIG } from '../config.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../format.js';
 import { lerpAngle, sliceLine, haversine } from '../geo.js';
@@ -81,7 +81,7 @@ export class Navigator {
   // ---------------------------------------------------------------------------------------------
   // lifecycle
 
-  start({ route, waypoints, mode, simulate = false }) {
+  start({ route, waypoints, mode, simulate = false, chosen = false }) {
     if (this.active) this._teardown();
     const ctx = this.ctx;
     const s = ctx.settings();
@@ -104,8 +104,10 @@ export class Navigator {
     this.rerouting = false;
     this.lastReroute = 0;
     this.noticeTimer = 0;
+    this.chosen = !!chosen; // a road picked on purpose: say so if a new route has to leave it
 
-    this.session = new NavSession(route, { mode, units: s.units, lang: s.voiceLang });
+    const dest = waypoints[waypoints.length - 1];
+    this.session = new NavSession(route, { mode, units: s.units, lang: s.voiceLang, dest: dest && Number.isFinite(+dest.lat) ? { lat: +dest.lat, lon: +dest.lon } : null });
     this.voice.enabled = !!s.voice;
     this.voice.setLang(s.voiceLang);
     this.voice.unlock();
@@ -119,6 +121,7 @@ export class Navigator {
     this.ui.recenter.hidden = true;
 
     ctx.map.setRoutes([route], route.id, { bubbles: false });
+    ctx.map.setReference(null);
     ctx.map.setWaypoints(waypoints.map((w, i) => (i === 0 ? { ...w, isMe: true } : w)), { draggable: false });
     this._renderIdle();
     this._overviewCamera();
@@ -181,6 +184,7 @@ export class Navigator {
     clearInterval(this.recenterTimer);
     clearTimeout(this.gpsTimer);
     clearTimeout(this.noticeTimer);
+    clearTimeout(this.settleTimer);
     cancelAnimationFrame(this.raf);
     (this.unsubs || []).forEach((u) => u());
     this.unsubs = [];
@@ -202,6 +206,12 @@ export class Navigator {
     this.fix = fix;
     const st = this.session.update(fix);
     this.state = st;
+    // Arriving takes two readings in a row. A phone standing still may not report a new one, so if
+    // nothing new comes, the same reading counts again a few seconds later.
+    clearTimeout(this.settleTimer);
+    if (st.arriving && !this.simulate) {
+      this.settleTimer = setTimeout(() => { if (this.active && this.fix === fix) this._onFix({ ...fix, ts: (Number.isFinite(fix.ts) ? fix.ts : Date.now()) + 3000 }); }, 3000);
+    }
     if (wasFirst) { this.follow = true; this.overview = false; this._hideNotice(); }
     this._render(st, fix);
     this._movePuck(st, fix);
@@ -408,13 +418,28 @@ export class Navigator {
       });
       if (!this.active) return;
       const r = routes[0];
+      // routing.js never returns a route for another way of travelling; this is the last line of defence.
+      if (r.mode !== this.mode) throw new Error('mode changed');
       this.route = r;
       this.wps = [{ ...this.wps[0], lat: fix.lat, lon: fix.lon, isMe: true }, ...rest];
       this.session.setRoute(r);
       this.ctx.map.setRoutes([r], r.id, { bubbles: false });
       this.ctx.map.setWaypoints(this.wps.map((w, i) => (i === 0 ? { ...w, isMe: true } : w)), { draggable: false });
-      if (this.ctx.dir) { this.ctx.dir.routes = [r]; this.ctx.dir.selectedId = r.id; }
-      this._notice(t('New route found'), 2500);
+      if (this.ctx.dir) {
+        this.ctx.dir.routes = [r];
+        this.ctx.dir.selectedId = r.id;
+        if (this.ctx.dir.shared) this.ctx.dir.shared.status = 'dropped';
+      }
+      // Never drop a setting or a chosen road without saying so.
+      const english = this.session.english;
+      if (r.dropped && r.dropped.length) {
+        this._notice(t('New route found. Backup routing can’t apply: {settings}.', { settings: settingNames(r.dropped) }), 9000);
+        if (english) this.voice.speak('New route found. Some of your route settings could not be applied.');
+      } else if (this.chosen) {
+        this._notice(t('New route found. It may not use the road you chose.'), 7000);
+        if (english) this.voice.speak('New route found. It may not use the road you chose.');
+      } else this._notice(t('New route found'), 2500);
+      this.chosen = false;
       this._onFix(fix);
     } catch (e) {
       if (!this.active) return;
@@ -439,12 +464,20 @@ export class Navigator {
         h('button', { type: 'button', class: 'btn', onClick: () => this.parkedHere() }, ic('parking', { size: 20 }), t('I’ve parked here')),
         h('button', { type: 'button', class: 'btn', onClick: () => this.findParking() }, ic('search', { size: 20 }), t('Find parking nearby')))
       : null;
-    a.replaceChildren(
+    // The route ends at the nearest road point; when the place itself is well away, say so.
+    const gap = this.session.endGap;
+    const far = gap > CONFIG.nav.nearestRoadMeters
+      ? h('p', { class: 'arrive-gap' }, t('This is the nearest road point. Your destination is about {distance} away.', { distance: fmtDistance(gap, this.units) }))
+      : null;
+    // (replaceChildren would write a missing part as the word "null", so leave those out)
+    a.replaceChildren(...[
       h('div', { class: 'badge' }, ic('flag', { size: 28 })),
       h('h3', null, t('You have arrived')),
       h('p', null, this._destName()),
+      far,
       extras,
-      h('button', { type: 'button', class: 'btn primary', style: { width: '100%' }, onClick: () => this.end() }, t('Done')));
+      h('button', { type: 'button', class: 'btn primary', style: { width: '100%' }, onClick: () => this.end() }, t('Done')),
+    ].filter(Boolean));
     if (!this.simulate) this.ctx.loc.watch({ high: false });
     clearInterval(this.timer);
     this.ctx.map.ease({ pitch: 0, duration: 800 });

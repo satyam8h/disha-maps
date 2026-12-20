@@ -3,7 +3,7 @@
 // central Bengaluru. Nothing here is real map data.
 
 import { libertyBase } from '../fixtures/liberty.js';
-import { encodePolyline, haversine } from '../../js/geo.js';
+import { encodePolyline, decodePolyline, haversine } from '../../js/geo.js';
 
 export const CENTER = { lat: 12.9716, lon: 77.5946 };
 
@@ -72,14 +72,21 @@ export function overpass(body) {
   return { elements: [...list.map(element), { type: 'node', id: 9999, lat: 12.9710, lon: 77.5955, tags: { [list[0]?.key || 'amenity']: list[0]?.value || 'cafe' } }] };
 }
 
-/** A route from first to last location: east, then north, with a turn in between. */
-function makeTrip(locs, { lengthScale = 1, speed = 8, via = 'Church Street' } = {}) {
+/**
+ * A route from first to last location with one turn: east then north, or (northFirst) north then east,
+ * which is the alternative. Each is a different road, as a real alternative would be.
+ */
+function makeTrip(locs, { lengthScale = 1, speed = 8, via = 'Church Street', northFirst = false } = {}) {
   const a = locs[0], b = locs[locs.length - 1];
-  const corner = { lat: a.lat, lon: b.lon };
+  const corner = northFirst ? { lat: b.lat, lon: a.lon } : { lat: a.lat, lon: b.lon };
   const dense = (p, q, n) => Array.from({ length: n }, (_, i) => [p.lon + (q.lon - p.lon) * (i / n), p.lat + (q.lat - p.lat) * (i / n)]);
   const pts = [...dense(a, corner, 12), ...dense(corner, b, 12), [b.lon, b.lat]];
   const d1 = haversine(a.lat, a.lon, corner.lat, corner.lon), d2 = haversine(corner.lat, corner.lon, b.lat, b.lon);
-  const left = b.lat > a.lat ? (b.lon > a.lon) : (b.lon < a.lon);
+  const h1 = northFirst ? (b.lat > a.lat ? 'north' : 'south') : (b.lon > a.lon ? 'east' : 'west');
+  // turning from east to north (or west to south) is a left turn; from north to east, a right one
+  const eastThenNorth = (b.lat > a.lat) === (b.lon > a.lon);
+  const left = northFirst ? !eastThenNorth : eastThenNorth;
+  const next = northFirst ? 'MG Road' : 'Residency Road';
   const t = (d) => Math.round((d * lengthScale) / speed);
   const km = (d) => +((d * lengthScale) / 1000).toFixed(3);
   return {
@@ -87,21 +94,39 @@ function makeTrip(locs, { lengthScale = 1, speed = 8, via = 'Church Street' } = 
     legs: [{
       shape: encodePolyline(pts, 6),
       maneuvers: [
-        { type: 1, instruction: `Drive ${b.lon > a.lon ? 'east' : 'west'} on ${via}.`, verbal_pre_transition_instruction: `Drive ${b.lon > a.lon ? 'east' : 'west'} on ${via}.`, verbal_post_transition_instruction: 'Continue for 1 kilometer.', street_names: [via], length: km(d1), time: t(d1), begin_shape_index: 0, end_shape_index: 12 },
-        { type: left ? 15 : 10, instruction: `Turn ${left ? 'left' : 'right'} onto Residency Road.`, verbal_transition_alert_instruction: `Turn ${left ? 'left' : 'right'} onto Residency Road.`, verbal_pre_transition_instruction: `Turn ${left ? 'left' : 'right'} onto Residency Road.`, street_names: ['Residency Road'], length: km(d2), time: t(d2), begin_shape_index: 12, end_shape_index: pts.length - 1 },
+        { type: 1, instruction: `Drive ${h1} on ${via}.`, verbal_pre_transition_instruction: `Drive ${h1} on ${via}.`, verbal_post_transition_instruction: 'Continue for 1 kilometer.', street_names: [via], length: km(d1), time: t(d1), begin_shape_index: 0, end_shape_index: 12 },
+        { type: left ? 15 : 10, instruction: `Turn ${left ? 'left' : 'right'} onto ${next}.`, verbal_transition_alert_instruction: `Turn ${left ? 'left' : 'right'} onto ${next}.`, verbal_pre_transition_instruction: `Turn ${left ? 'left' : 'right'} onto ${next}.`, street_names: [next], length: km(d2), time: t(d2), begin_shape_index: 12, end_shape_index: pts.length - 1 },
         { type: 4, instruction: 'You have arrived at your destination.', verbal_pre_transition_instruction: 'You have arrived at your destination.', length: 0, time: 0, begin_shape_index: pts.length - 1, end_shape_index: pts.length - 1 },
       ],
     }],
   };
 }
 
+/** Is every through point within 30 m of this trip's line? (The router honours pins.) */
+function passes(tripObj, pins) {
+  const line = decodePolyline(tripObj.legs[0].shape, 6);
+  return pins.every((p) => line.some((q, i) => i < line.length - 1 && segDist(p, q, line[i + 1]) < 30));
+}
+function segDist(p, a, b) {
+  const kx = 111320 * Math.cos(p.lat * Math.PI / 180), ky = 110540;
+  const ax = (a[0] - p.lon) * kx, ay = (a[1] - p.lat) * ky, bx = (b[0] - p.lon) * kx, by = (b[1] - p.lat) * ky;
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+
 export function valhallaRoute(url) {
   const req = JSON.parse(url.searchParams.get('json'));
   const mode = req.costing;
   const speed = { auto: 9, motorcycle: 9, pedestrian: 1.35, bicycle: 4.2 }[mode] || 9;
-  const trip = makeTrip(req.locations, { speed });
+  const stops = req.locations.filter((l) => l.type !== 'through');
+  const pins = req.locations.filter((l) => l.type === 'through');
+  const main = makeTrip(stops, { speed });
+  const alt = makeTrip(stops, { speed: speed * 0.9, lengthScale: 1.12, via: 'Richmond Road', northFirst: true });
+  let trip = main;
+  if (pins.length && passes(alt, pins) && !passes(main, pins)) trip = alt;
   const out = { trip: { ...trip, status: 0, units: 'kilometers', language: 'en-US' } };
-  if ((req.alternates || 0) > 0 && mode === 'auto') out.alternates = [{ trip: makeTrip(req.locations, { speed: speed * 0.9, lengthScale: 1.12, via: 'Richmond Road' }) }];
+  if ((req.alternates || 0) > 0 && mode === 'auto' && !pins.length) out.alternates = [{ trip: alt }];
   return out;
 }
 

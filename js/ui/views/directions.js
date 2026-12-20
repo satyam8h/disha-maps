@@ -2,9 +2,10 @@
 // buttons that start navigation. The plan lives in ctx.dir so it survives the search overlay
 // (picking a point) and coming back from navigation.
 
-import { h, ic, button, toast, shareLink } from '../dom.js';
-import { fetchRoutes, MODES, MODE_ORDER, RouteError } from '../../routing.js';
-import { routeLink } from '../../places.js';
+import { h, ic, button, toast, shareLink, openModal, closeModal } from '../dom.js';
+import { fetchRoutes, MODES, MODE_ORDER, RouteError, activeOptions, settingNames } from '../../routing.js';
+import { routeLink, linkStops } from '../../places.js';
+import { lockRoad, followRoad, sameRoad, judge } from '../../routelock.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../../format.js';
 import { isAbort } from '../../net.js';
 import { icon } from '../icons.js';
@@ -90,7 +91,7 @@ export default function directionsView(ctx, params) {
     });
     list.append(button({ icon: 'swap', cls: 'icon-btn plain wp-swap', title: t('Swap start and destination'), onClick: swap }));
     const add = n < 6 ? h('button', { type: 'button', class: 'btn sm', style: { margin: '2px 12px 6px 46px' }, onClick: addStop }, ic('plus', { size: 16 }), t('Add stop')) : null;
-    wpHost.replaceChildren(list, add);
+    wpHost.replaceChildren(...[list, add].filter(Boolean)); // with six stops there is no Add button, and no "null" either
   }
 
   function editWaypoint(i) {
@@ -117,7 +118,14 @@ export default function directionsView(ctx, params) {
     changed();
   }
 
+  /** Editing the stops or the way of travelling makes it a new plan: a road from a link no longer applies. */
+  function dropShared() {
+    if (s.shared) s.shared.status = 'dropped';
+    ctx.map.setReference(null);
+  }
+
   function changed() {
+    dropShared();
     s.routes = [];
     s.selectedId = null;
     s.est = {};
@@ -130,6 +138,7 @@ export default function directionsView(ctx, params) {
 
   function setMode(id) {
     if (id === s.mode) return;
+    dropShared();
     s.mode = id;
     setSetting('mode', id);
     s.routes = [];
@@ -168,19 +177,56 @@ export default function directionsView(ctx, params) {
     }
     ctx.map.setWaypoints(wps);
     const o = ctx.settings();
-    try {
-      const { routes, provider } = await fetchRoutes({
-        waypoints: wps.map((w) => ({ lat: w.lat, lon: w.lon })),
-        mode: s.mode,
-        options: { avoidTolls: o.avoidTolls, avoidHighways: o.avoidHighways, avoidFerries: o.avoidFerries, avoidHills: o.avoidHills },
-        lang: o.voiceLang,
-        alternatives: wps.length === 2,
-        signal: mine.signal,
-      });
+    const options = { avoidTolls: o.avoidTolls, avoidHighways: o.avoidHighways, avoidFerries: o.avoidFerries, avoidHills: o.avoidHills };
+    // A link that carries a road: ask for that road and check it, and still plan the ordinary way, so
+    // a road that cannot be kept is never passed off as the shared one.
+    const road = s.shared && s.shared.status !== 'dropped' ? s.shared : null;
+    let kept = null;
+    if (road) {
+      road.status = 'pending';
+      ctx.map.setReference(road.ref);
+      try {
+        kept = await followRoad({ road, stops: linkStops(wps), mode: s.mode, options, lang: o.voiceLang, signal: mine.signal, routeFn: fetchRoutes });
+      } catch (e) {
+        if (isAbort(e) || mine.signal.aborted) return;
+        kept = { route: null, verdict: e instanceof RouteError && e.kind === 'noroute' ? 'different' : 'unchecked' };
+      }
       if (mine.signal.aborted) return;
+      road.status = kept.verdict;
+    }
+    const keep = kept && kept.route && (kept.verdict === 'same' || kept.verdict === 'unsure') ? kept.route : null;
+    try {
+      let ordinary;
+      try {
+        ordinary = await fetchRoutes({
+          waypoints: wps.map((w) => ({ lat: w.lat, lon: w.lon })),
+          mode: s.mode,
+          options,
+          lang: o.voiceLang,
+          alternatives: wps.length === 2,
+          signal: mine.signal,
+        });
+      } catch (e) {
+        if (!keep || isAbort(e)) throw e;
+        ordinary = { routes: [], provider: 'valhalla', dropped: [] };
+      }
+      if (mine.signal.aborted) return;
+      let routes = ordinary.routes;
+      if (keep) {
+        keep.shared = kept.verdict;
+        routes = [keep, ...routes.filter((r) => !sameRoad(road.ref, r.coords, road.eps).same)];
+      } else if (road) {
+        // The pinned request failed, but one of the ordinary routes may be the shared road itself.
+        const match = routes.find((r) => judge(r, road) === 'same');
+        if (match) {
+          match.shared = 'same';
+          road.status = 'same';
+          routes = [match, ...routes.filter((r) => r !== match)];
+        }
+      }
       s.routes = routes;
       s.selectedId = routes[0].id;
-      s.provider = provider;
+      s.provider = routes[0].provider;
       s.status = 'ready';
       s.est[s.mode] = { duration: routes[0].duration, distance: routes[0].distance };
       s.planAt = { lat: wps[0].lat, lon: wps[0].lon };
@@ -198,9 +244,16 @@ export default function directionsView(ctx, params) {
     }
   }
 
+  /** The shared road is drawn dotted while it is being checked, and when the route shown is not it. */
+  function showReference() {
+    const road = s.shared;
+    ctx.map.setReference(road && ['pending', 'unsure', 'different', 'unchecked'].includes(road.status) ? road.ref : null);
+  }
+
   function showOnMap(fit) {
     ctx.map.setRoutes(s.routes, s.selectedId);
     ctx.map.setWaypoints(s.waypoints);
+    showReference();
     const r = selected();
     if (fit && r) ctx.map.fitCoords(r.coords, { maxZoom: 16 });
   }
@@ -238,7 +291,8 @@ export default function directionsView(ctx, params) {
     else if (s.routes.length > 1 && r.distance === short) tags.append(h('span', { class: 'tag' }, t('Shortest')));
     if (r.hasToll) tags.append(h('span', { class: 'tag warn' }, t('Tolls')));
     if (r.hasFerry) tags.append(h('span', { class: 'tag warn' }, t('Ferry')));
-    if (r.approx) tags.append(h('span', { class: 'tag' }, t('Approximate')));
+    if (r.shared === 'same') tags.append(h('span', { class: 'tag good' }, t('Shared road')));
+    if (r.shared === 'unsure') tags.append(h('span', { class: 'tag warn' }, t('Shared road, not confirmed')));
     const eta = fmtClock(new Date(Date.now() + r.duration * 1000));
     const card = h('button', { type: 'button', class: `route${r.id === s.selectedId ? ' on' : ''}`, onClick: () => selectRoute(r.id), 'aria-pressed': String(r.id === s.selectedId) },
       h('div', { class: 'r1' }, h('span', { class: 'time' }, fmtDuration(r.duration)), h('span', { class: 'dist' }, fmtDistance(r.distance, units)), h('span', { class: 'dist' }, t('· Arrive {eta}', { eta }))),
@@ -259,6 +313,108 @@ export default function directionsView(ctx, params) {
     return wrap;
   }
 
+  /** A notice with buttons under its words. */
+  function notice(kind, text, actions = [], role = 'status') {
+    return h('div', { class: `notice${kind === 'err' ? ' err' : kind === 'ok' ? ' ok' : ''}`, role, style: { marginTop: '4px' } },
+      ic(kind === 'ok' ? 'check' : kind === 'info' ? 'info' : 'warn', { size: 20 }),
+      h('div', { class: 'n-body' }, h('span', null, text), actions.length ? h('div', { class: 'n-acts' }, ...actions) : null));
+  }
+
+  /** What became of the road in the link this plan was opened from. */
+  function sharedNotice() {
+    const road = s.shared;
+    if (!road || road.status === 'dropped' || road.status === 'pending') return null;
+    if (road.status === 'same' || road.status === 'unsure') {
+      // With another route picked, the tag on the shared road's card is enough.
+      if (!selected()?.shared) return null;
+      return road.status === 'same'
+        ? notice('ok', t('This is the road that was shared with you.'))
+        : notice('warn', t('This follows the shared road on the map, but Disha couldn’t confirm every turn. Check it before you go.'));
+    }
+    const why = activeOptions(s.mode, ctx.settings()).length ? ` ${t('Your route options may be the reason.')}` : '';
+    if (road.status === 'different') return notice('warn', t('Disha couldn’t find the shared road. It’s drawn as a dotted line, and the routes below are different.') + why);
+    return notice('warn', t('Disha couldn’t check the shared road right now. It’s drawn as a dotted line.'), [h('button', { type: 'button', onClick: () => plan({ fit: false }) }, t('Try again'))]);
+  }
+
+  /**
+   * Share the plan. A start at "Your location" stays out of the link unless the sender chooses to
+   * include it; with a fixed start the link also keeps the chosen road, checked before it is sent.
+   */
+  function shareRoute() {
+    const r = selected();
+    if (!r) return;
+    const wps = s.waypoints;
+    const dest = wps[wps.length - 1];
+    const title = t('Route on Disha');
+    const text = t('Route to {name}', { name: placeName(dest.name) || t('destination') });
+    const fromMe = originIsMe();
+    let withStart = !fromMe;
+    let url = '';
+    let lockCtl = null;
+    const locks = new Map(); // one check per chosen route while the dialog is open
+
+    const status = h('div', { class: 'share-status', role: 'status' });
+    const go = h('button', { type: 'button', class: 'btn primary', disabled: true, onClick: () => { closeModal(true); shareLink({ title, text, url }); } }, t('Share'));
+    const say = (kind, words) => {
+      status.className = `share-status ${kind}`;
+      status.replaceChildren(kind === 'busy' ? h('span', { class: 'spin', 'aria-hidden': 'true' }) : ic(kind === 'ok' ? 'check' : kind === 'warn' ? 'warn' : 'info', { size: 18 }), h('span', null, words));
+    };
+
+    async function update() {
+      lockCtl?.abort();
+      if (!withStart) {
+        url = routeLink([{ here: true }, ...wps.slice(1)], s.mode);
+        say('info', t('They’ll get directions from where they are.'));
+        go.disabled = false;
+        return;
+      }
+      const stops = linkStops(wps);
+      const plain = routeLink(wps, s.mode);
+      go.disabled = true;
+      say('busy', t('Checking that the link opens on this road…'));
+      lockCtl = new AbortController();
+      const mine = lockCtl;
+      const o = ctx.settings();
+      let res = locks.get(r.id);
+      if (!res) {
+        try {
+          res = await lockRoad({ route: r, stops, mode: s.mode, options: { avoidTolls: o.avoidTolls, avoidHighways: o.avoidHighways, avoidFerries: o.avoidFerries, avoidHills: o.avoidHills }, lang: o.voiceLang, signal: mine.signal, routeFn: fetchRoutes });
+        } catch (e) {
+          if (isAbort(e) || mine.signal.aborted) return;
+          res = { ok: false, reason: 'unavailable' };
+        }
+        locks.set(r.id, res);
+      }
+      if (mine.signal.aborted) return;
+      if (res.ok) {
+        url = routeLink(wps, s.mode, undefined, { road: res.value });
+        say('ok', t('The link opens on this same road.'));
+      } else {
+        url = plain;
+        say('warn', t('Disha couldn’t lock this road, so they may get a different one.'));
+      }
+      go.disabled = false;
+    }
+
+    const choice = (value, label, sub) => h('button', { type: 'button', class: 'choice', role: 'radio', 'aria-checked': String(withStart === value), onClick: (e) => {
+      if (withStart === value) return;
+      withStart = value;
+      for (const b of e.currentTarget.parentElement.querySelectorAll('.choice')) b.setAttribute('aria-checked', String(b === e.currentTarget));
+      update();
+    } }, h('span', { class: 'radio', 'aria-hidden': 'true' }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, label), h('div', { class: 's-sub' }, sub)));
+
+    const body = h('div', null,
+      fromMe ? h('div', { class: 'choices', role: 'radiogroup', 'aria-label': t('Starting point') },
+        choice(false, t('From their location'), t('Keeps where you are private. They may get a different road.')),
+        choice(true, t('From where you are'), t('They get this same road. The link shows where you are now.'))) : null,
+      status,
+      h('div', { class: 'modal-actions' },
+        h('button', { type: 'button', class: 'btn', onClick: () => closeModal(false) }, t('Cancel')),
+        go));
+    openModal(body, { title: t('Share route'), onClose: () => lockCtl?.abort() });
+    update();
+  }
+
   function drawBody() {
     bodyHost.replaceChildren();
     if (s.status === 'idle') {
@@ -272,6 +428,15 @@ export default function directionsView(ctx, params) {
     }
     if (s.status === 'error') {
       const e = s.error || {};
+      if (e.kind === 'modeunavailable') {
+        // No two-wheeler route right now. A car route may use roads closed to two-wheelers, so it is
+        // offered only as a car route, by choice.
+        bodyHost.append(notice('err', e.message, [
+          h('button', { type: 'button', onClick: () => plan() }, t('Try again')),
+          h('button', { type: 'button', onClick: () => setMode('drive') }, t('Plan by car instead')),
+        ], 'alert'));
+        return;
+      }
       const action = e.kind === 'unavailable' ? h('button', { type: 'button', onClick: () => plan() }, t('Try again'))
         : e.kind === 'nolocation' ? h('button', { type: 'button', onClick: () => editWaypoint(0) }, t('Choose start')) : null;
       bodyHost.append(h('div', { class: 'notice err', role: 'alert' }, ic('warn', { size: 20 }), h('span', null, e.message), action));
@@ -285,10 +450,19 @@ export default function directionsView(ctx, params) {
         ? h('button', { type: 'button', class: 'btn go', onClick: () => ctx.startNavigation({ simulate: true }) }, ic('navigate', { size: 20 }), t('Preview'))
         : h('button', { type: 'button', class: 'btn go', onClick: () => ctx.startNavigation() }, ic('navigate', { size: 20 }), t('Start')),
       preview ? null : h('button', { type: 'button', class: 'btn', onClick: () => ctx.startNavigation({ simulate: true }), title: t('Watch a simulated drive along this route') }, ic('route', { size: 20 }), t('Preview')),
-      h('button', { type: 'button', class: 'btn', onClick: () => shareLink({ title: t('Route on Disha'), text: t('Route to {name}', { name: placeName(s.waypoints[s.waypoints.length - 1].name) || t('destination') }), url: routeLink(s.waypoints.map((w) => (w.isMe ? { lat: w.lat, lon: w.lon } : w)), s.mode) }), 'aria-label': t('Share route') }, ic('share', { size: 20 })));
+      h('button', { type: 'button', class: 'btn', onClick: () => shareRoute(), 'aria-label': t('Share route') }, ic('share', { size: 20 })));
     bodyHost.append(go);
+    const sharedNote = sharedNotice();
+    if (sharedNote) bodyHost.append(sharedNote);
     if (s.mode === 'moto') bodyHost.append(h('div', { class: 'notice', style: { marginTop: '4px' } }, ic('info', { size: 20 }), h('span', null, t('Two-wheeler routes use scooter-friendly roads. Times are estimates.'))));
-    if (s.provider === 'osrm') bodyHost.append(h('div', { class: 'notice', style: { marginTop: '4px' } }, ic('info', { size: 20 }), h('span', null, t('Using the backup routing server: alternatives and avoid-options are unavailable.'))));
+    if (r.provider === 'osrm') {
+      // Say exactly which settings the backup server could not apply, rather than dropping them quietly.
+      const dropped = r.dropped || [];
+      const text = dropped.length
+        ? t('The backup routing server is in use. It has no alternative routes and can’t apply: {settings}.', { settings: settingNames(dropped) })
+        : t('The backup routing server is in use, so there are no alternative routes.');
+      bodyHost.append(h('div', { class: 'notice', style: { marginTop: '4px' } }, ic('info', { size: 20 }), h('span', null, text)));
+    }
     const cards = h('div', { class: 'routes' });
     s.routes.forEach((x, i) => cards.append(routeCard(x, i)));
     bodyHost.append(cards);
@@ -327,6 +501,7 @@ export default function directionsView(ctx, params) {
       if (!ctx.navActive) {
         ctx.map.clearRoutes();
         ctx.map.setWaypoints([]);
+        ctx.map.setReference(null);
       }
       ctx.setTopVisible(true);
     },

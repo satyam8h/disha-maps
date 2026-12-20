@@ -292,6 +292,11 @@ button.kv:hover { background: var(--surface-2); }
 .notice.err { background: var(--danger-soft); }
 .notice.err .ico { color: var(--danger); }
 .notice button { color: var(--accent); font-weight: 650; margin-left: auto; padding-left: 8px; }
+.notice.ok { background: var(--go-soft); }
+.notice.ok .ico { color: var(--go); }
+.notice .n-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.notice .n-acts { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.notice .n-acts button { margin-left: 0; padding-left: 0; text-align: left; }
 
 .quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 0 8px 8px; }
 .quick button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px; border-radius: 14px; font-size: 12.5px; font-weight: 600; color: var(--text); min-width: 0; }
@@ -392,6 +397,7 @@ mark { background: none; color: inherit; font-weight: 800; }
 .nav-arrive .arrive-extra { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
 .nav-arrive .arrive-extra .btn { width: 100%; }
 .nav-arrive p { margin: 0 0 16px; color: var(--text-2); }
+.nav-arrive p.arrive-gap { margin-top: -10px; font-size: 14px; }
 
 /* ------------------------------------------------------------------ map markers (DOM) */
 .mk { cursor: pointer; }
@@ -476,6 +482,18 @@ button.setting:hover { background: var(--surface-2); }
 .modal-title { font-size: 19px; font-weight: 750; margin-bottom: 12px; }
 .modal-body { margin: 0 0 16px; color: var(--text-2); }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+.choices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.choice { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; padding: 12px 14px; border-radius: var(--radius-sm); border: 1.5px solid var(--line); }
+.choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.choice .radio { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--text-2); }
+.choice[aria-checked="true"] .radio { border: 6px solid var(--accent); }
+.choice .s-main { flex: 1; min-width: 0; }
+.choice .s-title { font-weight: 650; }
+.choice .s-sub { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+.share-status { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--text-2); min-height: 22px; }
+.share-status.ok, .share-status.ok .ico { color: var(--go); }
+.share-status.warn .ico { color: var(--warn); }
+.share-status .spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--surface-3); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
 .modal-actions .btn { min-width: 96px; }
 
 /* ------------------------------------------------------------------ desktop layout */

@@ -9,6 +9,7 @@ import { kindFromTags, labelFor, humanize, kindInfo } from './kinds.js';
 import { haversine } from './geo.js';
 import { parseOpeningHours } from './openinghours.js';
 import { escapeHTML } from './format.js';
+import { parseRoad } from './routelock.js';
 import { t } from './i18n.js';
 
 const detailCache = new Cache(60, 15 * 60 * 1000);
@@ -253,16 +254,27 @@ export function placeLink(place, base = (typeof location !== 'undefined' ? locat
   return `${base}?${q}`;
 }
 
-export function routeLink(waypoints, mode, base = (typeof location !== 'undefined' ? location.origin + location.pathname : '')) {
+/**
+ * A link that opens directions. A waypoint { here: true } (first only) means "from wherever the
+ * person opening the link is", so a sender's own position never has to be in it. `road` is a kept
+ * road from routelock.js (the "rr" value), which makes the link reopen on the chosen road.
+ */
+export function routeLink(waypoints, mode, base = (typeof location !== 'undefined' ? location.origin + location.pathname : ''), { road = '' } = {}) {
   const q = new URLSearchParams();
-  q.set('route', waypoints.map((w) => `${(+w.lat).toFixed(6)},${(+w.lon).toFixed(6)}`).join(';'));
-  const names = waypoints.map((w) => (w.name && !w.isPin && !w.isMe ? w.name : ''));
+  q.set('route', waypoints.map((w, i) => (i === 0 && w.here ? 'me' : `${(+w.lat).toFixed(6)},${(+w.lon).toFixed(6)}`)).join(';'));
+  const names = waypoints.map((w) => (w.name && !w.isPin && !w.isMe && !w.here ? w.name : ''));
   if (names.some(Boolean)) q.set('names', names.join('|'));
   if (mode && mode !== 'drive') q.set('mode', mode);
+  if (road && !waypoints[0]?.here) q.set('rr', road);
   return `${base}?${q}`;
 }
 
-/** Read the page's query string into a plan: { place?, route?, q?, view? }. */
+/** The stops exactly as routeLink writes them, so a kept road is checked with the same numbers. */
+export function linkStops(waypoints) {
+  return waypoints.map((w) => ({ lat: +(+w.lat).toFixed(6), lon: +(+w.lon).toFixed(6) }));
+}
+
+/** Read the page's query string into a plan: { place?, route?, q?, go? }. */
 export function parseLinkParams(search) {
   const p = new URLSearchParams(search);
   const out = {};
@@ -275,10 +287,16 @@ export function parseLinkParams(search) {
   if (route) {
     const names = String(p.get('names') || '').split('|');
     const wps = route.split(';').map((s, i) => {
+      if (i === 0 && s === 'me') return { here: true, name: '' };
       const [lat, lon] = s.split(',').map(Number);
       return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon, name: names[i] || '' } : null;
     }).filter(Boolean);
-    if (wps.length >= 2) out.route = { waypoints: wps.slice(0, 8), mode: ['drive', 'moto', 'walk', 'bike'].includes(p.get('mode')) ? p.get('mode') : 'drive' };
+    if (wps.length >= 2 && !wps.slice(1).some((w) => w.here)) {
+      out.route = { waypoints: wps.slice(0, 8), mode: ['drive', 'moto', 'walk', 'bike'].includes(p.get('mode')) ? p.get('mode') : 'drive' };
+      // A kept road only makes sense with fixed stops: all of them, as written.
+      const road = !wps[0].here && wps.length <= 8 ? parseRoad(p.get('rr'), wps) : null;
+      if (road) out.route.road = road;
+    }
   }
   if (p.get('q')) out.q = p.get('q').slice(0, 200);
   if (['home', 'work', 'parking'].includes(p.get('go'))) out.go = p.get('go');

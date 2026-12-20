@@ -112,3 +112,129 @@ test('non-English routes use the engine text without our English wrapper', () =>
   assert.ok(!all.some((t) => t.startsWith('Continue for')));
   assert.ok(all.includes('Turn left onto Park Street.'));
 });
+
+// ---- the finish line: cases replayed from the Dec 2026 product research ----
+// Each case feeds readings every 10 m, one second apart, as a phone would report them.
+
+import { pointAlong, haversine as hav } from '../js/geo.js';
+
+/** A reading `along` metres into the route, `side` metres to its left (negative: right). */
+function readingAt(route, along, side = 0, { accuracy = 5, speed = 10, dt = 1000, t0 = 1e12 } = {}) {
+  const p = pointAlong(route.coords, route.cum, along);
+  const q = side ? destination(p.coord[1], p.coord[0], (p.bearing + (side > 0 ? 270 : 90)) % 360, Math.abs(side)) : { lat: p.coord[1], lon: p.coord[0] };
+  readingAt.n = (readingAt.n || 0) + 1;
+  return { lat: q.lat, lon: q.lon, accuracy, speed, heading: p.bearing, ts: t0 + readingAt.n * dt };
+}
+
+/** Feed readings from `from` to `to` metres along the route, every `every` m, `side` m off it. */
+function feed(nav, route, from, to, { side = 0, every = 10, ...opts } = {}) {
+  const states = [];
+  for (let d = from; d <= to + 1e-6; d += every) states.push(nav.update(readingAt(route, d, side, opts)));
+  return states;
+}
+
+test('replay: driving a parallel road 40 m beside the final straight never counts as arriving', () => {
+  const route = makeRoute();
+  const total = route.cum[route.cum.length - 1];
+  const finalStart = route.steps[2].startAlong; // the last straight, east along Mall Road
+  const nav = new NavSession(route, { units: 'metric' });
+  const onRoad = feed(nav, route, 0, finalStart - 10);
+  assert.ok(onRoad.every((s) => !s.arrived));
+  const beside = feed(nav, route, finalStart, total + 40, { side: 40 });
+  // Before the fix this arrived about 50 m from the end of the route.
+  assert.ok(beside.every((s) => !s.arrived && !s.arrivedNow), 'arrived on a parallel road');
+});
+
+test('replay: one GPS jump 120 m to the side near the end is not an arrival, and the real arrival still comes', () => {
+  const route = makeRoute();
+  const total = route.cum[route.cum.length - 1];
+  const nav = new NavSession(route, { units: 'metric' });
+  feed(nav, route, 0, total - 100);
+  const jumped = nav.update(readingAt(route, total - 20, 120));
+  assert.equal(jumped.arrived, false);
+  const rest = feed(nav, route, total - 90, total);
+  const at = rest.findIndex((s) => s.arrivedNow);
+  assert.ok(at >= 0, 'never arrived');
+  assert.ok(rest[at].remaining <= 30, `arrived ${rest[at].remaining} m early`);
+  assert.equal(rest.filter((s) => s.arrivedNow).length, 1);
+});
+
+test('replay: a sustained 120 m offset does not arrive either', () => {
+  const route = makeRoute();
+  const total = route.cum[route.cum.length - 1];
+  const nav = new NavSession(route, { units: 'metric' });
+  feed(nav, route, 0, total - 400);
+  const off = feed(nav, route, total - 390, total + 60, { side: 120 });
+  assert.ok(off.every((s) => !s.arrived));
+});
+
+test('stopping just short of the end arrives on the second reading, once', () => {
+  const route = makeRoute();
+  const total = route.cum[route.cum.length - 1];
+  const nav = new NavSession(route, { units: 'metric' });
+  feed(nav, route, 0, total - 30);
+  const first = nav.update(readingAt(route, total - 20, 0, { speed: 0 }));
+  assert.equal(first.arrived, false, 'one reading is not enough');
+  const second = nav.update(readingAt(route, total - 20, 0, { speed: 0 }));
+  assert.equal(second.arrivedNow, true);
+  assert.equal(second.prompts.filter((p) => p.kind === 'arrive').length, 1);
+  const third = nav.update(readingAt(route, total - 18, 0, { speed: 0 }));
+  assert.equal(third.arrivedNow, false);
+});
+
+test('a reading too imprecise to tell does not confirm arriving; a good one then does', () => {
+  const route = makeRoute();
+  const total = route.cum[route.cum.length - 1];
+  const nav = new NavSession(route, { units: 'metric' });
+  feed(nav, route, 0, total - 40);
+  const vague = feed(nav, route, total - 30, total, { accuracy: 65 });
+  assert.ok(vague.every((s) => !s.arrived));
+  const clear = [nav.update(readingAt(route, total, 0, { accuracy: 8, speed: 0 })), nav.update(readingAt(route, total, 0, { accuracy: 8, speed: 0 }))];
+  assert.equal(clear[1].arrived, true);
+});
+
+// A hairpin: north 600 m, a 20 m jog east, then back south 600 m. The end is 20 m from the start.
+function hairpin() {
+  const a = { lat: lat0, lon: lon0 };
+  const b = destination(a.lat, a.lon, 0, 600), c = destination(b.lat, b.lon, 90, 20), d = destination(c.lat, c.lon, 180, 600);
+  const line = [[a.lon, a.lat], [b.lon, b.lat], [c.lon, c.lat], [d.lon, d.lat]];
+  const trip = { summary: { time: 150, length: 1.22 }, legs: [{ shape: encodePolyline(line, 6), maneuvers: [
+    { type: 1, instruction: 'Drive north.', verbal_pre_transition_instruction: 'Drive north.', length: 0.6, time: 70, begin_shape_index: 0, end_shape_index: 1 },
+    { type: 10, instruction: 'Turn right.', verbal_pre_transition_instruction: 'Turn right.', length: 0.02, time: 10, begin_shape_index: 1, end_shape_index: 2 },
+    { type: 10, instruction: 'Turn right.', verbal_pre_transition_instruction: 'Turn right.', length: 0.6, time: 70, begin_shape_index: 2, end_shape_index: 3 },
+    { type: 4, instruction: 'You have arrived at your destination.', verbal_pre_transition_instruction: 'You have arrived at your destination.', length: 0, time: 0, begin_shape_index: 3, end_shape_index: 3 },
+  ] }] };
+  return parseValhalla({ trip }, { mode: 'drive' })[0];
+}
+
+test('replay: a loop that passes 20 m from the end does not end the trip at the start', () => {
+  const route = hairpin();
+  const total = route.cum[route.cum.length - 1];
+  const nav = new NavSession(route, { units: 'metric' });
+  feed(nav, route, 0, 10);
+  // Drifting 12 m east on the way out puts the reading closer to the way back, near the end.
+  const drift = readingAt(route, 20, -12);
+  const s = nav.update(drift);
+  assert.equal(s.arrived, false, 'arrived at the start of a loop');
+  const rest = feed(nav, route, 30, total);
+  const at = rest.findIndex((x) => x.arrivedNow);
+  assert.ok(at >= 0, 'never arrived at the real end');
+  assert.ok(rest[at].along > total - 31, `arrived at ${rest[at].along} of ${total}`);
+});
+
+test('when the place is away from the road, arriving says it is the nearest road point', () => {
+  const route = makeRoute();
+  const total = route.cum[route.cum.length - 1];
+  const end = route.coords[route.coords.length - 1];
+  const dest = destination(end[1], end[0], 0, 120);
+  const nav = new NavSession(route, { units: 'metric', dest });
+  assert.ok(Math.abs(nav.endGap - 120) < 1);
+  const states = feed(nav, route, 0, total);
+  const said = states.flatMap((s) => s.prompts).filter((p) => p.kind === 'arrive').map((p) => p.text);
+  assert.deepEqual(said, ['You have reached the nearest road point. Your destination is about 120 meters away.']);
+  // A destination right by the road gets the usual words.
+  const near = new NavSession(route, { units: 'metric', dest: { lat: end[1], lon: end[0] } });
+  const words = feed(near, route, 0, total).flatMap((s) => s.prompts).filter((p) => p.kind === 'arrive').map((p) => p.text);
+  assert.deepEqual(words, ['You have arrived at your destination.']);
+  assert.ok(hav(dest.lat, dest.lon, end[1], end[0]) > 100);
+});

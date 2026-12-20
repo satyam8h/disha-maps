@@ -29,6 +29,16 @@ const stubCalls = (page, name) => page.evaluate((n) => window.__stub.calls[n] ||
 const settle = (page, ms = 250) => page.waitForTimeout(ms);
 const rowsIn = (page, sel) => page.locator(`${sel} .item`).count();
 const pill = (page, label) => page.locator('#panel .pill', { hasText: label }).first();
+// The phone moves along the last stretch of the route being navigated to its end, the way a real GPS
+// reports it, then stands still there (no new readings: the app must still notice the arrival).
+async function approachEnd(page, context) {
+  const pts = await page.evaluate(async () => {
+    const { pointAlong } = await import('/js/geo.js');
+    const r = window.__disha.navigator.route, total = r.cum[r.cum.length - 1];
+    return [150, 110, 70, 40, 15, 0].map((d) => { const p = pointAlong(r.coords, r.cum, Math.max(0, total - d)).coord; return { lon: p[0], lat: p[1] }; });
+  });
+  for (const c of pts) { await context.setGeolocation({ latitude: c.lat, longitude: c.lon, accuracy: 5 }); await page.waitForTimeout(250); }
+}
 const mapPoint = (page, lon, lat) => page.evaluate(([x, y]) => { const p = window.__stub.maps[0].project([x, y]); const r = document.getElementById('map').getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; }, [lon, lat]);
 
 async function fresh(browser, base, opts = {}) {
@@ -1096,11 +1106,7 @@ try {
       await page.locator('#panel .btn', { hasText: preview ? 'Preview' : 'Start' }).first().click();
       await page.locator('#nav .nav-top').waitFor({ state: 'visible', timeout: 5000 });
     };
-    // The phone's position moves to the end of the route, the way a real GPS would report it.
-    const reachEnd = async (o) => {
-      const c = await o.page.evaluate(() => { const r = window.__disha.dir.routes[0], p = r.coords[r.coords.length - 1]; return { lon: p[0], lat: p[1] }; });
-      await o.context.setGeolocation({ latitude: c.lat, longitude: c.lon, accuracy: 5 });
-    };
+    const reachEnd = (o) => approachEnd(o.page, o.context);
 
     // ---- by car, with the app's share sheet ----
     {
@@ -1170,6 +1176,7 @@ try {
         const labels = await page.locator('#nav .nav-arrive .btn').allInnerTexts();
         assert.deepEqual(labels.map((t) => t.trim()), ['Done']);
         assert.equal(await page.locator('#nav .nav-arrive').getByText('parked').count(), 0);
+        assert.ok(!/\bnull\b/.test(await text(page, '#nav .nav-arrive')), 'the card shows the word null');
       });
       await o.context.close();
     }
@@ -1523,8 +1530,7 @@ try {
         const [title, body] = await page.evaluate(() => window.__shared[0]);
         assert.equal(title, HI['My arrival time']);
         assert.match(body, /^Cubbon Park के रास्ते में हूँ। पहुँचने का अनुमानित समय \d{1,2}:\d{2}\s?(am|pm) \(\d+ मिनट बाकी\)।\n/i, body);
-        const c = await page.evaluate(() => { const r = window.__disha.dir.routes[0], p = r.coords[r.coords.length - 1]; return { lon: p[0], lat: p[1] }; });
-        await o.context.setGeolocation({ latitude: c.lat, longitude: c.lon, accuracy: 5 });
+        await approachEnd(page, o.context);
         await page.locator('#nav .nav-arrive').waitFor({ state: 'visible', timeout: 8000 });
         const labels = (await page.locator('#nav .nav-arrive .btn').allInnerTexts()).map((x) => x.trim());
         assert.deepEqual(labels, [HI['I’ve parked here'], HI['Find parking nearby'], HI.Done]);
@@ -1701,6 +1707,130 @@ try {
       assert.deepEqual(o.errors, []);
     });
     await o.context.close();
+  }
+
+  // ============================================================================================
+  console.log('\nShared roads, private starts and honest fallbacks');
+  {
+    const BRIDGE = `window.__shared = []; window.DishaAndroid = { keepAwake() {}, setBars() {}, navActive() {}, share(title, text) { window.__shared.push([title, text]); } };`;
+    const refData = (page) => page.evaluate(() => window.__stub.maps[0].getSource('d-route-ref')?._s.data);
+    const sharedUrl = async (page, n) => { await page.waitForFunction((k) => window.__shared.length === k, n, { timeout: 4000 }); return (await page.evaluate((k) => window.__shared[k - 1][1], n)).split('\n').pop(); };
+    let roadUrl = '';
+    {
+      const o = await fresh(browser, base, { init: BRIDGE });
+      const page = o.page;
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').nth(1).waitFor({ timeout: 8000 });
+      await step('sharing a route from my location keeps my position out of the link unless I choose', async () => {
+        await page.locator('#panel .route', { hasText: 'Richmond Road' }).click();
+        await page.locator('#panel .btn[aria-label="Share route"]').click();
+        await page.locator('#modal .choice').first().waitFor({ timeout: 3000 });
+        assert.equal(await page.locator('#modal .choice').count(), 2);
+        assert.equal(await page.locator('#modal .choice').first().getAttribute('aria-checked'), 'true', 'the private choice is not the default');
+        await page.locator('#modal .share-status', { hasText: 'from where they are' }).waitFor({ timeout: 3000 });
+        await shot(page, '60-share-private');
+        await page.locator('#modal .btn.primary', { hasText: 'Share' }).click();
+        const url = await sharedUrl(page, 1);
+        const q = new URL(url).searchParams;
+        assert.ok(q.get('route').startsWith('me;'), url);
+        assert.equal(q.get('rr'), null);
+        const me = `${fx.CENTER.lat.toFixed(4)}`;
+        assert.ok(!q.get('route').includes(me), `my position is in the link: ${url}`);
+      });
+      await step('including my start checks the chosen road, and the link carries it', async () => {
+        await page.locator('#panel .btn[aria-label="Share route"]').click();
+        await page.locator('#modal .choice').nth(1).click();
+        await page.locator('#modal .share-status.ok', { hasText: 'same road' }).waitFor({ timeout: 8000 });
+        await shot(page, '61-share-road-locked');
+        await page.locator('#modal .btn.primary', { hasText: 'Share' }).click();
+        roadUrl = await sharedUrl(page, 2);
+        const q = new URL(roadUrl).searchParams;
+        assert.ok(/^1\.\d+\.\d+\.[0-9a-z]+\.[\d-]*\.[A-Za-z0-9_-]+$/.test(q.get('rr') || ''), roadUrl);
+        assert.ok(roadUrl.length < 2000, `link is ${roadUrl.length} characters`);
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+    {
+      const u = new URL(roadUrl);
+      const o = await open(browser, base, { path: `/${u.search}` });
+      await waitBoot(o.page); await settle(o.page, 500);
+      const page = o.page;
+      await step('opening the link shows the chosen road, confirmed, not the router’s first pick', async () => {
+        await page.locator('#panel .route .tag', { hasText: 'Shared road' }).waitFor({ timeout: 8000 });
+        const first = page.locator('#panel .route').first();
+        assert.equal(await first.getAttribute('aria-pressed'), 'true');
+        assert.ok((await first.innerText()).includes('Richmond Road'), await first.innerText());
+        assert.ok((await text(page, '#panel-scroll')).includes('This is the road that was shared with you.'));
+        // the ordinary route is still offered, separately
+        assert.ok((await page.locator('#panel .route').count()) >= 2);
+        const ref = await refData(page);
+        assert.ok(!ref || !ref.geometry, 'the dotted line is drawn over a confirmed road');
+        await shot(page, '62-shared-road-opened');
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+    {
+      // The same link with no pins, opened for walking: the router then answers its own first pick,
+      // and no route it has is the shared road.
+      const u = new URL(roadUrl);
+      const parts = u.searchParams.get('rr').split('.');
+      parts[4] = '';
+      u.searchParams.set('rr', parts.join('.'));
+      u.searchParams.set('mode', 'walk');
+      const o = await open(browser, base, { path: `/${u.search}` });
+      await waitBoot(o.page); await settle(o.page, 500);
+      const page = o.page;
+      await step('a road the router will not keep is reported as different, drawn dotted, never passed off', async () => {
+        await page.locator('#panel .notice', { hasText: 'couldn’t find the shared road' }).waitFor({ timeout: 8000 });
+        assert.equal(await page.locator('#panel .route .tag', { hasText: 'Shared road' }).count(), 0);
+        const ref = await refData(page);
+        assert.equal(ref?.geometry?.type, 'LineString', 'the shared road is not drawn');
+        await shot(page, '63-shared-road-different');
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+    {
+      // The router fails once, and walking has no alternative that could stand in for the road.
+      const state = newState();
+      state.fail.valhalla = 1;
+      const u = new URL(roadUrl);
+      u.searchParams.set('mode', 'walk');
+      const o = await open(browser, base, { path: `/${u.search}`, state });
+      await waitBoot(o.page); await settle(o.page, 500);
+      const page = o.page;
+      await step('when the road cannot be checked it says so, offers the ordinary route, and can try again', async () => {
+        await page.locator('#panel .notice', { hasText: 'couldn’t check the shared road' }).waitFor({ timeout: 8000 });
+        assert.ok((await page.locator('#panel .route').count()) >= 1);
+        await page.locator('#panel .notice button', { hasText: 'Try again' }).click();
+        await page.locator('#panel .route .tag', { hasText: 'Shared road' }).waitFor({ timeout: 8000 });
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+    {
+      const o = await fresh(browser, base);
+      const page = o.page;
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      await step('with the two-wheeler router down there is no car route in disguise, only a choice', async () => {
+        o.state.fail.valhalla = 1;
+        await page.locator('#panel .mode[title="Two-wheeler"]').click();
+        await page.locator('#panel .notice.err', { hasText: 'Two-wheeler routing' }).waitFor({ timeout: 8000 });
+        assert.equal(await page.locator('#panel .route').count(), 0, 'a route is shown for a two-wheeler');
+        assert.ok(!o.state.requests.some((r) => /routing\.openstreetmap\.de|project-osrm/.test(r)), 'asked the car backup');
+        await shot(page, '64-moto-unavailable');
+        await page.locator('#panel .notice button', { hasText: 'Plan by car instead' }).click();
+        await page.waitForFunction(() => document.querySelector('#panel .mode.on')?.getAttribute('title') === 'Drive', null, { timeout: 4000 });
+        await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
   }
 
   // ============================================================================================

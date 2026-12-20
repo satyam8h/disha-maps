@@ -78,3 +78,91 @@ test('parseOSRM maps steps onto the route geometry', () => {
   assert.deepEqual(r.steps.map((s) => s.startIdx), [0, 2, 4]);
   assert.equal(r.duration, 320);
 });
+
+// ---- settings are applied or named, and the travel mode is never swapped ----
+
+import { valhallaBody, fetchRoutes, activeOptions, settingNames, RouteError } from '../js/routing.js';
+import { CONFIG } from '../js/config.js';
+
+const ALL = { avoidTolls: true, avoidHighways: true, avoidFerries: true, avoidHills: true };
+const two = [{ lat: 28.6, lon: 77.2 }, { lat: 28.62, lon: 77.23 }];
+
+test('every setting shown for a way of travelling reaches the router', () => {
+  const co = (mode) => Object.values(valhallaBody(two, mode, ALL, 'en-US', true).costing_options)[0];
+  assert.deepEqual(co('drive'), { use_tolls: 0, use_highways: 0, use_ferry: 0 });
+  // Two-wheelers used to lose "avoid tolls" and "avoid highways" without a word.
+  assert.deepEqual(co('moto'), { use_tolls: 0, use_highways: 0, use_ferry: 0 });
+  assert.deepEqual(co('bike'), { bicycle_type: 'Hybrid', use_ferry: 0, use_hills: 0 });
+  // Walking used to lose "avoid hills".
+  assert.deepEqual(co('walk'), { use_ferry: 0, use_hills: 0 });
+  assert.deepEqual(activeOptions('walk', ALL), ['avoidFerries', 'avoidHills']);
+  assert.deepEqual(activeOptions('drive', { avoidHills: true }), []);
+  assert.equal(settingNames(['avoidTolls', 'avoidHighways']), 'Avoid tolls, Avoid highways');
+});
+
+test('through points go to the router as through points with a heading', () => {
+  const body = valhallaBody([two[0], { lat: 28.61, lon: 77.21, through: true, heading: 361.4 }, two[1]], 'drive', {}, 'en-US', true);
+  assert.deepEqual(body.locations[1], { lat: 28.61, lon: 77.21, type: 'through', heading: 1, heading_tolerance: 35 });
+  assert.equal(body.locations[0].type, undefined);
+  assert.equal(body.alternates, undefined, 'no alternatives for a pinned road');
+});
+
+function mockFetch(handler) {
+  const real = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    const { status = 200, body } = handler(String(url));
+    return { ok: status < 400, status, json: async () => body };
+  };
+  return { calls, restore: () => { globalThis.fetch = real; } };
+}
+
+const OSRM_OK = { code: 'Ok', routes: [{ distance: 2520, duration: 320, geometry: { type: 'LineString', coordinates: pts }, legs: [{ steps: [
+  { distance: 2520, duration: 320, name: 'Akbar Road', maneuver: { type: 'depart', location: pts[0] } },
+  { distance: 0, duration: 0, name: '', maneuver: { type: 'arrive', location: pts[4] } },
+] }] }] };
+
+test('when Valhalla is down, a two-wheeler gets an honest error, never a car route', async () => {
+  CONFIG.throttle.routing = 1;
+  const m = mockFetch((url) => (url.includes('valhalla') ? { status: 500, body: { error: 'down' } } : { body: OSRM_OK }));
+  try {
+    await assert.rejects(fetchRoutes({ waypoints: two, mode: 'moto', options: {} }), (e) => e instanceof RouteError && e.kind === 'modeunavailable');
+    assert.ok(!m.calls.some((u) => !u.includes('valhalla')), 'asked the car-only backup for a two-wheeler route');
+  } finally { m.restore(); }
+});
+
+test('the backup server names the settings it could not apply', async () => {
+  CONFIG.throttle.routing = 1;
+  const m = mockFetch((url) => (url.includes('valhalla') ? { status: 500, body: { error: 'down' } } : { body: OSRM_OK }));
+  try {
+    const res = await fetchRoutes({ waypoints: two, mode: 'drive', options: { avoidTolls: true, avoidHills: true } });
+    assert.equal(res.provider, 'osrm');
+    assert.deepEqual(res.dropped, ['avoidTolls']);
+    assert.deepEqual(res.routes[0].dropped, ['avoidTolls']);
+    assert.equal(res.routes[0].mode, 'drive');
+  } finally { m.restore(); }
+});
+
+test('a pinned road is never sent to the backup server, which would make every pin a stop', async () => {
+  CONFIG.throttle.routing = 1;
+  const m = mockFetch((url) => (url.includes('valhalla') ? { status: 500, body: { error: 'down' } } : { body: OSRM_OK }));
+  try {
+    await assert.rejects(fetchRoutes({ waypoints: [two[0], { lat: 28.61, lon: 77.21, through: true, heading: 90 }, two[1]], mode: 'drive' }), (e) => e.kind === 'unavailable');
+    assert.ok(!m.calls.some((u) => !u.includes('valhalla')));
+  } finally { m.restore(); }
+});
+
+test('Valhalla routes carry no dropped settings', async () => {
+  CONFIG.throttle.routing = 1;
+  const m = mockFetch(() => ({ body: { trip } }));
+  try {
+    const res = await fetchRoutes({ waypoints: two, mode: 'moto', options: ALL });
+    assert.equal(res.provider, 'valhalla');
+    assert.deepEqual(res.dropped, []);
+    assert.deepEqual(res.routes[0].dropped, []);
+    assert.equal(res.routes[0].mode, 'moto');
+    const body = JSON.parse(decodeURIComponent(m.calls[0].split('json=')[1]));
+    assert.equal(body.costing, 'motor_scooter');
+  } finally { m.restore(); }
+});
