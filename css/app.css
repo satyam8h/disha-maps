@@ -475,7 +475,8 @@ textarea.field { height: auto; min-height: 64px; padding: 10px 12px; font: inher
 .sw.dark { background: linear-gradient(135deg, #16181c 0 40%, #0d2234 40% 58%, #1a2a20 58% 100%); }
 
 /* ------------------------------------------------------------------ toasts and modals */
-#toasts { position: absolute; z-index: 100; left: 0; right: 0; bottom: calc(var(--ph) + 76px); display: flex; justify-content: center; pointer-events: none; padding: 0 16px; }
+/* Toasts sit above the sheet, but never off the top of the screen when the sheet is pulled up. */
+#toasts { position: absolute; z-index: 100; left: 0; right: 0; bottom: min(calc(var(--ph) + 76px), calc(100% - 150px - var(--safe-t))); display: flex; justify-content: center; pointer-events: none; padding: 0 16px; }
 .toast { pointer-events: auto; background: #20242b; color: #fff; padding: 11px 18px; border-radius: 22px; box-shadow: var(--shadow-2); display: flex; align-items: center; gap: 14px; max-width: 460px; font-weight: 550; animation: viewIn 0.2s var(--ease); }
 .toast-action { color: #8ab4ff; font-weight: 750; }
 #modal { position: absolute; inset: 0; z-index: 110; display: flex; align-items: flex-end; justify-content: center; opacity: 0; transition: opacity 0.18s; }

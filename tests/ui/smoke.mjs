@@ -810,6 +810,63 @@ try {
       await o.context.close();
     }
 
+    // 2c. Explore nearby with no location yet, the sheet pulled all the way up (as people often have it)
+    {
+      // A phone whose first position comes late, or never: answers after `ms`, with a position or a timeout.
+      const GEO = (ok, ms) => `(() => { const g = navigator.geolocation; g.watchPosition = () => 1; g.clearWatch = () => {};
+        g.getCurrentPosition = (yes, no) => setTimeout(() => ${ok}
+          ? yes({ coords: { latitude: ${fx.CENTER.lat}, longitude: ${fx.CENTER.lon}, accuracy: 20, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() })
+          : no({ code: 3, message: 'Timeout expired', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }), ${ms}); })();`;
+      const pullUp = async (page) => { await page.evaluate(() => window.__disha.panel.setSnap('full')); await settle(page, 450); };
+      const tapCategory = (page, name) => page.locator('#panel .cats button', { hasText: name }).click();
+      const toastOnScreen = async (page, want) => {
+        const box = page.locator('#toasts .toast', { hasText: want });
+        await box.waitFor({ state: 'visible', timeout: 4000 });
+        const b = await box.boundingBox(), vh = page.viewportSize().height;
+        assert.ok(b && b.y >= 0 && b.y + b.height <= vh, `the message is off the screen: ${JSON.stringify(b)} in ${vh}`);
+      };
+      const snap = (page) => page.evaluate(() => document.getElementById('panel').dataset.snap);
+      {
+        const o = await fresh(browser, base, { seedView: false, permissions: [] });
+        await step('location blocked, sheet pulled up: a category tap explains on screen and lowers the sheet', async () => {
+          await pullUp(o.page);
+          await tapCategory(o.page, 'Coffee');
+          await toastOnScreen(o.page, 'Zoom in on the map to search there. Or allow location for this site');
+          await o.page.waitForFunction(() => document.getElementById('panel').dataset.snap === 'half', null, { timeout: 3000 });
+          assert.equal(await view(o.page), 'explore');
+          await shot(o.page, '18b-nearby-no-location');
+          assert.deepEqual(o.errors, []);
+        });
+        await o.context.close();
+      }
+      {
+        const o = await fresh(browser, base, { seedView: false, permissions: [], init: PROMPT + GEO(false, 1500) });
+        await step('a slow location that never comes: "Finding your location…" at once, then a way on with Try again', async () => {
+          await pullUp(o.page);
+          await tapCategory(o.page, 'Restaurants');
+          await toastOnScreen(o.page, 'Finding your location…');
+          await toastOnScreen(o.page, 'Couldn’t find your location. Zoom in on the map to search there, or try again.');
+          assert.equal(await snap(o.page), 'half');
+          await o.page.locator('#toasts .toast-action', { hasText: 'Try again' }).click();
+          await toastOnScreen(o.page, 'Finding your location…');
+          assert.deepEqual(o.errors, []);
+        });
+        await o.context.close();
+      }
+      {
+        const o = await fresh(browser, base, { seedView: false, permissions: [], init: PROMPT + GEO(true, 1200) });
+        await step('a slow location that comes: the wait is shown, then the results open and the message goes', async () => {
+          await pullUp(o.page);
+          await tapCategory(o.page, 'Coffee');
+          await toastOnScreen(o.page, 'Finding your location…');
+          await o.page.locator('#panel .view-title', { hasText: 'Coffee' }).waitFor({ timeout: 6000 });
+          assert.equal(await o.page.locator('#toasts .toast', { hasText: 'Finding your location' }).count(), 0, 'the waiting message stayed');
+          assert.deepEqual(o.errors, []);
+        });
+        await o.context.close();
+      }
+    }
+
     // 3. the card's button asks, and then goes to the person
     {
       const o = await fresh(browser, base, { seedView: false, permissions: [], init: PROMPT });

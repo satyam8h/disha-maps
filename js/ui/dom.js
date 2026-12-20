@@ -65,7 +65,7 @@ export class Emitter {
 let toastTimer = 0;
 export function toast(message, { action, ms = 3800, kind = '' } = {}) {
   const host = document.getElementById('toasts');
-  if (!host) return;
+  if (!host) return null;
   clear(host);
   const t = h('div', { class: `toast ${kind}`, role: 'status' }, h('span', null, message));
   if (action) {
@@ -74,6 +74,14 @@ export function toast(message, { action, ms = 3800, kind = '' } = {}) {
   host.append(t);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => clear(host), ms);
+  return t;
+}
+
+/** Take down a toast that toast() returned, if no other has replaced it (a "please wait" once the wait is over). */
+export function dismissToast(el) {
+  if (!el || !el.isConnected) return;
+  clearTimeout(toastTimer);
+  el.remove();
 }
 
 // ---- modal dialogs ----

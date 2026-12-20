@@ -17,7 +17,7 @@ import saved from './ui/views/saved.js';
 import settingsView from './ui/views/settings.js';
 import tipView from './ui/views/tip.js';
 import markView from './ui/views/mark.js';
-import { h, ic, toast, closeModal, isDesktopLayout, frameThrottle } from './ui/dom.js';
+import { h, ic, toast, dismissToast, closeModal, isDesktopLayout, frameThrottle } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { CATEGORIES, GROUP_COLORS } from './kinds.js';
 import { parseLinkParams, fetchById } from './places.js';
@@ -210,16 +210,34 @@ export async function initApp() {
     ctx.router.open('results', { query, title: query }, { replace });
   };
 
-  /** Category searches need an area: use the view if zoomed in, else the person's location. */
+  /**
+   * Category searches need an area: the view if zoomed in, else the person's location. A tap always
+   * answers at once, since a first location can take seconds, and if no location comes it says why
+   * and lowers the sheet, because zooming in on the map is then the way to search.
+   */
   ctx.openCategory = async (cat) => {
     const v = map.view();
     let center = v.center;
     if (v.zoom < 11) {
-      let fix = ctx.loc.last;
+      let fix = ctx.loc.last, error = null;
       if (!fix) {
-        try { fix = await ctx.loc.once({ timeout: 8000 }); } catch { fix = null; }
+        const waiting = toast(t('Finding your location…'), { ms: 15000 });
+        // a position the phone took in the last few minutes is close enough for "nearby"
+        try { fix = await ctx.loc.once({ maxAgeMs: 5 * 60000, timeout: 10000 }); } catch (e) { error = e; }
+        dismissToast(waiting);
       }
-      if (!fix) { toast(t('Zoom in on the map, or allow location, to search nearby.'), { ms: 4500 }); return; }
+      if (!fix) {
+        ctx.panel.setSnap('half');
+        if (error && error.code === 1) {
+          toast(window.DishaAndroid
+            ? t('Zoom in on the map to search there. Or turn location on for Disha in your phone’s Settings, under Apps, Disha, Permissions.')
+            : t('Zoom in on the map to search there. Or allow location for this site in your browser’s settings.'), { ms: 9000 });
+        } else {
+          toast(t('Couldn’t find your location. Zoom in on the map to search there, or try again.'),
+            { ms: 9000, action: { label: t('Try again'), onClick: () => ctx.openCategory(cat) } });
+        }
+        return;
+      }
       center = [fix.lon, fix.lat];
       map.goTo(fix.lon, fix.lat, { zoom: 14.5, duration: 0 });
       showMe(fix);
