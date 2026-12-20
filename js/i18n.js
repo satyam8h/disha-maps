@@ -54,9 +54,23 @@ export const formatLocale = () => (current === 'hi' ? 'hi-IN' : undefined);
  */
 export function t(text, vars) {
   const key = String(text);
-  let s = table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : key;
-  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined || vars[k] === null ? m : String(vars[k])));
-  return s;
+  return fill(table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : key, vars);
+}
+
+function fill(s, vars) {
+  return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined || vars[k] === null ? m : String(vars[k]))) : s;
+}
+
+/**
+ * A translate function for one language ('en' or 'hi'), whatever language the interface is in: for
+ * text written for someone else, such as a message in the language its reader chose.
+ */
+export async function translatorFor(lang) {
+  if (lang === current) return t;
+  if (lang !== 'hi') return (text, vars) => fill(String(text), vars);
+  let tab = {};
+  try { tab = (await import('./i18n-hi.js')).default; } catch { /* offline: English */ }
+  return (text, vars) => fill(Object.prototype.hasOwnProperty.call(tab, String(text)) ? tab[String(text)] : String(text), vars);
 }
 
 /**

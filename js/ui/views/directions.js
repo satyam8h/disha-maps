@@ -6,7 +6,7 @@ import { h, ic, button, toast, shareLink, openModal, closeModal } from '../dom.j
 import { fetchRoutes, MODES, MODE_ORDER, RouteError, activeOptions, settingNames } from '../../routing.js';
 import { routeLink, linkStops } from '../../places.js';
 import { lockRoad, followRoad, sameRoad, judge } from '../../routelock.js';
-import { sliceLine } from '../../geo.js';
+import { sliceLine, haversine } from '../../geo.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../../format.js';
 import { isAbort } from '../../net.js';
 import { icon } from '../icons.js';
@@ -14,6 +14,7 @@ import { pill, skeletonRows, emptyState } from '../parts.js';
 import { routeOptions } from '../dialogs.js';
 import { setSetting, getRoadChoices, saveRoadChoice } from '../../storage.js';
 import { compareRoutes, differences, makeChoice, readChoice, planWithChoices } from '../../roadchoice.js';
+import { askLink, tipChoice, tipAge, OLD_DAYS, QUESTION_MAX } from '../../roadtip.js';
 import { t, tn, placeName } from '../../i18n.js';
 
 const SPEED = { walk: 1.35, bike: 4.4, drive: 11, moto: 10 }; // m/s, for the "≈" estimates
@@ -153,8 +154,24 @@ export default function directionsView(ctx, params) {
     s.choice = null;
   }
 
+  /**
+   * A road tip leads to one place. It stays with a new start or an added stop, but once the trip ends
+   * somewhere else (or is turned round) it no longer applies.
+   */
+  function dropTipIfElsewhere() {
+    if (!s.tip) return;
+    const end = s.waypoints[s.waypoints.length - 1];
+    const c = s.tip.coords[s.tip.coords.length - 1];
+    const target = s.tip.to || { lat: c[1], lon: c[0] };
+    if (!end || end.isMe || !Number.isFinite(end.lat) || haversine(end.lat, end.lon, target.lat, target.lon) > 300) {
+      s.tip = null;
+      ctx.map.setReference(null);
+    }
+  }
+
   function changed() {
     dropShared();
+    dropTipIfElsewhere();
     freshChoices();
     s.routes = [];
     s.selectedId = null;
@@ -263,6 +280,9 @@ export default function directionsView(ctx, params) {
         ? getRoadChoices().filter((c) => c.active !== false && c.mode === s.mode).map(readChoice).filter(Boolean)
         : [];
       const picks = s.picks || [];
+      // A road tip someone sent: joined to this trip whatever its start, for the way of travelling it is for.
+      const tip = s.tip && s.tip.mode === s.mode ? tipChoice(s.tip) : null;
+      if (tip) saved.unshift(tip);
       if (routes.length && (picks.length || saved.length)) {
         const base = routes[0];
         const res = await planWithChoices({ stops: wps.map((w) => ({ lat: w.lat, lon: w.lon })), mode: s.mode, options, lang: o.voiceLang, signal: mine.signal, routeFn: fetchRoutes, base, choices: [...saved, ...picks] });
@@ -280,7 +300,13 @@ export default function directionsView(ctx, params) {
             else if (choice.kind === 'block' && diff) r.avoids.push({ coords: sliceLine(res.before.coords, res.before.cum, diff.a.from, diff.a.to), pins: [{ lat: choice.lat, lon: choice.lon }] });
           }
           r.byChoice = true;
+          r.byTip = !!(tip && res.applied.some((x) => x.choice === tip));
           routes = [r, ...routes.filter((x) => differences(r, x).length > 0)];
+        }
+        if (tip) {
+          s.tip.state = res.applied.some((x) => x.choice === tip) || res.kept.includes(tip) ? 'used' : 'failed';
+          s.tip.reason = (res.failed.find((x) => x.choice === tip) || {}).reason || '';
+          if (s.tip.state === 'used' && !res.changed) { routes[0].keeps = [...(routes[0].keeps || []), tip.coords]; routes[0].byTip = true; }
         }
       }
       s.routes = routes;
@@ -306,7 +332,9 @@ export default function directionsView(ctx, params) {
   /** The shared road is drawn dotted while it is being checked, and when the route shown is not it. */
   function showReference() {
     const road = s.shared;
-    ctx.map.setReference(road && ['pending', 'unsure', 'different', 'unchecked'].includes(road.status) ? road.ref : null);
+    if (road && ['pending', 'unsure', 'different', 'unchecked'].includes(road.status)) ctx.map.setReference(road.ref);
+    else if (s.tip && (s.tip.state === 'failed' || s.tip.mode !== s.mode)) ctx.map.setReference(s.tip.coords);
+    else ctx.map.setReference(null);
   }
 
   /** Where each other route leaves the selected one and comes back. */
@@ -360,7 +388,8 @@ export default function directionsView(ctx, params) {
     else if (s.routes.length > 1 && r.distance === short) tags.append(h('span', { class: 'tag' }, t('Shortest')));
     if (r.hasToll) tags.append(h('span', { class: 'tag warn' }, t('Tolls')));
     if (r.hasFerry) tags.append(h('span', { class: 'tag warn' }, t('Ferry')));
-    if (r.byChoice) tags.append(h('span', { class: 'tag good' }, t('Your road choice')));
+    if (r.byTip) tags.append(h('span', { class: 'tag good' }, t('Road tip')));
+    else if (r.byChoice) tags.append(h('span', { class: 'tag good' }, t('Your road choice')));
     if (r.shared === 'same') tags.append(h('span', { class: 'tag good' }, t('Shared road')));
     if (r.shared === 'unsure') tags.append(h('span', { class: 'tag warn' }, t('Shared road, not confirmed')));
     const eta = fmtClock(new Date(Date.now() + r.duration * 1000));
@@ -457,12 +486,12 @@ export default function directionsView(ctx, params) {
       }
       // remembered choices (not the tap)
       const named = (c) => c.name || t('a road you saved');
-      for (const { choice } of ch.applied.filter((x) => !own(x))) {
+      for (const { choice } of ch.applied.filter((x) => !own(x) && !x.choice.force)) {
         const cmp = r && r.byChoice && !pick ? compareRoutes(ch.base, ch.route) : null;
         const words = choice.kind === 'keep' ? t('Using your saved road choice: {name}.', { name: named(choice) }) : t('Staying off a road you saved: {name}.', { name: named(choice) });
         out.push(notice('ok', `${words}${cmp ? ` ${differenceText(cmp, units)}` : ''}`, [h('button', { type: 'button', onClick: () => { s.useSaved = false; plan({ fit: false }); } }, t('Not this time'))]));
       }
-      for (const { choice, reason } of ch.failed.filter((x) => !own(x))) {
+      for (const { choice, reason } of ch.failed.filter((x) => !own(x) && !x.choice.force)) {
         const why = reason === 'unavailable' ? t('Routing isn’t responding right now.') : reason === 'noroute' ? t('There’s no route that way for this way of travelling.') : t('The router chose another road.');
         out.push(notice('warn', `${t('Your saved road choice “{name}” couldn’t be used on this trip.', { name: named(choice) })} ${why}`));
       }
@@ -482,6 +511,63 @@ export default function directionsView(ctx, params) {
       }
     }
     return out;
+  }
+
+  /** What became of a road tip someone sent, and what it says. */
+  function tipNotices() {
+    const tip = s.tip;
+    if (!tip) return [];
+    const out = [];
+    const modeName = (MODES[tip.mode] || MODES.drive).label;
+    if (tip.mode !== s.mode) {
+      out.push(notice('info', t('This road tip is for: {mode}.', { mode: modeName }), [h('button', { type: 'button', onClick: () => setMode(tip.mode) }, t('Use {mode}', { mode: modeName }))]));
+    } else if (tip.state === 'used') {
+      out.push(notice('ok', t('This route uses the road tip.')));
+    } else if (tip.state === 'failed') {
+      const why = tip.reason === 'unavailable' ? t('Routing isn’t responding right now.') : t('From here there may be no way to drive it in that direction.');
+      out.push(notice('warn', `${t('Disha couldn’t plan a route along the road tip from here.')} ${why} ${t('It’s drawn as a dotted line.')}`, [h('button', { type: 'button', onClick: () => plan({ fit: false }) }, t('Try again'))]));
+    }
+    const age = tipAge(tip.date);
+    if (age > OLD_DAYS) out.push(notice('warn', tn(age, 'This tip is {n} day old. Roads change, so check it before you go.', 'This tip is {n} days old. Roads change, so check it before you go.')));
+    if (tip.note) out.push(notice('info', t('Note from the sender: {note}', { note: tip.note })));
+    return out;
+  }
+
+  /** Ask someone who knows the place how to get there: the place and a question, never the start. */
+  function askSomeone() {
+    const dest = s.waypoints[s.waypoints.length - 1];
+    if (!dest || dest.isMe) return;
+    const name = placeName(dest.name) || dest.address || '';
+    const area = h('textarea', { class: 'field', rows: '3', maxlength: String(QUESTION_MAX), 'aria-label': t('Your question') });
+    area.value = name ? t('How should I get to {name}? If you know the best way in, please mark the road in Disha.', { name }) : t('What’s the best way to get here? If you know it, please mark the road in Disha.');
+    const go = () => {
+      const question = area.value.trim();
+      closeModal(true);
+      shareLink({ title: t('A question about the way'), text: question, url: askLink({ mode: s.mode, to: dest, name, question }, location.origin + location.pathname), withText: true });
+    };
+    openModal(h('div', null,
+      h('p', { class: 'modal-body' }, t('They get a link to the place and your question. Where you start from is not included.')),
+      area,
+      h('div', { class: 'modal-actions' },
+        h('button', { type: 'button', class: 'btn', onClick: () => closeModal(false) }, t('Cancel')),
+        h('button', { type: 'button', class: 'btn primary', onClick: go }, t('Send question')))), { title: t('Ask someone who knows') });
+  }
+
+  /** Send a road tip: the part of this route where it differs from the usual way, or any road marked. */
+  function shareTip() {
+    const dest = s.waypoints[s.waypoints.length - 1];
+    const r = selected();
+    let coords = null, extra = null;
+    const base = r && r.byChoice && s.choice ? s.choice.base : s.routes[0];
+    if (r && base && r !== base) {
+      const [d] = differences(base, r);
+      if (d) {
+        coords = sliceLine(r.coords, r.cum, d.b.from, d.b.to);
+        const cmp = compareRoutes(base, r);
+        extra = cmp ? cmp.b.time - cmp.a.time : null;
+      }
+    }
+    ctx.router.open('mark', { mode: s.mode, dest: dest && !dest.isMe ? { lat: dest.lat, lon: dest.lon, name: dest.name } : null, coords, extra });
   }
 
   /** What became of the road in the link this plan was opened from. */
@@ -618,9 +704,10 @@ export default function directionsView(ctx, params) {
     bodyHost.append(go);
     const sharedNote = sharedNotice();
     if (sharedNote) bodyHost.append(sharedNote);
+    for (const n of tipNotices()) bodyHost.append(n);
     for (const n of choiceNotices()) bodyHost.append(n);
     // With one way to go and nothing chosen, say so rather than invent an alternative.
-    if (s.routes.length === 1 && s.waypoints.length === 2 && !r.shared && !r.byChoice && r.provider === 'valhalla') {
+    if (s.routes.length === 1 && s.waypoints.length === 2 && !r.shared && !r.byChoice && !r.byTip && r.provider === 'valhalla') {
       bodyHost.append(notice('info', t('Disha found only one route for this trip.')));
     }
     if (s.mode === 'moto') bodyHost.append(h('div', { class: 'notice', style: { marginTop: '4px' } }, ic('info', { size: 20 }), h('span', null, t('Two-wheeler routes use scooter-friendly roads. Times are estimates.'))));
@@ -635,8 +722,11 @@ export default function directionsView(ctx, params) {
     const cards = h('div', { class: 'routes' });
     s.routes.forEach((x, i) => cards.append(routeCard(x, i)));
     bodyHost.append(cards);
+    const dest = s.waypoints[s.waypoints.length - 1];
     bodyHost.append(h('div', { class: 'choose-row' },
-      h('button', { type: 'button', class: 'btn sm', onClick: () => pickRoad() }, ic('route', { size: 16 }), t('Choose a road'))));
+      h('button', { type: 'button', class: 'btn sm', onClick: () => pickRoad() }, ic('route', { size: 16 }), t('Choose a road')),
+      dest && !dest.isMe ? h('button', { type: 'button', class: 'btn sm', onClick: () => askSomeone() }, ic('share', { size: 16 }), t('Ask someone who knows')) : null,
+      h('button', { type: 'button', class: 'btn sm', onClick: () => shareTip() }, ic('share', { size: 16 }), t('Send a road tip'))));
 
     const toggle = h('button', { type: 'button', class: 'setting', onClick: () => { stepsOpen = !stepsOpen; drawBody(); } },
       ic('route', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Steps')), h('div', { class: 's-sub' }, tn(r.steps.length, '{n} instruction', '{n} instructions'))), ic(stepsOpen ? 'chev-up' : 'chev-down', { size: 20 }));

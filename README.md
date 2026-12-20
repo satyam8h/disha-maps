@@ -140,6 +140,8 @@ MapLibre GL JS is loaded from jsDelivr (with an unpkg fallback). To remove that 
 | `?route=lat,lon;lat,lon&names=From\|To&mode=walk` | Directions; `mode` is `drive` (default), `moto`, `walk` or `bike`; up to 8 points |
 | `?route=me;lat,lon` | Directions from wherever the person opening the link is |
 | `?route=...&rr=1.…` | Directions on a kept road (see [Shared routes](#shared-routes)) |
+| `?tip=1.…&to=lat,lon&name=…&note=…` | A road tip (see [Road tips](#road-tips)); `to`, `name` and `note` are optional |
+| `?ask=1&to=lat,lon&name=…&question=…` | A question about the way to a place, opened as *Mark a road* |
 | `?q=coffee` | Search results |
 | `?go=home`, `?go=work`, `?go=parking` | Directions to your saved Home or Work, or a walk back to your parked car (these are the Android launcher shortcuts) |
 
@@ -155,12 +157,23 @@ A route link used to carry only the stops, so the person opening it got whicheve
 
 Editing the stops or the travel mode makes it a new plan and drops the shared road. A reroute during navigation can't keep it yet, and says so when it leaves it.
 
+## Road tips
+
+Often only the last part of a trip is hard: the right gate, the lane that is closed in the evening, the turn the router misses. Someone who knows the place can send that part as a road tip.
+
+- **Asking.** In Directions, *Ask someone who knows* sends a link with the place and your question. Where you start from is not in it.
+- **Answering.** The link opens *Mark a road*: tap where the tricky part starts, then where it ends (or *End at* the place). Disha draws the road between them, and a tap on another road makes it go that way instead. *Send a road tip* in Directions does the same for the part of your chosen route that differs from the usual way. Before anything is sent you see the exact stretch on the map and the exact message: the turns along it, how much longer or shorter it is than the router's own way (an estimate), the way of travelling, the date and your note, in English or Hindi.
+- **The link** (`?tip=…`) carries only that stretch of road, in the direction to take it, plus the way of travelling, the date, the time difference and, if the sender keeps them, where it leads and a short note. It carries no one's start or trip. Links are kept under 1,900 characters so the Android app can open them; a long road is simplified to fit, and a tip that still doesn't fit asks for a shorter note or a shorter part.
+- **Using it.** The reader sees the road with arrows, who it is for, how old it is (tips over 30 days old come with a warning) and the note. *Plan a route with this road* joins it to the reader's own start and checks that the route really uses it, in its direction. If it can't, Disha says so, draws the tip as a dotted line and shows the ordinary routes. A tip for driving isn't applied to walking or cycling, and Disha offers to switch. *Save for trips this way* keeps it as a road choice. *Open in Google Maps* hands over up to three points along the road as stops, after a warning that Google Maps may still take other roads between them.
+- **During navigation** guidance comes only from the route. The note is never spoken.
+
 ## Privacy
 
 - No account, no analytics, no cookies, no backend. Saved places, lists, recents and settings stay in your browser's `localStorage`.
 - Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); and the map area you view for nearby places and tiles.
 - Road choices (roads you chose to use or avoid) stay in `localStorage` on this device. They are never sent anywhere, except as points in the routing requests of trips they apply to, and "Clear all data" removes them.
 - A shared route link leaves out a start at "Your location" unless you choose to include it. A link that keeps the road (`rr`) contains the road itself, start included, so anyone it is forwarded to can see it.
+- A road tip contains the stretch of road, the date and anything the sender adds (the place, a note). A question contains the place and the question. Neither contains anyone's start, but anyone a link is forwarded to can read it, so don't put codes or private details in notes.
 - Weather and air quality (on by default, off in Settings) ask Open-Meteo about the middle of the map. The coordinates are rounded to a 0.1 degree grid, about 11 km, before they are sent, so the service never sees the exact spot.
 - Your parked car is stored only on the device, in `localStorage`, and removed by "Clear all data".
 - Voice search: Disha never records or keeps audio. The listening is done by the phone's speech service in the Android app and by the browser's speech service in a browser, and those may send the audio to their maker (Chrome and most Android phones use Google's). What they hear comes back as text, and that text is searched like anything you type.
@@ -181,12 +194,13 @@ js/
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine
   routelock.js        keeping a chosen road in a share link, and checking it when the link opens
   roadchoice.js       comparing routes, roads to use or avoid, and keeping to them when rerouting
+  roadtip.js          road tips and questions: the link format, the message, the Google Maps hand-off
   plainmap.js         the simple map for phones that can't draw the full one
   geoloc.js, storage.js, pwa.js, net.js, format.js, geo.js, olc.js, openinghours.js, kinds.js
   weather.js, parking.js, trip.js, startview.js, voicesearch.js  weather and air quality, parked car, arrival message, where to open, voice search
   i18n.js, i18n-hi.js  interface language: t() and the Hindi table
   ui/                 bottom sheet, router, search UI, navigation UI, voice, dialogs
-  ui/views/           explore, results, place, directions, saved, settings, layers
+  ui/views/           explore, results, place, directions, saved, settings, layers, tip, mark
 android/              Android app (WebView wrapper) built by GitHub Actions
 android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
@@ -202,7 +216,7 @@ No framework, no bundler. Dynamic text is always inserted with `textContent`, be
 npm test        # unit tests on Node's built-in runner (Node 22 in CI), no dependencies
 ```
 
-The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine (including arrival cases replayed from product research: a parallel road, a GPS jump, a loop past the end), kept roads in links (two different chosen roads to one place must each reopen on their own road or be reported as different, never falsely confirmed), road choices (where routes differ, turns and time in that part, choices that apply only in their direction, rejoining a kept road only going forward), map style patching, parked-car storage, weather and air-quality parsing, voice search, the arrival message, where the map opens, the helpers the Android app calls into for voice and location, and the translations (every sentence passed to `t()` has a Hindi entry, `{placeholders}` match, no entry is left behind after a wording change, and Hindi search words work).
+The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine (including arrival cases replayed from product research: a parallel road, a GPS jump, a loop past the end), kept roads in links (two different chosen roads to one place must each reopen on their own road or be reported as different, never falsely confirmed), road choices (where routes differ, turns and time in that part, choices that apply only in their direction, rejoining a kept road only going forward), road tips (the link carries no start, survives damage checks, stays short enough for the Android app even with Hindi, joins a reader starting elsewhere, and is never driven the wrong way), map style patching, parked-car storage, weather and air-quality parsing, voice search, the arrival message, where the map opens, the helpers the Android app calls into for voice and location, and the translations (every sentence passed to `t()` has a Hindi entry, `{placeholders}` match, no entry is left behind after a wording change, and Hindi search words work).
 
 There is also a headless browser smoke test:
 
@@ -210,7 +224,7 @@ There is also a headless browser smoke test:
 node tests/ui/smoke.mjs      # needs Playwright and Chrome; set CHROME_PATH if Chrome is elsewhere
 ```
 
-It drives the real UI through search, places, directions, navigation, saving, parking, weather, voice search, the Android hooks, settings, the Hindi interface (including a scan for any English left on each screen, and a 320 px wide phone) and layout checks on phone and desktop sizes. To stay deterministic it swaps MapLibre for a small stub and mocks every online service, so it verifies logic, flows and layout, not how the real map renders and not how the live services behave. Screenshots are written to `$SHOTS` (default `./screenshots`).
+It drives the real UI through search, places, directions, navigation, shared roads, road choices, road tips (asking, marking, sending, opening and using one), saving, parking, weather, voice search, the Android hooks, settings, the Hindi interface (including a scan for any English left on each screen, and a 320 px wide phone) and layout checks on phone and desktop sizes. To stay deterministic it swaps MapLibre for a small stub and mocks every online service, so it verifies logic, flows and layout, not how the real map renders and not how the live services behave. Screenshots are written to `$SHOTS` (default `./screenshots`).
 
 ## Adding or fixing a language
 

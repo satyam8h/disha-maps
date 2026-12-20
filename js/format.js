@@ -1,11 +1,13 @@
 import { t, formatLocale } from './i18n.js';
+
+const tr = t;
 // Formatting helpers for distances, durations and clock times. Pure functions.
 
 const FT_PER_M = 3.28084;
 const M_PER_MILE = 1609.344;
 
-/** "350 m", "3.2 km", "24 km", "300 ft", "1.4 mi". */
-export function fmtDistance(m, units = 'metric') {
+/** "350 m", "3.2 km", "24 km", "300 ft", "1.4 mi". `t` can be another language's (a message). */
+export function fmtDistance(m, units = 'metric', t = tr) {
   if (!Number.isFinite(m)) return '';
   m = Math.max(0, m);
   if (units === 'imperial') {

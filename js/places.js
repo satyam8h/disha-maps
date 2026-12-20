@@ -10,6 +10,7 @@ import { haversine } from './geo.js';
 import { parseOpeningHours } from './openinghours.js';
 import { escapeHTML } from './format.js';
 import { parseRoad } from './routelock.js';
+import { parseTipParams } from './roadtip.js';
 import { t } from './i18n.js';
 
 const detailCache = new Cache(60, 15 * 60 * 1000);
@@ -274,7 +275,7 @@ export function linkStops(waypoints) {
   return waypoints.map((w) => ({ lat: +(+w.lat).toFixed(6), lon: +(+w.lon).toFixed(6) }));
 }
 
-/** Read the page's query string into a plan: { place?, route?, q?, go? }. */
+/** Read the page's query string into a plan: { place?, route?, q?, go?, tip?, ask? }. */
 export function parseLinkParams(search) {
   const p = new URLSearchParams(search);
   const out = {};
@@ -300,6 +301,7 @@ export function parseLinkParams(search) {
   }
   if (p.get('q')) out.q = p.get('q').slice(0, 200);
   if (['home', 'work', 'parking'].includes(p.get('go'))) out.go = p.get('go');
+  Object.assign(out, parseTipParams(p)); // road tips and questions (roadtip.js)
   return out;
 }
 

@@ -1234,7 +1234,7 @@ try {
 
     // English that is data and not interface: names from the fixtures, the services' own names and
     // units. Any other Latin word on screen in Hindi is a sentence that was never translated.
-    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
+    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
     const leftovers = (page, { skip = '' } = {}) => page.evaluate(([dataSrc, skipSel]) => {
       const data = new RegExp(dataSrc, 'gi');
       const out = new Set();
@@ -1538,6 +1538,42 @@ try {
         await shot(page, '45-hindi-arrived');
       });
       assert.deepEqual(o.errors, []);
+      await o.context.close();
+    }
+
+    // ---- road tips in Hindi ----
+    {
+      const o = await fresh(browser, base, { locale: 'hi-IN' });
+      const page = o.page;
+      // Links made in the page: a two-wheeler tip along the other road to Cubbon Park, shared 40 days
+      // ago with a note, and a question about the way there.
+      const links = await page.evaluate(async () => {
+        const { tipLink, tipPath, askLink } = await import('/js/roadtip.js');
+        const coords = [[77.5946, 12.9716], [77.5946, 12.9763], [77.5929, 12.9763]];
+        const to = { lat: 12.9763, lon: 77.5929 };
+        const tip = new URL(tipLink({ tip: { mode: 'moto', date: new Date(Date.now() - 40 * 86400000), extra: 180, path: tipPath(coords) }, to, name: 'Cubbon Park', note: 'गेट 2 से जाएँ' }, `${location.origin}/`)).search;
+        const ask = new URL(askLink({ mode: 'moto', to, name: 'Cubbon Park', question: 'मैं Cubbon Park कैसे पहुँचूँ?' }, `${location.origin}/`)).search;
+        return { tip, ask };
+      });
+      await step('a road tip in Hindi: every word on the screen, the old-tip warning, and the tip used on the way', async () => {
+        assert.equal(await page.evaluate((q) => window.dishaOpenLink(q), links.tip), true);
+        await page.locator('#panel .tip-facts').waitFor({ timeout: 5000 });
+        const t = await hiText(page);
+        for (const want of [HI['Note from the sender'], 'गेट 2 से जाएँ', 'यह सलाह 40 दिन पुरानी है।', 'सामान्य रास्ते से लगभग 3 मिनट ज़्यादा (अनुमान)।']) assert.ok(t.includes(want), `missing "${want}" in ${t}`);
+        await noEnglish(page, 'the road tip');
+        await shot(page, '75-hindi-road-tip');
+        await page.locator('#panel .btn.primary', { hasText: HI['Plan a route with this road'] }).click();
+        await page.locator('#panel .notice', { hasText: HI['This route uses the road tip.'] }).waitFor({ timeout: 10000 });
+        assert.ok((await hiText(page)).includes(HI['Note from the sender: {note}'].replace('{note}', 'गेट 2 से जाएँ')));
+      });
+      await step('a question in Hindi opens "mark a road" in Hindi', async () => {
+        assert.equal(await page.evaluate((q) => window.dishaOpenLink(q), links.ask), true);
+        await page.locator('#panel .mark-step').waitFor({ timeout: 5000 });
+        const t = await hiText(page);
+        assert.ok(t.includes(HI['Their question']) && t.includes('मैं Cubbon Park कैसे पहुँचूँ?'), t);
+        await noEnglish(page, 'mark a road');
+        assert.deepEqual(o.errors, []);
+      });
       await o.context.close();
     }
 
@@ -1982,6 +2018,155 @@ try {
         await page.locator('#panel .steps').waitFor({ timeout: 3000 });
         assert.match(await text(page, '#panel .steps'), /Turn (left|right) onto/);
         await shot(page, '70-simple-map');
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+  }
+
+  // ============================================================================================
+  console.log('\nRoad tips: ask someone who knows, mark a road, send it, use it');
+  {
+    const BRIDGE = `window.__shared = []; window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return null; }; window.DishaAndroid = { keepAwake() {}, setBars() {}, navActive() {}, share(title, text) { window.__shared.push([title, text]); } };`;
+    const lastShared = async (page, n) => { await page.waitForFunction((k) => window.__shared.length === k, n, { timeout: 5000 }); return page.evaluate((k) => window.__shared[k - 1], n); };
+    const urlIn = (text) => text.split('\n').pop();
+    let askUrl = '', tipUrl = '';
+    {
+      const o = await fresh(browser, base, { init: BRIDGE });
+      const page = o.page;
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      await step('asking someone who knows sends the place and the question, never where you start', async () => {
+        await page.locator('#panel .choose-row button', { hasText: 'Ask someone who knows' }).click();
+        await page.locator('#modal textarea').waitFor({ timeout: 3000 });
+        assert.match(await page.locator('#modal textarea').inputValue(), /^How should I get to Cubbon Park\?/);
+        await page.locator('#modal .btn.primary', { hasText: 'Send question' }).click();
+        const [, text] = await lastShared(page, 1);
+        askUrl = urlIn(text);
+        const q = new URL(askUrl).searchParams;
+        assert.deepEqual([q.get('ask'), q.get('name')], ['1', 'Cubbon Park']);
+        assert.ok(!askUrl.includes(fx.CENTER.lat.toFixed(4)), `the start is in the question: ${askUrl}`);
+      });
+      await step('the part of a chosen route where it differs can be sent as a road tip, checked before sending', async () => {
+        await page.locator('#panel .route', { hasText: 'Richmond Road' }).click();
+        await page.locator('#panel .choose-row button', { hasText: 'Send a road tip' }).click();
+        await page.locator('#panel .tip-preview').waitFor({ timeout: 8000 });
+        const preview = await text(page, '#panel .tip-preview');
+        assert.match(preview, /^Road tip for getting to Cubbon Park: take this way for /);
+        assert.match(preview, /\(estimate\)\./);
+        await page.locator('#panel textarea').fill('Use the side gate after 6 pm.');
+        await page.waitForFunction(() => document.querySelector('#panel .tip-preview')?.textContent.includes('Note: Use the side gate after 6 pm.'), null, { timeout: 3000 });
+        await shot(page, '71-send-road-tip');
+        await page.locator('#panel .segmented button', { hasText: 'हिन्दी' }).click();
+        await page.waitForFunction(() => /पहुँचने की सलाह/.test(document.querySelector('#panel .tip-preview')?.textContent || ''), null, { timeout: 8000 });
+        await page.locator('#panel .segmented button', { hasText: 'English' }).click();
+        await page.waitForFunction(() => /^Road tip/.test(document.querySelector('#panel .tip-preview')?.textContent || ''), null, { timeout: 8000 });
+        await page.locator('#panel .btn.primary', { hasText: 'Send road tip' }).click();
+        const [title, body] = await lastShared(page, 2);
+        assert.equal(title, 'Road tip');
+        tipUrl = urlIn(body);
+        const q = new URL(tipUrl).searchParams;
+        assert.match(q.get('tip'), /^1\.drive\.\d{8}\.-?\d+\.[A-Za-z0-9_-]+$/);
+        assert.equal(q.get('name'), 'Cubbon Park');
+        assert.equal(q.get('note'), 'Use the side gate after 6 pm.');
+        assert.equal(q.get('route'), null);
+        assert.ok(body.startsWith('Road tip for getting to Cubbon Park'), body);
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+    if (askUrl) {
+      const u = new URL(askUrl);
+      const o = await open(browser, base, { path: `/${u.search}`, init: BRIDGE });
+      await waitBoot(o.page); await settle(o.page, 500);
+      const page = o.page;
+      await step('a question opens as "mark a road": the question, the place, and nothing about the asker', async () => {
+        assert.equal(await view(page), 'mark');
+        assert.ok((await text(page, '#panel-scroll')).includes('How should I get to Cubbon Park?'));
+        await page.locator('#panel .btn.primary', { hasText: 'Mark the start' }).click();
+        await page.locator('.map-banner', { hasText: 'tricky part starts' }).waitFor({ timeout: 3000 });
+        await settle(page, 450); // the sheet has moved down out of the way
+        // a spot above the park on the screen, in the open part of the map between the banner and the sheet
+        const box = await page.locator('#map').boundingBox();
+        const pt = { x: box.x + box.width * 0.4, y: box.y + box.height * 0.3 };
+        assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [pt.x, pt.y]), 'CANVAS', 'the spot is covered');
+        await page.mouse.click(pt.x, pt.y);
+        await page.locator('#panel .btn', { hasText: 'End at Cubbon Park' }).waitFor({ timeout: 5000 });
+        assert.equal(await page.evaluate(() => document.getElementById('panel').dataset.snap), 'half', 'the next step is hidden under a lowered sheet');
+        await page.locator('#panel .btn', { hasText: 'End at Cubbon Park' }).click();
+        await page.locator('#panel .tip-preview').waitFor({ timeout: 8000 });
+        const t = await text(page, '#panel-scroll');
+        assert.ok(t.includes('Is this the road?'));
+        assert.ok(!/\bnull\b|undefined|NaN/.test(t), `stray text in: ${t}`);
+        assert.ok(!/usual way/.test(await text(page, '#panel .tip-preview')), 'a time comparison with nothing compared');
+        await shot(page, '72-mark-a-road');
+        await page.locator('#panel .btn.primary', { hasText: 'Send road tip' }).click();
+        const [, body] = await lastShared(page, 1);
+        assert.match(new URL(urlIn(body)).searchParams.get('tip') || '', /^1\.drive\./);
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+    if (tipUrl) {
+      const u = new URL(tipUrl);
+      const o = await open(browser, base, { path: `/${u.search}`, init: BRIDGE });
+      await waitBoot(o.page); await settle(o.page, 500);
+      const page = o.page;
+      await step('a road tip opens with its direction, who it is for, its age, the time as an estimate and the note', async () => {
+        assert.equal(await view(page), 'tip');
+        const t = await text(page, '#panel-scroll');
+        for (const want of ['Road tip for Cubbon Park', 'For: Drive', '(estimate)', 'Shared', 'Use the side gate after 6 pm.', 'While you drive, Disha gives only its own directions']) assert.ok(t.includes(want), `missing "${want}" in ${t}`);
+        assert.ok(!/\bnull\b|undefined/.test(t), `stray text in: ${t}`);
+        const drawn = await page.evaluate(() => window.__stub.log.filter(([n]) => n === 'setData:d-route').pop());
+        assert.ok(drawn && drawn[1] > 0, 'the road is not drawn');
+        await shot(page, '73-road-tip');
+      });
+      await step('Google Maps is offered only with a warning that it may pick other roads', async () => {
+        await page.locator('#panel .btn', { hasText: 'Open in Google Maps' }).click();
+        await page.locator('#modal', { hasText: 'may still choose other roads' }).waitFor({ timeout: 3000 });
+        await page.locator('#modal .btn.primary', { hasText: 'Open Google Maps' }).click();
+        await page.waitForFunction(() => window.__opened.length === 1, null, { timeout: 3000 });
+        const g = new URL(await page.evaluate(() => window.__opened[0]));
+        assert.equal(g.searchParams.get('travelmode'), 'driving');
+        assert.ok(g.searchParams.get('waypoints').split('|').length <= 3);
+      });
+      await step('planning with the tip joins it to your own start and checks the route uses it', async () => {
+        await page.locator('#panel .btn.primary', { hasText: 'Plan a route with this road' }).click();
+        await page.locator('#panel .notice', { hasText: 'This route uses the road tip' }).waitFor({ timeout: 10000 });
+        const card = await page.locator('#panel .route').first().innerText();
+        assert.ok(card.includes('Road tip') && card.includes('Richmond Road'), card);
+        assert.ok((await text(page, '#panel-scroll')).includes('Note from the sender: Use the side gate after 6 pm.'));
+        await shot(page, '74-road-tip-used');
+      });
+      await step('the tip is for its way of travelling: another one says so and offers to switch back', async () => {
+        await page.locator('#panel .mode[title="Walk"]').click();
+        await page.locator('#panel .notice', { hasText: 'This road tip is for: Drive.' }).waitFor({ timeout: 8000 });
+        await page.locator('#panel .notice button', { hasText: 'Use Drive' }).click();
+        await page.locator('#panel .notice', { hasText: 'This route uses the road tip' }).waitFor({ timeout: 10000 });
+        assert.deepEqual(o.errors, []);
+      });
+      await step('turned round, the trip no longer ends where the tip leads, so the tip is dropped', async () => {
+        await page.locator('#panel .wp-swap').click();
+        await page.waitForFunction(() => window.__disha.dir.status === 'ready' && !window.__disha.dir.tip, null, { timeout: 10000 });
+        const t = await text(page, '#panel-scroll');
+        assert.ok(!/uses the road tip|This road tip is for|Note from the sender|couldn’t plan a route along the road tip/.test(t), t);
+        assert.equal(await page.evaluate(() => window.__disha.dir.routes.some((r) => r.byTip)), false);
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+    if (tipUrl) {
+      // An old tip: the same road, shared 60 days ago.
+      const u = new URL(tipUrl);
+      const parts = u.searchParams.get('tip').split('.');
+      const old = new Date(Date.now() - 60 * 86400000);
+      parts[2] = `${old.getFullYear()}${String(old.getMonth() + 1).padStart(2, '0')}${String(old.getDate()).padStart(2, '0')}`;
+      u.searchParams.set('tip', parts.join('.'));
+      const o = await open(browser, base, { path: `/${u.search}` });
+      await waitBoot(o.page); await settle(o.page, 500);
+      await step('an old tip warns that roads change', async () => {
+        assert.match(await text(o.page, '#panel-scroll'), /This tip is (59|60|61) days old\. Roads change/);
         assert.deepEqual(o.errors, []);
       });
       await o.context.close();

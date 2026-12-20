@@ -15,6 +15,8 @@ import placeView from './ui/views/place.js';
 import directionsView, { toWaypoint } from './ui/views/directions.js';
 import saved from './ui/views/saved.js';
 import settingsView from './ui/views/settings.js';
+import tipView from './ui/views/tip.js';
+import markView from './ui/views/mark.js';
 import { h, ic, toast, closeModal, isDesktopLayout, frameThrottle } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { CATEGORIES, GROUP_COLORS } from './kinds.js';
@@ -153,6 +155,8 @@ export async function initApp() {
   ctx.router.register('directions', directionsView);
   ctx.router.register('saved', saved);
   ctx.router.register('settings', settingsView);
+  ctx.router.register('tip', tipView);
+  ctx.router.register('mark', markView);
 
   ctx.search = new SearchUI(ctx);
   ctx.navigator = new Navigator(ctx);
@@ -174,7 +178,8 @@ export async function initApp() {
     ctx.search.setText(name === 'place' && place ? placeName(place.name) : '');
     const active = name === 'results' ? inst.categoryId : null;
     for (const [id, el] of chipEls) el.classList.toggle('on', id === active);
-    if (name !== 'directions' && !ctx.navActive) ctx.setTopVisible(true);
+    // These screens have their own header and hide the search bar themselves (a tap there would leave them).
+    if (!['directions', 'tip', 'mark'].includes(name) && !ctx.navActive) ctx.setTopVisible(true);
     if (name !== 'place') ctx.state.place = null;
     ctx.panel.apply(true); // keep camera insets in step with the new snap
   };
@@ -249,7 +254,7 @@ export async function initApp() {
     ctx.openCategory(cat);
   };
 
-  ctx.directionsTo = (to, { autoStart = false, from = null, mode = null } = {}) => {
+  ctx.directionsTo = (to, { autoStart = false, from = null, mode = null, tip = null } = {}) => {
     const fix = ctx.loc.last;
     let origin;
     if (from) origin = toWaypoint(from);
@@ -260,6 +265,7 @@ export async function initApp() {
       waypoints: [origin, to ? toWaypoint(to) : null],
       mode: mode || getSettings().mode || 'drive',
       routes: [], selectedId: null, status: 'idle', est: {}, autoStart: !!autoStart,
+      tip, // a road tip to join to this trip (roadtip.js)
     };
     if (autoStart) ctx.navigator.voice.unlock();
     const replace = ctx.router.viewName === 'directions';
@@ -332,11 +338,11 @@ export async function initApp() {
   }
 
   let mapPick = null;
-  ctx.pickOnMap = ({ title, onPick }) => {
+  ctx.pickOnMap = ({ title, onPick, onCancel = null }) => {
     mapPick = onPick;
     ctx.panel.setSnap('peek');
     showBanner(h('div', { class: 'map-banner', role: 'status' }, ic('crosshair', { size: 18 }), h('span', null, title || t('Tap a spot on the map')),
-      h('button', { type: 'button', class: 'quiet', onClick: () => endPick() }, t('Cancel'))));
+      h('button', { type: 'button', class: 'quiet', onClick: () => { endPick(); if (onCancel) onCancel(); } }, t('Cancel'))));
   };
   function endPick() { mapPick = null; hideBanner(); ctx.panel.apply(true); }
 
@@ -569,7 +575,7 @@ export async function initApp() {
   window.dishaOpenLink = (search) => {
     if (typeof search !== 'string' || search.length > 2000) return false;
     const plan = parseLinkParams(search);
-    if (!plan.place && !plan.route && !plan.q && !plan.go) return false;
+    if (!plan.place && !plan.route && !plan.q && !plan.go && !plan.tip && !plan.ask) return false;
     if (ctx.navActive) { toast(t('Finish navigation first, then open that location again.'), { ms: 5000 }); return true; }
     closeModal();
     openFromLink(ctx, search);
@@ -593,9 +599,13 @@ export async function initApp() {
 
 async function openFromLink(ctx, search = location.search) {
   const plan = parseLinkParams(search);
-  if (!plan.place && !plan.route && !plan.q && !plan.go) return false;
+  if (!plan.place && !plan.route && !plan.q && !plan.go && !plan.tip && !plan.ask) return false;
   try {
-    if (plan.route) {
+    if (plan.tip) {
+      ctx.router.open('tip', { tip: plan.tip });
+    } else if (plan.ask) {
+      ctx.router.open('mark', { ask: plan.ask, mode: plan.ask.mode, dest: { ...plan.ask.to, name: plan.ask.name } });
+    } else if (plan.route) {
       // "me" as the start: from wherever the person opening the link is (the sender kept their own
       // position out of it), as when tapping Directions on a place.
       const here = () => (ctx.loc.supported && ctx.loc.state !== 'denied' ? { isMe: true, lat: NaN, lon: NaN, name: 'Your location', kind: 'generic' } : null);

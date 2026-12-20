@@ -374,7 +374,9 @@ export async function planWithChoices({ stops, mode, options, lang, signal, rout
   // 1. remembered choices, against the ordinary route
   const needs = [], kept = [], skipped = [];
   for (const c of remembered) {
-    const st = checkChoice(c, base);
+    // A road tip is joined to the trip wherever it starts ("force"); other choices only where the
+    // trip comes that way.
+    const st = c.force ? (contains(base, c.coords) ? 'kept' : 'needs') : checkChoice(c, base);
     if (st === 'needs') needs.push(c);
     else if (st === 'kept') kept.push(c);
     else skipped.push(c);
