@@ -94,7 +94,17 @@ try {
       await settle(page, 400);
     });
     await step('a camera that failed its last check is drawn greyed, not hidden', async () => {
+      await jump(page, 77.64, 12.96, 14);
+      await page.locator('#map .mk-cam.bad').first().waitFor({ timeout: 5000 });
       assert.equal(await page.locator('#map .mk-cam.bad').count(), 1);
+    });
+    await step('markers are drawn for the screen and around it, not for the whole square', async () => {
+      // at zoom 16 on MG Road the far cameras (Hebbal, 2 km north; Silk Board, 6 km south) are not drawn
+      await jump(page, 77.6003, 12.9752, 16);
+      await page.locator('#map .mk-cam[aria-label^="MG Road Junction"]').waitFor({ timeout: 5000 });
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Hebbal"], #map .mk-cam[aria-label^="Silk Board"]').count(), 0);
+      await jump(page, 77.5946, 12.9716, 13);
+      await page.locator('#map .mk-cam[aria-label^="MG Road Junction"]').waitFor({ timeout: 5000 });
     });
     await step('tapping a camera marker opens it', async () => {
       const el = page.locator('#map .mk-cam[aria-label^="MG Road Junction"]');
