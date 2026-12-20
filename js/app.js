@@ -86,6 +86,7 @@ export async function initApp() {
 
   // ---- controls icons ----
   $('#c-layers').innerHTML = icon('layers', { size: 22 });
+  $('#c-live').innerHTML = icon('live', { size: 22 });
   $('#c-zin').innerHTML = icon('plus', { size: 22 });
   $('#c-zout').innerHTML = icon('minus', { size: 22 });
   $('#c-compass').innerHTML = `<span class="needle">${icon('navigate', { size: 22, sw: 1.6 })}</span>`;
@@ -158,6 +159,28 @@ export async function initApp() {
   ctx.router.register('tip', tipView);
   ctx.router.register('mark', markView);
 
+  // Disha Live (public cameras) is loaded the first time it is opened.
+  let liveMod = null;
+  const ensureLive = async () => {
+    if (!liveMod) {
+      const mod = await import('./live/index.js');
+      mod.setupLive(ctx);
+      liveMod = mod;
+    }
+    return liveMod;
+  };
+  ctx.router.register('live', (c, p) => liveMod.liveView(c, p));
+  ctx.router.register('camera', (c, p) => liveMod.cameraView(c, p));
+  ctx.openLive = async () => {
+    if (ctx.navActive) { toast(t('Camera views are off while you navigate.')); return; }
+    try { await ensureLive(); } catch (e) { console.warn(e); toast(t('Couldn’t open live cameras. Check your connection.')); return; }
+    if (ctx.router.viewName !== 'live') ctx.router.open('live', {});
+  };
+  ctx.openCamera = async (target) => {
+    try { await ensureLive(); } catch (e) { console.warn(e); toast(t('Couldn’t open live cameras. Check your connection.')); return; }
+    ctx.router.open('camera', target);
+  };
+
   ctx.search = new SearchUI(ctx);
   ctx.navigator = new Navigator(ctx);
 
@@ -181,6 +204,8 @@ export async function initApp() {
     // These screens have their own header and hide the search bar themselves (a tap there would leave them).
     if (!['directions', 'tip', 'mark'].includes(name) && !ctx.navActive) ctx.setTopVisible(true);
     if (name !== 'place') ctx.state.place = null;
+    liveMod?.onView(ctx, name);
+    $('#c-live').classList.toggle('on', name === 'live' || name === 'camera');
     ctx.panel.apply(true); // keep camera insets in step with the new snap
   };
 
@@ -450,6 +475,10 @@ export async function initApp() {
 
   // ---- controls ----
   $('#c-layers').addEventListener('click', () => openLayers(ctx));
+  $('#c-live').addEventListener('click', () => {
+    if (ctx.router.viewName === 'live' || ctx.router.viewName === 'camera') ctx.router.home();
+    else ctx.openLive();
+  });
   $('#c-zin').addEventListener('click', () => map.zoomBy(1));
   $('#c-zout').addEventListener('click', () => map.zoomBy(-1));
   $('#c-compass').addEventListener('click', () => map.resetNorth());
@@ -593,7 +622,7 @@ export async function initApp() {
   window.dishaOpenLink = (search) => {
     if (typeof search !== 'string' || search.length > 2000) return false;
     const plan = parseLinkParams(search);
-    if (!plan.place && !plan.route && !plan.q && !plan.go && !plan.tip && !plan.ask) return false;
+    if (!plan.place && !plan.route && !plan.q && !plan.go && !plan.tip && !plan.ask && !plan.cam) return false;
     if (ctx.navActive) { toast(t('Finish navigation first, then open that location again.'), { ms: 5000 }); return true; }
     closeModal();
     openFromLink(ctx, search);
@@ -617,9 +646,13 @@ export async function initApp() {
 
 async function openFromLink(ctx, search = location.search) {
   const plan = parseLinkParams(search);
-  if (!plan.place && !plan.route && !plan.q && !plan.go && !plan.tip && !plan.ask) return false;
+  if (!plan.place && !plan.route && !plan.q && !plan.go && !plan.tip && !plan.ask && !plan.cam) return false;
   try {
-    if (plan.tip) {
+    if (plan.cam) {
+      // a shared camera: show its spot at once, then the camera when the catalogue answers
+      ctx.map.jumpTo([plan.cam.lon, plan.cam.lat], 13);
+      await ctx.openCamera({ id: plan.cam.id, lat: plan.cam.lat, lon: plan.cam.lon, fly: true });
+    } else if (plan.tip) {
       ctx.router.open('tip', { tip: plan.tip });
     } else if (plan.ask) {
       ctx.router.open('mark', { ask: plan.ask, mode: plan.ask.mode, dest: { ...plan.ask.to, name: plan.ask.name } });

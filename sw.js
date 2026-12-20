@@ -10,7 +10,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'hfb72397b3b';
+const VERSION = 'h46ddbec298';
 const SHELL = `disha-shell-${VERSION}`;
 const MAPFILES = `disha-map-${VERSION}`;
 const TILES = `disha-tiles-${VERSION}`;
@@ -28,6 +28,8 @@ const APP_FILES = [
   'js/ui/voice.js', 'js/ui/search-ui.js', 'js/ui/nav.js', 'js/ui/weather.js',
   'js/ui/views/explore.js', 'js/ui/views/results.js', 'js/ui/views/place.js', 'js/ui/views/directions.js', 'js/ui/views/tip.js', 'js/ui/views/mark.js',
   'js/ui/views/saved.js', 'js/ui/views/settings.js', 'js/ui/views/layers.js',
+  'js/live/data.js', 'js/live/keep.js', 'js/live/catalog.js', 'js/live/layer.js', 'js/live/player.js', 'js/live/index.js',
+  'js/ui/views/live.js', 'js/ui/views/camera.js',
 ];
 
 const MAPLIBRE = [

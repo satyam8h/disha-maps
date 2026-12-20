@@ -69,7 +69,20 @@ async function installMocks(context, state) {
     const fail = (key) => state.fail[key] && state.fail[key] > 0 && (state.fail[key]--, true);
     if (state.delay) await new Promise((r) => setTimeout(r, state.delay));
 
+    if (/jsdelivr|unpkg/.test(host) && url.pathname.includes('/hls.js@')) return fail('hlsjs') ? route.abort() : route.fulfill({ contentType: 'text/javascript', headers: cors, body: fx.FAKE_HLS });
     if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.js')) return fail('maplib') ? route.abort() : route.fulfill({ contentType: 'text/javascript', body: STUB_JS });
+    // Disha Live: the camera catalogue site and the cameras themselves
+    if (host === 'satyam8h.github.io' && url.pathname.startsWith('/disha-live-data/v1/')) {
+      if (fail('live')) return json({ error: 'down' }, 503);
+      const rest = url.pathname.slice('/disha-live-data/v1/'.length);
+      if (rest === 'index.json') return json(fx.liveIndex());
+      const m = /^tiles\/(\d+_\d+)\.json$/.exec(rest);
+      const cams = m && fx.liveCameras()[m[1]];
+      return cams ? json({ build: 'test1', cell: m[1], cameras: cams }) : json({ error: 'not found' }, 404);
+    }
+    if (host === 'cams.example' && url.pathname.endsWith('.mp4')) return route.fulfill({ status: 404, body: 'gone' });
+    if (host === 'stream.example') return route.fulfill({ status: 404, headers: cors, body: '' });
+    if (host === 'www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>player</title><body style="background:#000;color:#fff">YouTube player</body>' });
     if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.css')) return route.fulfill({ contentType: 'text/css', body: MAPLIBRE_CSS });
     if (host === 'tiles.openfreemap.org') return fail('style') ? route.fulfill({ status: 503, body: 'down' }) : json(fx.LIBERTY_STYLE());
     if (host === 'photon.komoot.io') {

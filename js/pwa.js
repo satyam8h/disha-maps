@@ -5,7 +5,10 @@ const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.
 
 export function setupPWA() {
   // Only on https: the worker would otherwise serve stale files while developing on localhost.
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // A preview copy (<meta name="disha-no-sw">) shares the installed app's web address, so it must
+  // not install its own worker: the two would clear each other's saved files.
+  const preview = !!document.querySelector('meta[name="disha-no-sw"]');
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !preview) {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline mode unavailable', e));
   }
   return {
