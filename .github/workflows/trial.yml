@@ -1,0 +1,43 @@
+name: Camera catalogue trial run
+
+# A one-off check of the Disha Live catalogue builder against the real providers, before its own
+# repository (disha-live-data) exists. Nothing is published: the output is kept as a run artifact.
+on:
+  push:
+    branches: [live-data-trial]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        env:
+          RETRY_MS: '1'
+      - name: Build with a full check of every camera
+        env:
+          FULL_CHECK: '1'
+        run: node builder/run.mjs 2>&1 | tee build.log
+      - name: Summary
+        if: always()
+        run: |
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          node -e "const r=require('./_site/v1/report.json'); console.log(JSON.stringify({totals:r.totals, sources:r.sources.map(s=>({id:s.id,status:s.status,error:s.error,rows:s.rows,published:s.published,classes:s.classes,warnings:s.warnings}))},null,1))" >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: catalogue
+          path: |
+            _site/v1/report.json
+            _site/v1/index.json
+            build.log
+            .carry/status.json

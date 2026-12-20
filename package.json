@@ -1,0 +1,13 @@
+{
+  "name": "disha-live-data",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The camera catalogue behind Disha Live: official public cameras, rebuilt every 3 hours and served with GitHub Pages.",
+  "scripts": {
+    "build": "node builder/run.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}

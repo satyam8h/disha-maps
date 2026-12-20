@@ -1,0 +1,22 @@
+{
+  "about": "Official live streams, added by hand. Each one needs: the channel that owns it, an official page of the place that shows or links the same stream (the evidence), and the place's position. A stream is shown in YouTube's own player and is never copied.",
+  "streams": [
+    {
+      "id": "yt:kashi-vishwanath",
+      "name": "Shri Kashi Vishwanath Temple",
+      "about": "Live darshan from the temple, streamed by the temple trust",
+      "region": "Varanasi, Uttar Pradesh",
+      "cc": "IN",
+      "cat": "temple",
+      "lat": 25.31086,
+      "lon": 83.01068,
+      "video": "Dr-7_xI1l8E",
+      "channel": "UCdMj2twWfMHXrWgX5oVdoyA",
+      "channelName": "Shree Kashi Vishwanath Mandir Trust",
+      "official": "https://shrikashivishwanath.org/online/live_darshan",
+      "evidence": "The temple trust's own Live Darshan page plays this YouTube video (checked 20 Dec 2026).",
+      "hours": "about 7 am to 11 pm",
+      "tz": "Asia/Kolkata"
+    }
+  ]
+}
