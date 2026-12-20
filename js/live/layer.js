@@ -117,7 +117,11 @@ export class LiveLayer {
     cams = cams.filter((c) => this._matches(c, hidden));
     const [w, s, e, n] = v.bbox;
     this.visible = cams.filter((c) => c.lon >= w && c.lon <= e && c.lat >= s && c.lat <= n);
-    this._draw(cluster(cams.map((c) => ({ lon: c.lon, lat: c.lat, n: 1, rec: c })), v.zoom, 52), 'detail');
+    // Markers for what is on screen and a margin around it (so a pan shows them at once); the
+    // rest of the loaded squares would only use up the marker budget off screen.
+    const mx = (e - w) * 0.3, my = (n - s) * 0.3;
+    const near = cams.filter((c) => c.lon >= w - mx && c.lon <= e + mx && c.lat >= s - my && c.lat <= n + my);
+    this._draw(cluster(near.map((c) => ({ lon: c.lon, lat: c.lat, n: 1, rec: c })), v.zoom, 52), 'detail');
     this._state({ mode: 'ready', inView: this.visible.length });
   }
 
@@ -127,8 +131,8 @@ export class LiveLayer {
   }
 
   _draw(groups, mode) {
-    // the biggest groups first, so a crowded view keeps its busiest places
-    groups.sort((a, b) => b.n - a.n);
+    // Past the marker budget, the biggest groups are kept, so a crowded view keeps its busiest places.
+    if (groups.length > MAX_MARKERS) groups.sort((a, b) => b.n - a.n);
     const next = new Map();
     for (const g of groups.slice(0, MAX_MARKERS)) {
       const rec = g.items.length === 1 && g.items[0].rec ? g.items[0].rec : null;
