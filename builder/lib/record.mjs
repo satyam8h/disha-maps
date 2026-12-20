@@ -13,6 +13,7 @@
 //   every   seconds between the provider's new photos or clips, when the provider says
 //   page    the provider's own page for this camera, if there is one
 //   hours   when a scheduled stream is on, as the provider gives it (with tz)
+//   dir     which way the camera looks, as a compass point (N, NE, ... NW), when the provider says
 //   prov    what the provider itself reports: { on: bool, at: ms of its last update }
 //
 // Only https media is kept: the app is served over https and a browser blocks anything else.
@@ -29,6 +30,14 @@ const httpsUrl = (u) => {
 };
 
 const round5 = (n) => Math.round(n * 1e5) / 1e5;
+
+const COMPASS = { n: 'N', north: 'N', ne: 'NE', northeast: 'NE', e: 'E', east: 'E', se: 'SE', southeast: 'SE', s: 'S', south: 'S', sw: 'SW', southwest: 'SW', w: 'W', west: 'W', nw: 'NW', northwest: 'NW' };
+
+/** "North East", "Westbound", "w", "SB" -> a compass point (N, NE, ...), or '' when it is not one. */
+export function compass(raw) {
+  const s = String(raw || '').toLowerCase().replace(/[\s_-]+/g, '').replace(/bound$/, '');
+  return COMPASS[s] || ({ nb: 'N', eb: 'E', sb: 'S', wb: 'W' })[s] || '';
+}
 
 export function cleanName(s, max = 120) {
   return String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -80,7 +89,7 @@ export function normalize(raw) {
   if (page) rec.page = page;
   if (raw.hours) rec.hours = cleanName(raw.hours, 40);
   if (raw.tz) rec.tz = String(raw.tz);
-  if (raw.dir) rec.dir = cleanName(raw.dir, 30);
+  if (raw.dir && compass(raw.dir)) rec.dir = compass(raw.dir);
   if (raw.prov && typeof raw.prov === 'object') {
     const prov = {};
     if (typeof raw.prov.on === 'boolean') prov.on = raw.prov.on;

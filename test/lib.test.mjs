@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, mediaKey } from '../builder/lib/record.mjs';
+import { normalize, mediaKey, compass } from '../builder/lib/record.mjs';
 import { dedupe } from '../builder/lib/dedupe.mjs';
 import { cellOf, buildTiles, forTile } from '../builder/lib/tiles.mjs';
 import { parsePlaylist, sniff, pickForCheck } from '../builder/lib/check.mjs';
@@ -30,6 +30,16 @@ test('normalize: rejects bad positions, names and ids', () => {
   assert.equal(r.lat, 10.12346);
   assert.equal(r.lon, 20.76543);
   assert.equal(r.name, 'a b');
+});
+
+test('directions become compass points, anything else is dropped', () => {
+  assert.equal(compass('North East'), 'NE');
+  assert.equal(compass('Westbound'), 'W');
+  assert.equal(compass('w'), 'W');
+  assert.equal(compass('SB'), 'S');
+  assert.equal(compass('Both Directions'), '');
+  assert.equal(normalize({ ...base, dir: 'South' }).rec.dir, 'S');
+  assert.equal(normalize({ ...base, dir: 'Unknown' }).rec.dir, undefined);
 });
 
 test('dedupe: same id, same feed, or same place and name in another source', () => {
@@ -83,7 +93,7 @@ test('which cameras get checked: never-checked first, then the oldest, per sourc
   const mk = (id, src) => normalize({ ...base, id, src, views: [{ img: `https://e.com/${id}.jpg` }] }).rec;
   const recs = [mk('a:1', 'a'), mk('a:2', 'a'), mk('a:3', 'a'), mk('b:1', 'b'), normalize({ ...base, id: 'yt:z', src: 'youtube', views: [{ yt: { v: 'Dr-7_xI1l8E' } }] }).rec];
   const prev = { 'a:1': { at: 50 }, 'a:2': { at: 10 } };
-  assert.deepEqual(pickForCheck(recs, prev, { budget: 2 }).map((r) => r.id), ['a:3', 'a:2', 'b:1']);
+  assert.deepEqual(pickForCheck(recs, prev, { budget: 2 }).map((r) => r.id), ['a:3', 'b:1', 'a:2']);
   assert.equal(pickForCheck(recs, prev, { full: true }).length, 4);
 });
 

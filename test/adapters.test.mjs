@@ -43,7 +43,7 @@ test('tfl: available cameras give a photo and a short clip; unavailable ones are
   assert.equal(r.kind, 'clip');
   assert.equal(r.views[0].vid, 'https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/00002.00865.mp4');
   assert.equal(r.views[0].img, 'https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/00002.00865.jpg');
-  assert.equal(r.dir, 'West');
+  assert.equal(r.dir, 'W');
 });
 
 test('tfl: the app key, when set, is sent and never logged', async () => {
