@@ -139,20 +139,22 @@ function tripToRoute(trip, mode) {
   });
 }
 
-/** One Valhalla location. A through point may not be turned at, and its heading picks the carriageway. */
+/**
+ * One Valhalla location. A through point may not be turned at, and its heading picks the carriageway.
+ * A stop with a heading (where a reroute starts) is left in that direction, so the new route goes
+ * forward instead of beginning with a U-turn.
+ */
 function valhallaLocation(w) {
   const loc = { lat: +w.lat.toFixed(6), lon: +w.lon.toFixed(6) };
-  if (w.through) {
-    loc.type = 'through';
-    if (Number.isFinite(w.heading)) {
-      loc.heading = Math.round(((w.heading % 360) + 360) % 360) % 360;
-      loc.heading_tolerance = 35;
-    }
+  if (w.through) loc.type = 'through';
+  if (Number.isFinite(w.heading)) {
+    loc.heading = Math.round(((w.heading % 360) + 360) % 360) % 360;
+    loc.heading_tolerance = w.through ? 35 : 45;
   }
   return loc;
 }
 
-export function valhallaBody(waypoints, mode, options, lang, wantAlternates) {
+export function valhallaBody(waypoints, mode, options, lang, wantAlternates, exclude = []) {
   const costing = MODES[mode].costing;
   // Valhalla's two-wheeler costing takes every car setting too, so none of them is dropped for it.
   const on = new Set(activeOptions(mode, options));
@@ -170,11 +172,13 @@ export function valhallaBody(waypoints, mode, options, lang, wantAlternates) {
     language: lang,
   };
   if (wantAlternates && waypoints.length === 2) body.alternates = 2;
+  // Roads to stay off: each point excludes the road (or roads) closest to it, for this request only.
+  if (exclude.length) body.exclude_locations = exclude.map((p) => ({ lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6) }));
   return body;
 }
 
-async function valhallaRoute(waypoints, mode, options, lang, wantAlternates, signal) {
-  const body = valhallaBody(waypoints, mode, options, lang, wantAlternates);
+async function valhallaRoute(waypoints, mode, options, lang, wantAlternates, signal, exclude) {
+  const body = valhallaBody(waypoints, mode, options, lang, wantAlternates, exclude);
   const url = `${CONFIG.valhalla}/route?json=${encodeURIComponent(JSON.stringify(body))}`;
   return getJSON(url, { signal, timeout: 20000 });
 }
@@ -264,9 +268,10 @@ export class RouteError extends Error {
  * options: { avoidTolls, avoidHighways, avoidFerries, avoidHills }
  * Returns { routes, provider, dropped }. `dropped` lists the settings that were on but could not be
  * applied (the backup server takes none of them), so the screen can say so instead of hiding it.
+ * `exclude` is a list of { lat, lon } whose nearest roads the route must not use (a road choice).
  * Throws RouteError with kind 'noroute' | 'same' | 'unavailable' | 'modeunavailable'.
  */
-export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lang = 'en-US', alternatives = true, signal }) {
+export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lang = 'en-US', alternatives = true, exclude = [], signal }) {
   const stops = (waypoints || []).filter((w) => w && !w.through);
   if (stops.length < 2) throw new RouteError(t('Choose a start and a destination.'), 'same');
   const first = stops[0], last = stops[stops.length - 1];
@@ -277,7 +282,7 @@ export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lan
   const wanted = activeOptions(mode, options);
 
   try {
-    const json = await lim.run(() => valhallaRoute(waypoints, mode, options, lang, alternatives, signal), signal);
+    const json = await lim.run(() => valhallaRoute(waypoints, mode, options, lang, alternatives, signal, exclude), signal);
     const routes = parseValhalla(json, { mode });
     if (routes.length) return { routes, provider: 'valhalla', dropped: [] };
   } catch (e) {
@@ -290,8 +295,9 @@ export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lan
   // The backup server has no two-wheeler profile. A car route could use roads closed to two-wheelers,
   // so Disha says so instead of showing one as a two-wheeler route.
   if (mode === 'moto') throw new RouteError(t("Two-wheeler routing isn't responding right now."), 'modeunavailable');
-  // The backup server would turn every through point into a stop, so a kept road needs Valhalla.
-  if (waypoints.some((w) => w.through)) throw new RouteError(t("Routing isn't responding right now. Check your connection and try again in a moment."), 'unavailable');
+  // The backup server would turn every through point into a stop and cannot stay off a road, so a
+  // kept or avoided road needs Valhalla.
+  if (waypoints.some((w) => w.through) || exclude.length) throw new RouteError(t("Routing isn't responding right now. Check your connection and try again in a moment."), 'unavailable');
 
   try {
     const json = await lim.run(() => osrmRoute(waypoints, mode, alternatives, signal), signal);

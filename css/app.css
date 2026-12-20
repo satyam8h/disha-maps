@@ -428,6 +428,10 @@ mark { background: none; color: inherit; font-weight: 800; }
 .mk-me.nav .dot, .mk-me.nav .cone, .mk-me.nav .pulse { display: none; }
 @keyframes pulse { 0% { transform: scale(0.5); opacity: 0.9; } 100% { transform: scale(1.5); opacity: 0; } }
 .mk-measure { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #e8590c; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.mk-split { width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 3px solid var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.route .cmp { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+.choose-row { display: flex; justify-content: flex-start; padding: 2px 16px 6px; }
+.choices .choice > .ico { flex: none; margin-top: 1px; color: var(--accent); }
 
 .maplibregl-ctrl-attrib, .maplibregl-ctrl-logo { display: none !important; }
 
@@ -483,6 +487,13 @@ button.setting:hover { background: var(--surface-2); }
 .modal-body { margin: 0 0 16px; color: var(--text-2); }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 .choices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.rc-list { display: flex; flex-direction: column; gap: 10px; }
+.rc-item { padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+.rc-item.off { opacity: 0.6; }
+.rc-title { font-weight: 650; }
+.rc-sub { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+.rc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.rc-acts .rc-del { color: var(--danger); }
 .choice { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; padding: 12px 14px; border-radius: var(--radius-sm); border: 1.5px solid var(--line); }
 .choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .choice .radio { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--text-2); }

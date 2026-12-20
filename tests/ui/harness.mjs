@@ -82,7 +82,7 @@ async function installMocks(context, state) {
     }
     if (host === 'valhalla1.openstreetmap.de') {
       if (fail('valhalla')) return json({ error: 'down' }, 500);
-      if (url.pathname === '/route') return json(fx.valhallaRoute(url));
+      if (url.pathname === '/route') { const out = fx.valhallaRoute(url); return out && out.__status ? json(out.body, out.__status) : json(out); }
       if (url.pathname === '/isochrone') return json(fx.valhallaIsochrone(url));
     }
     if (host === 'api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoForecast(url));

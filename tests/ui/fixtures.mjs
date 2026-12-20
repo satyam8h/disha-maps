@@ -102,10 +102,10 @@ function makeTrip(locs, { lengthScale = 1, speed = 8, via = 'Church Street', nor
   };
 }
 
-/** Is every through point within 30 m of this trip's line? (The router honours pins.) */
-function passes(tripObj, pins) {
+/** Is every point within `tol` metres of this trip's line? (The router honours pins and exclusions.) */
+function passes(tripObj, pins, tol = 30) {
   const line = decodePolyline(tripObj.legs[0].shape, 6);
-  return pins.every((p) => line.some((q, i) => i < line.length - 1 && segDist(p, q, line[i + 1]) < 30));
+  return pins.every((p) => line.some((q, i) => i < line.length - 1 && segDist(p, q, line[i + 1]) < tol));
 }
 function segDist(p, a, b) {
   const kx = 111320 * Math.cos(p.lat * Math.PI / 180), ky = 110540;
@@ -115,18 +115,25 @@ function segDist(p, a, b) {
   return Math.hypot(ax + t * dx, ay + t * dy);
 }
 
+/**
+ * Two roads between any two points: the main one (east, then north) and the alternative (north, then
+ * east). Pins choose the road they lie on; an excluded point rules out the road near it; with no road
+ * left the answer is Valhalla's "no path" error.
+ */
 export function valhallaRoute(url) {
   const req = JSON.parse(url.searchParams.get('json'));
   const mode = req.costing;
   const speed = { auto: 9, motorcycle: 9, pedestrian: 1.35, bicycle: 4.2 }[mode] || 9;
   const stops = req.locations.filter((l) => l.type !== 'through');
   const pins = req.locations.filter((l) => l.type === 'through');
+  const excluded = req.exclude_locations || [];
   const main = makeTrip(stops, { speed });
   const alt = makeTrip(stops, { speed: speed * 0.9, lengthScale: 1.12, via: 'Richmond Road', northFirst: true });
-  let trip = main;
-  if (pins.length && passes(alt, pins) && !passes(main, pins)) trip = alt;
+  const allowed = [main, alt].filter((tr) => !excluded.some((p) => passes(tr, [p], 15)));
+  if (!allowed.length) return { __status: 400, body: { error_code: 442, error: 'No path could be found for input', status_code: 400, status: 'Bad Request' } };
+  const trip = (pins.length && allowed.find((tr) => passes(tr, pins))) || allowed[0];
   const out = { trip: { ...trip, status: 0, units: 'kilometers', language: 'en-US' } };
-  if ((req.alternates || 0) > 0 && mode === 'auto' && !pins.length) out.alternates = [{ trip: alt }];
+  if ((req.alternates || 0) > 0 && mode === 'auto' && !pins.length && !excluded.length && allowed.includes(alt)) out.alternates = [{ trip: alt }];
   return out;
 }
 

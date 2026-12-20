@@ -8,6 +8,7 @@ import { h, ic, button, haptic, confirmDialog, toast, shareLink } from './dom.js
 import { icon } from './icons.js';
 import { NavSession, Simulator } from '../navigation.js';
 import { fetchRoutes, settingNames } from '../routing.js';
+import { stretchPins, stopAlongs, rerouteWithChoices } from '../roadchoice.js';
 import { CONFIG } from '../config.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../format.js';
 import { lerpAngle, sliceLine, haversine } from '../geo.js';
@@ -81,7 +82,7 @@ export class Navigator {
   // ---------------------------------------------------------------------------------------------
   // lifecycle
 
-  start({ route, waypoints, mode, simulate = false, chosen = false }) {
+  start({ route, waypoints, mode, simulate = false, chosen = false, keeps = [], avoids = [] }) {
     if (this.active) this._teardown();
     const ctx = this.ctx;
     const s = ctx.settings();
@@ -105,6 +106,10 @@ export class Navigator {
     this.lastReroute = 0;
     this.noticeTimer = 0;
     this.chosen = !!chosen; // a road picked on purpose: say so if a new route has to leave it
+    this.keeps = keeps.filter((k) => k && k.length > 1);     // stretches to keep to, as [lon, lat] lines
+    // roads to stay off: the line, and the points that keep the router off it
+    this.avoids = avoids.filter((a) => a && a.coords && a.coords.length > 1)
+      .map((a) => ({ coords: a.coords, pins: a.pins || stretchPins(a.coords, { spacing: 800, max: 3 }).map((p) => ({ lat: p.lat, lon: p.lon })) }));
 
     const dest = waypoints[waypoints.length - 1];
     this.session = new NavSession(route, { mode, units: s.units, lang: s.voiceLang, dest: dest && Number.isFinite(+dest.lat) ? { lat: +dest.lat, lon: +dest.lon } : null });
@@ -406,18 +411,29 @@ export class Navigator {
     this.lastReroute = Date.now();
     this._notice(t('Rerouting…'), 0);
     this.voice.speak('Rerouting.');
-    const rest = this.wps.slice(1 + this._passedWaypoints());
+    const passed = this._passedWaypoints();
+    const rest = this.wps.slice(1 + passed);
     const o = this.ctx.settings();
+    const ask = (waypoints, exclude = []) => fetchRoutes({
+      waypoints, mode: this.mode,
+      options: { avoidTolls: o.avoidTolls, avoidHighways: o.avoidHighways, avoidFerries: o.avoidFerries, avoidHills: o.avoidHills },
+      lang: o.voiceLang, alternatives: false, exclude,
+    });
+    // Leave in the direction of travel when it is clear, so the new route goes forward.
+    const moving = Number.isFinite(fix.heading) && Number.isFinite(fix.speed) && fix.speed > 3;
+    const start = moving ? { lat: fix.lat, lon: fix.lon, heading: fix.heading } : { lat: fix.lat, lon: fix.lon };
     try {
-      const { routes } = await fetchRoutes({
-        waypoints: [{ lat: fix.lat, lon: fix.lon }, ...rest.map((w) => ({ lat: w.lat, lon: w.lon }))],
-        mode: this.mode,
-        options: { avoidTolls: o.avoidTolls, avoidHighways: o.avoidHighways, avoidFerries: o.avoidFerries, avoidHills: o.avoidHills },
-        lang: o.voiceLang,
-        alternatives: false,
+      // Keep to the chosen roads (only the parts still ahead, only going forward) and stay off the
+      // avoided ones. If that cannot be done, take the usual way and say so.
+      const along = this.state ? this.state.along : 0;
+      const { route: r, lost, kept: keptRoad } = await rerouteWithChoices({
+        start, route: this.route, along,
+        rest: rest.map((w) => ({ lat: w.lat, lon: w.lon })),
+        restAt: stopAlongs(this.route).slice(1 + passed),
+        keeps: this.keeps, avoids: this.avoids,
+        ask: async (waypoints, exclude) => (await ask(waypoints, exclude)).routes[0],
       });
       if (!this.active) return;
-      const r = routes[0];
       // routing.js never returns a route for another way of travelling; this is the last line of defence.
       if (r.mode !== this.mode) throw new Error('mode changed');
       this.route = r;
@@ -435,10 +451,22 @@ export class Navigator {
       if (r.dropped && r.dropped.length) {
         this._notice(t('New route found. Backup routing can’t apply: {settings}.', { settings: settingNames(r.dropped) }), 9000);
         if (english) this.voice.speak('New route found. Some of your route settings could not be applied.');
-      } else if (this.chosen) {
+      } else if (lost === 'back') {
+        this._notice(t('New route found. Getting back to your road would mean turning back, so this one doesn’t use it.'), 8000);
+        if (english) this.voice.speak('New route found. It no longer uses your road.');
+      } else if (lost === 'keep') {
+        this._notice(t('New route found. It couldn’t keep to your road from here.'), 8000);
+        if (english) this.voice.speak('New route found. It no longer uses your road.');
+      } else if (lost === 'avoid') {
+        this._notice(t('New route found. From here it can’t stay off the road you chose to avoid.'), 8000);
+        if (english) this.voice.speak('New route found. It uses the road you chose to avoid.');
+      } else if (keptRoad) {
+        this._notice(t('New route found. It keeps to your road.'), 4000);
+      } else if (this.chosen && !this.keeps.length) {
         this._notice(t('New route found. It may not use the road you chose.'), 7000);
         if (english) this.voice.speak('New route found. It may not use the road you chose.');
       } else this._notice(t('New route found'), 2500);
+      if (lost === 'keep' || lost === 'back') this.keeps = [];
       this.chosen = false;
       this._onFix(fix);
     } catch (e) {

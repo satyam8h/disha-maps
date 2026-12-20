@@ -31,6 +31,14 @@ function routePalette(theme, satellite) {
 
 const lineWidth = (a, b, c, d) => ['interpolate', ['linear'], ['zoom'], 5, a, 11, b, 15, c, 19, d];
 
+/** Can this browser draw with WebGL at all? (MapLibre needs it.) */
+function webglWorks() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch { return false; }
+}
+
 export class MapView extends Emitter {
   /** @param opts { style: {...style options}, getInsets: () => ({top,right,bottom,left}), center, zoom } */
   static async create(container, opts = {}) {
@@ -54,7 +62,8 @@ export class MapView extends Emitter {
     this.progress = 0;
     this.styleReady = false;
     this.degraded = false;
-    this.markers = { place: null, results: new Map(), wps: [], bubbles: [], me: null, measure: [] };
+    this.plain = false;     // the simple map: see plainmap.js
+    this.markers = { place: null, results: new Map(), wps: [], bubbles: [], me: null, measure: [], splits: [] };
     this.user = null;          // last position fix shown
     this.userHeading = null;
     this.userNav = false;
@@ -86,8 +95,7 @@ export class MapView extends Emitter {
     if (this.base) style = buildStyle(this.base, this.opts);
     else { style = FALLBACK_STYLE; this.degraded = true; }
 
-    const ml = this.ml;
-    const map = new ml.Map({
+    const options = {
       container: this.container,
       style,
       center: this.start.center,
@@ -104,7 +112,14 @@ export class MapView extends Emitter {
       dragRotate: true,
       touchPitch: true,
       pitchWithRotate: true,
-    });
+    };
+    // A phone that cannot draw the full map (no WebGL, or MapLibre fails to start) gets the simple
+    // one: routes and places without streets, and every step still listed in Directions.
+    let map;
+    if (!webglWorks()) map = await this._plain(options);
+    else {
+      try { map = new this.ml.Map(options); } catch (e) { console.warn(e); map = await this._plain(options); }
+    }
     this.map = map;
     this.canvas = map.getCanvasContainer();
 
@@ -132,6 +147,13 @@ export class MapView extends Emitter {
     });
     if (map.isStyleLoaded() && !this.styleReady) this._onStyleLoad();
     this._updateScale();
+  }
+
+  async _plain(options) {
+    this.container.replaceChildren(); // whatever a failed start left behind
+    this.ml = (await import('./plainmap.js')).default;
+    this.plain = true;
+    return new this.ml.Map(options);
   }
 
   /** Watches frame times while the map moves and steps the drawing quality down if it is slow. */
@@ -542,12 +564,26 @@ export class MapView extends Emitter {
   }
 
   clearRoutes() {
+    this.setSplits([]);
     this.routes = [];
     this.selectedRouteId = null;
     this.progress = 0;
     this._setData('d-route', EMPTY);
     this._setData('d-route-alt', EMPTY);
     this._drawBubbles(false);
+  }
+
+  /** Where other routes leave the selected one and come back: small rings on the route. */
+  setSplits(points) {
+    for (const m of this.markers.splits) m.marker.remove();
+    this.markers.splits = [];
+    const seen = new Set();
+    for (const p of points || []) {
+      const key = `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      this.markers.splits.push(this._mk(h('div', { class: 'mk-split' }), p));
+    }
   }
 
   /** The road from a shared link, drawn dotted while it is checked and when the route shown is not it. */

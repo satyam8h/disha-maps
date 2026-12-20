@@ -238,14 +238,26 @@ export function setParking({ lat, lon, address = '' }) {
 }
 export function clearParking() { removeKey('parking'); emit('parking'); }
 
+// ---- road choices: roads to keep to or stay off, on trips that come that way ----
+// Only on this device; never shared. See roadchoice.js for what a choice holds.
+export function getRoadChoices() {
+  const list = getJSON('roadchoices', []);
+  return Array.isArray(list) ? list.filter((c) => c && typeof c.id === 'string' && (c.kind === 'keep' || c.kind === 'avoid')) : [];
+}
+function setRoadChoices(list) { setJSON('roadchoices', list.slice(-50)); emit('roadchoices'); }
+export function saveRoadChoice(choice) { setRoadChoices([...getRoadChoices().filter((c) => c.id !== choice.id), choice]); }
+export function updateRoadChoice(id, patch) { setRoadChoices(getRoadChoices().map((c) => (c.id === id ? { ...c, ...patch } : c))); }
+export function removeRoadChoice(id) { setRoadChoices(getRoadChoices().filter((c) => c.id !== id)); }
+
 export function clearAll() {
-  for (const k of ['settings', 'recents', 'saved', 'lastview', 'parking', 'locask']) removeKey(k);
+  for (const k of ['settings', 'recents', 'saved', 'lastview', 'parking', 'locask', 'roadchoices']) removeKey(k);
   settings = { ...settingDefaults() };
   saved = normalizeSaved(null);
   emit('settings', { settings });
   emit('saved');
   emit('recents');
   emit('parking');
+  emit('roadchoices');
 }
 
 export const getLastView = () => getJSON('lastview', null);

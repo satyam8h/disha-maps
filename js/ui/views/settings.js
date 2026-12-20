@@ -1,9 +1,11 @@
 // Settings: appearance, map details, navigation, your data, and about.
 
-import { h, ic, button, toast, confirmDialog } from '../dom.js';
-import { getSettings, setSetting, exportGeoJSON, importGeoJSON, clearAll, getSavedPlaces } from '../../storage.js';
+import { h, ic, button, toast, confirmDialog, openModal, closeModal } from '../dom.js';
+import { getSettings, setSetting, exportGeoJSON, importGeoJSON, clearAll, getSavedPlaces, getRoadChoices, updateRoadChoice, removeRoadChoice } from '../../storage.js';
 import { viewHead, switchRow, segmented, section } from '../parts.js';
-import { t, tn } from '../../i18n.js';
+import { t, tn, formatLocale } from '../../i18n.js';
+import { MODES } from '../../routing.js';
+import { readChoice } from '../../roadchoice.js';
 import { togglePerfOverlay } from '../../perf.js';
 
 // Seven quick taps on the credits line switch the hidden frame-rate meter on or off.
@@ -24,6 +26,38 @@ const VOICES = [
   ['de-DE', 'Deutsch'], ['it-IT', 'Italiano'], ['pt-BR', 'Português (Brasil)'], ['ru-RU', 'Русский'], ['ja-JP', '日本語'],
   ['nl-NL', 'Nederlands'], ['tr-TR', 'Türkçe'], ['pl-PL', 'Polski'], ['sv-SE', 'Svenska'],
 ];
+
+/** The road choices remembered on this phone: see what each is, show it, switch it off, delete it. */
+export function roadChoicesDialog(ctx) {
+  const list = h('div', { class: 'rc-list' });
+  const draw = () => {
+    const items = getRoadChoices();
+    if (!items.length) {
+      list.replaceChildren(h('p', { class: 'modal-body' }, t('None yet. In Directions, tap Choose a road or pick another route, then Remember on this phone.')));
+      return;
+    }
+    list.replaceChildren(...items.slice().reverse().map((c) => {
+      const title = c.kind === 'keep'
+        ? (c.name ? t('Use {name}', { name: c.name }) : t('Use a road you chose'))
+        : (c.name ? t('Avoid {name}', { name: c.name }) : t('Avoid a road you chose'));
+      const on = c.active !== false;
+      let date = '';
+      try { date = new Date(c.created).toLocaleDateString(formatLocale(), { day: 'numeric', month: 'short' }); } catch { date = ''; }
+      const bits = [c.instead ? t('instead of {name}', { name: c.instead }) : '', MODES[c.mode] ? MODES[c.mode].label : '', date ? t('saved {date}', { date }) : '', on ? '' : t('Off')].filter(Boolean);
+      return h('div', { class: `rc-item${on ? '' : ' off'}` },
+        h('div', { class: 'rc-main' }, h('div', { class: 'rc-title' }, title), h('div', { class: 'rc-sub' }, bits.join(' · '))),
+        h('div', { class: 'rc-acts' },
+          h('button', { type: 'button', class: 'btn sm', onClick: () => { const rc = readChoice(c); if (!rc) return; closeModal(); ctx.showStretch(rc.coords, title); } }, t('Show')),
+          h('button', { type: 'button', class: 'btn sm', onClick: () => { updateRoadChoice(c.id, { active: !on }); draw(); } }, on ? t('Turn off') : t('Turn on')),
+          h('button', { type: 'button', class: 'btn sm rc-del', onClick: () => { removeRoadChoice(c.id); draw(); } }, t('Delete'))));
+    }));
+  };
+  draw();
+  return openModal(h('div', null,
+    h('p', { class: 'modal-body' }, t('Each is used only on trips that come that way, for that way of travelling, and stays on this phone.')),
+    list,
+    h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn primary', onClick: () => closeModal() }, t('Done')))), { title: t('Your road choices'), onClose: () => ctx.router.refresh() });
+}
 
 export default function settingsView(ctx) {
   const el = h('div', { class: 'view' });
@@ -74,7 +108,13 @@ export default function settingsView(ctx) {
       switchRow({ icon: 'clock', title: t('Exact times for every mode'), sub: t('Asks the routing server for walking, cycling and more. Uses more data.'), checked: s.allModeTimes, onChange: (v) => setSetting('allModeTimes', v) }),
       switchRow({ icon: 'ticket', title: t('Avoid tolls'), checked: s.avoidTolls, onChange: (v) => setSetting('avoidTolls', v) }),
       switchRow({ icon: 'route', title: t('Avoid highways'), checked: s.avoidHighways, onChange: (v) => setSetting('avoidHighways', v) }),
-      switchRow({ icon: 'ferry', title: t('Avoid ferries'), checked: s.avoidFerries, onChange: (v) => setSetting('avoidFerries', v) })),
+      switchRow({ icon: 'ferry', title: t('Avoid ferries'), checked: s.avoidFerries, onChange: (v) => setSetting('avoidFerries', v) }),
+      (() => {
+        const n = getRoadChoices().length;
+        return h('button', { type: 'button', class: 'setting', onClick: () => roadChoicesDialog(ctx) }, ic('route', { size: 22 }),
+          h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Your road choices')),
+            h('div', { class: 's-sub' }, n ? tn(n, '{n} road choice saved on this phone', '{n} road choices saved on this phone') : t('Roads you choose to use or avoid, kept on this phone'))));
+      })()),
     block(t('Your data'),
       h('div', { class: 's-block', style: { color: 'var(--text-2)', fontSize: '13.5px' } }, t('Saved places, recent searches and settings stay on this device. There is no account and no tracking.')),
       h('button', { type: 'button', class: 'setting', onClick: () => {
@@ -93,7 +133,7 @@ export default function settingsView(ctx) {
       h('button', { type: 'button', class: 'setting', onClick: () => fileInput.click() }, ic('upload', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Import saved places')), h('div', { class: 's-sub' }, t('From a Disha export or any GeoJSON points file')))),
       fileInput,
       h('button', { type: 'button', class: 'setting', onClick: async () => {
-        if (await confirmDialog({ title: t('Clear all data?'), body: t('This removes saved places, lists, Home, Work, recents and settings from this device.'), confirmLabel: t('Clear everything'), danger: true })) { clearAll(); toast(t('All data cleared')); ctx.router.refresh(); }
+        if (await confirmDialog({ title: t('Clear all data?'), body: t('This removes saved places, lists, Home, Work, recents, road choices and settings from this device.'), confirmLabel: t('Clear everything'), danger: true })) { clearAll(); toast(t('All data cleared')); ctx.router.refresh(); }
       } }, ic('trash', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title', style: { color: 'var(--danger)' } }, t('Clear all data'))))),
     block(t('About'),
       installRow,

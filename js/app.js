@@ -20,7 +20,8 @@ import { icon } from './ui/icons.js';
 import { CATEGORIES, GROUP_COLORS } from './kinds.js';
 import { parseLinkParams, fetchById } from './places.js';
 import { reverseGeocode, searchText } from './search.js';
-import { haversine } from './geo.js';
+import { haversine, sliceLine } from './geo.js';
+import { differences } from './roadchoice.js';
 import { fmtDistance } from './format.js';
 import { getSettings, setSetting, on, addRecent, getLastView, setLastView, getJSON, setJSON, pinId, getParking, setParking, getHome, getWork } from './storage.js';
 import { parkingPlace } from './parking.js';
@@ -128,7 +129,8 @@ export async function initApp() {
   // the parked car stays on the map until it is cleared
   map.setParking(getParking());
   on('parking', () => map.setParking(getParking()));
-  if (map.degraded) toast(t('Using a simpler map: the detailed map style could not be loaded.'), { ms: 6000 });
+  if (map.plain) toast(t('This phone can’t draw the full map, so Disha shows a simple one: your routes and places, without streets. Directions lists every step.'), { ms: 9000 });
+  else if (map.degraded) toast(t('Using a simpler map: the detailed map style could not be loaded.'), { ms: 6000 });
 
   // attribution (required by the data licences)
   const attrib = $('#attrib');
@@ -273,9 +275,16 @@ export async function initApp() {
       toast(t('Location is blocked for this site. Allow it in your browser settings, or use Preview.'), { ms: 6000 });
       return;
     }
-    // A road picked over the first suggestion, or kept from a link: rerouting has to say if it leaves it.
-    const chosen = route !== d.routes[0] || !!route.shared;
-    ctx.navigator.start({ route, waypoints: d.waypoints.map((w) => ({ ...w })), mode: d.mode, simulate, chosen });
+    // A road picked over the first suggestion, kept from a link or chosen on the map: rerouting
+    // keeps to it where it can, stays off avoided roads, and says so when it cannot.
+    const chosen = route !== d.routes[0] || !!route.shared || !!route.byChoice;
+    const keeps = [...(route.keeps || [])];
+    const avoids = [...(route.avoids || [])];
+    if (route.shared === 'same' || route.shared === 'unsure') keeps.push(route.coords);
+    else if (route !== d.routes[0] && !route.byChoice) {
+      for (const x of differences(d.routes[0], route)) keeps.push(sliceLine(route.coords, route.cum, x.b.from, x.b.to));
+    }
+    ctx.navigator.start({ route, waypoints: d.waypoints.map((w) => ({ ...w })), mode: d.mode, simulate, chosen, keeps, avoids });
   };
 
   ctx.pickPlace = (mode) => ctx.search.pick(mode);
@@ -330,6 +339,16 @@ export async function initApp() {
       h('button', { type: 'button', class: 'quiet', onClick: () => endPick() }, t('Cancel'))));
   };
   function endPick() { mapPick = null; hideBanner(); ctx.panel.apply(true); }
+
+  /** Show a stretch of road (a saved road choice) on the map until Done. */
+  ctx.showStretch = (coords, label) => {
+    ctx.panel.setSnap('peek');
+    map.setReference(coords);
+    map.fitCoords(coords, { maxZoom: 17 });
+    const done = () => { map.setReference(null); hideBanner(); ctx.panel.apply(true); };
+    showBanner(h('div', { class: 'map-banner', role: 'status' }, ic('route', { size: 18 }), h('span', null, label),
+      h('button', { type: 'button', class: 'quiet', onClick: done }, t('Done'))));
+  };
   function finishPick(place) {
     const cb = mapPick;
     endPick();

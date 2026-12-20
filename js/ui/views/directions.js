@@ -6,15 +6,37 @@ import { h, ic, button, toast, shareLink, openModal, closeModal } from '../dom.j
 import { fetchRoutes, MODES, MODE_ORDER, RouteError, activeOptions, settingNames } from '../../routing.js';
 import { routeLink, linkStops } from '../../places.js';
 import { lockRoad, followRoad, sameRoad, judge } from '../../routelock.js';
+import { sliceLine } from '../../geo.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../../format.js';
 import { isAbort } from '../../net.js';
 import { icon } from '../icons.js';
 import { pill, skeletonRows, emptyState } from '../parts.js';
 import { routeOptions } from '../dialogs.js';
-import { setSetting } from '../../storage.js';
+import { setSetting, getRoadChoices, saveRoadChoice } from '../../storage.js';
+import { compareRoutes, differences, makeChoice, readChoice, planWithChoices } from '../../roadchoice.js';
 import { t, tn, placeName } from '../../i18n.js';
 
 const SPEED = { walk: 1.35, bike: 4.4, drive: 11, moto: 10 }; // m/s, for the "≈" estimates
+
+const turnsText = (n) => (n === 0 ? t('no turns') : tn(n, '{n} turn', '{n} turns'));
+
+/** "about 3 min longer (estimate)": the router's typical times, so never more exact than that. */
+function timeText(seconds) {
+  const m = Math.round(seconds / 60);
+  if (m >= 1) return t('about {min} min longer (estimate)', { min: m });
+  if (m <= -1) return t('about {min} min shorter (estimate)', { min: -m });
+  return t('about the same time (estimate)');
+}
+
+/** How route b differs from route a, in words: the part that changes, its turns, and the time. */
+export function differenceText(cmp, units) {
+  const words = t('Where they differ: {length} and {turns}, instead of {baseLength} and {baseTurns}; {time}.', {
+    length: fmtDistance(cmp.b.length, units), turns: turnsText(cmp.b.turns),
+    baseLength: fmtDistance(cmp.a.length, units), baseTurns: turnsText(cmp.a.turns),
+    time: timeText(cmp.b.time - cmp.a.time),
+  });
+  return cmp.more > 0 ? `${words} ${tn(cmp.more, 'They also differ in {n} more place.', 'They also differ in {n} more places.')}` : words;
+}
 
 /** A rough time for a mode we haven't asked the server about. */
 export function estimate(mode, base) {
@@ -124,8 +146,16 @@ export default function directionsView(ctx, params) {
     ctx.map.setReference(null);
   }
 
+  /** A new plan: taps on roads and "not this time" belonged to the old one. */
+  function freshChoices() {
+    s.picks = [];
+    s.useSaved = true;
+    s.choice = null;
+  }
+
   function changed() {
     dropShared();
+    freshChoices();
     s.routes = [];
     s.selectedId = null;
     s.est = {};
@@ -139,6 +169,7 @@ export default function directionsView(ctx, params) {
   function setMode(id) {
     if (id === s.mode) return;
     dropShared();
+    freshChoices();
     s.mode = id;
     setSetting('mode', id);
     s.routes = [];
@@ -224,6 +255,34 @@ export default function directionsView(ctx, params) {
           routes = [match, ...routes.filter((r) => r !== match)];
         }
       }
+      // Road choices: the roads tapped for this trip, and the ones remembered on this phone that
+      // concern it. A road from a link is someone's advice for this very trip, so it comes first.
+      s.choice = null;
+      const sharedShown = !!routes[0].shared;
+      const saved = s.useSaved !== false && !sharedShown
+        ? getRoadChoices().filter((c) => c.active !== false && c.mode === s.mode).map(readChoice).filter(Boolean)
+        : [];
+      const picks = s.picks || [];
+      if (routes.length && (picks.length || saved.length)) {
+        const base = routes[0];
+        const res = await planWithChoices({ stops: wps.map((w) => ({ lat: w.lat, lon: w.lon })), mode: s.mode, options, lang: o.voiceLang, signal: mine.signal, routeFn: fetchRoutes, base, choices: [...saved, ...picks] });
+        if (mine.signal.aborted) return;
+        s.choice = { ...res, base };
+        if (res.changed) {
+          const r = res.route;
+          // what the trip must keep to and stay off, also after a reroute
+          r.keeps = [];
+          r.avoids = [];
+          for (const { choice, diff } of res.applied) {
+            if (choice.kind === 'keep') r.keeps.push(choice.coords);
+            else if (choice.kind === 'avoid') r.avoids.push({ coords: choice.coords, pins: null });
+            else if (choice.kind === 'via' && diff) r.keeps.push(sliceLine(r.coords, r.cum, diff.b.from, diff.b.to));
+            else if (choice.kind === 'block' && diff) r.avoids.push({ coords: sliceLine(res.before.coords, res.before.cum, diff.a.from, diff.a.to), pins: [{ lat: choice.lat, lon: choice.lon }] });
+          }
+          r.byChoice = true;
+          routes = [r, ...routes.filter((x) => differences(r, x).length > 0)];
+        }
+      }
       s.routes = routes;
       s.selectedId = routes[0].id;
       s.provider = routes[0].provider;
@@ -250,10 +309,19 @@ export default function directionsView(ctx, params) {
     ctx.map.setReference(road && ['pending', 'unsure', 'different', 'unchecked'].includes(road.status) ? road.ref : null);
   }
 
+  /** Where each other route leaves the selected one and comes back. */
+  function showSplits() {
+    const sel = selected();
+    const pts = [];
+    if (sel) for (const r of s.routes) if (r !== sel) for (const d of differences(sel, r)) pts.push(d.split, d.rejoin);
+    ctx.map.setSplits(pts);
+  }
+
   function showOnMap(fit) {
     ctx.map.setRoutes(s.routes, s.selectedId);
     ctx.map.setWaypoints(s.waypoints);
     showReference();
+    showSplits();
     const r = selected();
     if (fit && r) ctx.map.fitCoords(r.coords, { maxZoom: 16 });
   }
@@ -278,6 +346,7 @@ export default function directionsView(ctx, params) {
     if (id === s.selectedId) return;
     s.selectedId = id;
     ctx.map.setRoutes(s.routes, id);
+    showSplits();
     drawBody();
     drawHead();
   }
@@ -291,14 +360,26 @@ export default function directionsView(ctx, params) {
     else if (s.routes.length > 1 && r.distance === short) tags.append(h('span', { class: 'tag' }, t('Shortest')));
     if (r.hasToll) tags.append(h('span', { class: 'tag warn' }, t('Tolls')));
     if (r.hasFerry) tags.append(h('span', { class: 'tag warn' }, t('Ferry')));
+    if (r.byChoice) tags.append(h('span', { class: 'tag good' }, t('Your road choice')));
     if (r.shared === 'same') tags.append(h('span', { class: 'tag good' }, t('Shared road')));
     if (r.shared === 'unsure') tags.append(h('span', { class: 'tag warn' }, t('Shared road, not confirmed')));
     const eta = fmtClock(new Date(Date.now() + r.duration * 1000));
     const card = h('button', { type: 'button', class: `route${r.id === s.selectedId ? ' on' : ''}`, onClick: () => selectRoute(r.id), 'aria-pressed': String(r.id === s.selectedId) },
       h('div', { class: 'r1' }, h('span', { class: 'time' }, fmtDuration(r.duration)), h('span', { class: 'dist' }, fmtDistance(r.distance, units)), h('span', { class: 'dist' }, t('· Arrive {eta}', { eta }))),
       r.via ? h('div', { class: 'via' }, t('via {road}', { road: r.via })) : null,
+      cmpLine(r),
       tags.children.length ? tags : null);
     return card;
+  }
+
+  /** On another route's card: how it differs from the selected one, in one line. */
+  function cmpLine(r) {
+    const sel = selected();
+    if (!sel || r === sel) return null;
+    const c = compareRoutes(sel, r);
+    if (!c) return null;
+    const line = t('Differs for {length}: {turns}, {time}', { length: fmtDistance(c.b.length, units), turns: turnsText(c.b.turns), time: timeText(c.b.time - c.a.time) });
+    return h('div', { class: 'cmp' }, line);
   }
 
   function stepsList(r) {
@@ -318,6 +399,89 @@ export default function directionsView(ctx, params) {
     return h('div', { class: `notice${kind === 'err' ? ' err' : kind === 'ok' ? ' ok' : ''}`, role, style: { marginTop: '4px' } },
       ic(kind === 'ok' ? 'check' : kind === 'info' ? 'info' : 'warn', { size: 20 }),
       h('div', { class: 'n-body' }, h('span', null, text), actions.length ? h('div', { class: 'n-acts' }, ...actions) : null));
+  }
+
+  /** Tap a road on the map, then say whether to go that way or stay off it. */
+  function pickRoad() {
+    ctx.pickOnMap({ title: t('Tap the road you want to use or avoid'), onPick: async (p) => {
+      if (!p || !Number.isFinite(p.lat)) return;
+      const kind = await openModal(h('div', null,
+        h('p', { class: 'modal-body' }, placeName(p.name) || p.address || t('The road you tapped')),
+        h('div', { class: 'choices' },
+          h('button', { type: 'button', class: 'choice', onClick: () => closeModal('via') }, ic('route', { size: 20 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Go this way')), h('div', { class: 's-sub' }, t('The route will use this road.')))),
+          h('button', { type: 'button', class: 'choice', onClick: () => closeModal('block') }, ic('close', { size: 20 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Avoid this road')), h('div', { class: 's-sub' }, t('The route will stay off this road.'))))),
+        h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn', onClick: () => closeModal(null) }, t('Cancel')))), { title: t('This road') });
+      if (kind !== 'via' && kind !== 'block') return;
+      dropShared();
+      s.picks = [{ kind, lat: p.lat, lon: p.lon, label: placeName(p.name) || p.address || '' }];
+      s.pickDone = false;
+      plan({ fit: false });
+    } });
+  }
+
+  /** Remember a road choice on this phone. */
+  function remember(kind, base, route, diff) {
+    const c = makeChoice(kind, s.mode, base, route, diff);
+    saveRoadChoice(c);
+    toast(kind === 'keep' ? t('Saved on this phone. Disha will use this road on trips this way.') : t('Saved on this phone. Disha will stay off this road on trips this way.'), { ms: 5000 });
+    s.picks = [];
+    plan({ fit: false });
+  }
+
+  /** What became of the roads tapped for this trip and the road choices remembered on this phone. */
+  function choiceNotices() {
+    const out = [];
+    const ch = s.choice;
+    const r = selected();
+    if (ch) {
+      const pick = (s.picks || [])[0];
+      const own = (x) => x.choice === pick;
+      if (pick) {
+        const ok = ch.applied.find(own), bad = ch.failed.find(own), skip = ch.skipped.includes(pick);
+        if (ok && !s.pickDone) {
+          const cmp = ok.diff ? compareRoutes(ch.before, ch.route) : null;
+          const kept = pick.kind === 'via';
+          out.push(notice('ok', `${kept ? t('This route uses the road you tapped.') : t('This route stays off the road you tapped.')}${cmp ? ` ${differenceText(cmp, units)}` : ''}`, [
+            h('button', { type: 'button', onClick: () => { s.pickDone = true; drawBody(); } }, t('Use once')),
+            ok.diff ? h('button', { type: 'button', onClick: () => remember(kept ? 'keep' : 'avoid', ch.before, ch.route, ok.diff) }, t('Remember on this phone')) : null,
+            h('button', { type: 'button', onClick: () => { s.picks = []; plan({ fit: false }); } }, t('Undo')),
+          ].filter(Boolean)));
+        } else if (ok) {
+          out.push(notice('info', t('Using the road you chose, for this trip only.'), [h('button', { type: 'button', onClick: () => { s.picks = []; plan({ fit: false }); } }, t('Undo'))]));
+        } else if (bad) {
+          const words = pick.kind === 'via' ? t('There’s no route that uses that road.') : t('There’s no way around that road on this trip.');
+          out.push(notice('warn', bad.reason === 'unavailable' ? t('Routing isn’t responding, so the road you tapped couldn’t be used. The route below is the usual one.') : `${words} ${t('The route below is the usual one.')}`, [h('button', { type: 'button', onClick: () => { s.picks = []; plan({ fit: false }); } }, t('OK'))]));
+        } else if (skip) {
+          out.push(notice('info', pick.kind === 'via' ? t('That road is already on your route.') : t('Your route doesn’t use that road.'), [h('button', { type: 'button', onClick: () => { s.picks = []; drawBody(); } }, t('OK'))]));
+        }
+      }
+      // remembered choices (not the tap)
+      const named = (c) => c.name || t('a road you saved');
+      for (const { choice } of ch.applied.filter((x) => !own(x))) {
+        const cmp = r && r.byChoice && !pick ? compareRoutes(ch.base, ch.route) : null;
+        const words = choice.kind === 'keep' ? t('Using your saved road choice: {name}.', { name: named(choice) }) : t('Staying off a road you saved: {name}.', { name: named(choice) });
+        out.push(notice('ok', `${words}${cmp ? ` ${differenceText(cmp, units)}` : ''}`, [h('button', { type: 'button', onClick: () => { s.useSaved = false; plan({ fit: false }); } }, t('Not this time'))]));
+      }
+      for (const { choice, reason } of ch.failed.filter((x) => !own(x))) {
+        const why = reason === 'unavailable' ? t('Routing isn’t responding right now.') : reason === 'noroute' ? t('There’s no route that way for this way of travelling.') : t('The router chose another road.');
+        out.push(notice('warn', `${t('Your saved road choice “{name}” couldn’t be used on this trip.', { name: named(choice) })} ${why}`));
+      }
+    }
+    if (s.useSaved === false) {
+      out.push(notice('info', t('Your saved road choices are off for this trip.'), [h('button', { type: 'button', onClick: () => { s.useSaved = true; plan({ fit: false }); } }, t('Use them'))]));
+    }
+    // An alternative picked from the list: what it changes, and whether to remember it.
+    if (r && r !== s.routes[0] && !r.shared && !r.byChoice) {
+      const base = s.routes[0];
+      const [d] = differences(base, r);
+      if (d) {
+        // (Not offered against a road someone already chose: the two choices would contradict.)
+        out.push(notice('info', differenceText(compareRoutes(base, r), units), base.byChoice ? [] : [
+          h('button', { type: 'button', onClick: () => remember('keep', base, r, d) }, t('Remember on this phone')),
+        ]));
+      }
+    }
+    return out;
   }
 
   /** What became of the road in the link this plan was opened from. */
@@ -454,6 +618,11 @@ export default function directionsView(ctx, params) {
     bodyHost.append(go);
     const sharedNote = sharedNotice();
     if (sharedNote) bodyHost.append(sharedNote);
+    for (const n of choiceNotices()) bodyHost.append(n);
+    // With one way to go and nothing chosen, say so rather than invent an alternative.
+    if (s.routes.length === 1 && s.waypoints.length === 2 && !r.shared && !r.byChoice && r.provider === 'valhalla') {
+      bodyHost.append(notice('info', t('Disha found only one route for this trip.')));
+    }
     if (s.mode === 'moto') bodyHost.append(h('div', { class: 'notice', style: { marginTop: '4px' } }, ic('info', { size: 20 }), h('span', null, t('Two-wheeler routes use scooter-friendly roads. Times are estimates.'))));
     if (r.provider === 'osrm') {
       // Say exactly which settings the backup server could not apply, rather than dropping them quietly.
@@ -466,6 +635,8 @@ export default function directionsView(ctx, params) {
     const cards = h('div', { class: 'routes' });
     s.routes.forEach((x, i) => cards.append(routeCard(x, i)));
     bodyHost.append(cards);
+    bodyHost.append(h('div', { class: 'choose-row' },
+      h('button', { type: 'button', class: 'btn sm', onClick: () => pickRoad() }, ic('route', { size: 16 }), t('Choose a road'))));
 
     const toggle = h('button', { type: 'button', class: 'setting', onClick: () => { stepsOpen = !stepsOpen; drawBody(); } },
       ic('route', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Steps')), h('div', { class: 's-sub' }, tn(r.steps.length, '{n} instruction', '{n} instructions'))), ic(stepsOpen ? 'chev-up' : 'chev-down', { size: 20 }));
@@ -502,6 +673,7 @@ export default function directionsView(ctx, params) {
         ctx.map.clearRoutes();
         ctx.map.setWaypoints([]);
         ctx.map.setReference(null);
+        ctx.map.setSplits([]);
       }
       ctx.setTopVisible(true);
     },

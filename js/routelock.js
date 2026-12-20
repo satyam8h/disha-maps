@@ -202,12 +202,13 @@ function chordBearing(coords, cum, at) {
  * is looked for on `b`, only ever moving forward along `b`. A sample is off when it is more than
  * `tol` metres from `b` or heads more than 60° away from it (the other carriageway, a road crossing).
  * Returns { share, worstRun }: the fraction of samples off, and the longest stretch off, in metres.
+ * `from` is the segment of `b` to start looking at (for a short `a` somewhere along a long `b`).
  */
-export function follows(a, b, { tol, step = 20 } = {}) {
+export function follows(a, b, { tol, step = 20, from = 0 } = {}) {
   const ca = cumulative(a), cb = cumulative(b);
   const total = ca[ca.length - 1];
   const lastB = cb[cb.length - 1];
-  let cursor = 0;
+  let cursor = clamp(from, 0, Math.max(0, b.length - 2));
   let off = 0, n = 0, run = 0, worstRun = 0;
   for (let d = 0; d <= total + 1e-6; d += step) {
     const p = pointAlong(a, ca, d);

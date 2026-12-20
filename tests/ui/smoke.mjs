@@ -1834,6 +1834,161 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nRoad choices: compare routes, use or avoid a road, remember it');
+  {
+    const refData = (page) => page.evaluate(() => window.__stub.maps[0].getSource('d-route-ref')?._s.data);
+    const firstCard = (page) => page.locator('#panel .route').first().innerText();
+    const savedChoices = (page) => page.evaluate(async () => (await import('/js/storage.js')).getRoadChoices());
+    {
+      const o = await fresh(browser, base);
+      const page = o.page;
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').nth(1).waitFor({ timeout: 8000 });
+      await step('another route says where it differs: its length, its turns, and the time as an estimate', async () => {
+        const line = await page.locator('#panel .route').nth(1).locator('.cmp').innerText();
+        assert.match(line, /^Differs for .+: (no turns|\d+ turns?), about .+\(estimate\)$/, line);
+        assert.ok(await page.locator('.mk-split').count() >= 2, 'the split and rejoin points are not marked');
+      });
+      await step('picking it explains the difference and offers to remember it on this phone', async () => {
+        await page.locator('#panel .route', { hasText: 'Richmond Road' }).click();
+        await page.locator('#panel .notice', { hasText: 'Where they differ' }).waitFor({ timeout: 4000 });
+        await shot(page, '65-alternative-compared');
+        await page.locator('#panel .notice button', { hasText: 'Remember on this phone' }).click();
+        await page.locator('#panel .notice', { hasText: 'Using your saved road choice' }).waitFor({ timeout: 8000 });
+        const card = await firstCard(page);
+        assert.ok(card.includes('Your road choice') && card.includes('Richmond Road'), card);
+        assert.equal(await page.locator('#panel .route').first().getAttribute('aria-pressed'), 'true');
+        const saved = await savedChoices(page);
+        assert.equal(saved.length, 1);
+        assert.deepEqual([saved[0].kind, saved[0].mode, saved[0].active], ['keep', 'drive', true]);
+        await shot(page, '66-saved-choice-used');
+      });
+      await step('a remembered choice can be left out for one trip, and put back', async () => {
+        await page.locator('#panel .notice button', { hasText: 'Not this time' }).click();
+        await page.locator('#panel .notice', { hasText: 'off for this trip' }).waitFor({ timeout: 8000 });
+        assert.ok(!(await firstCard(page)).includes('Your road choice'));
+        await page.locator('#panel .notice button', { hasText: 'Use them' }).click();
+        await page.locator('#panel .notice', { hasText: 'Using your saved road choice' }).waitFor({ timeout: 8000 });
+      });
+      await step('a choice saved for driving does not change a walk', async () => {
+        await page.locator('#panel .mode[title="Walk"]').click();
+        await page.waitForFunction(() => document.querySelector('#panel .mode.on')?.getAttribute('title') === 'Walk', null, { timeout: 4000 });
+        await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+        await settle(page, 400);
+        assert.equal(await page.locator('#panel .notice', { hasText: 'saved road choice' }).count(), 0);
+        await page.locator('#panel .mode[title="Drive"]').click();
+        await page.locator('#panel .notice', { hasText: 'Using your saved road choice' }).waitFor({ timeout: 8000 });
+        assert.deepEqual(o.errors, []);
+      });
+      await step('Settings lists it: show it on the map, switch it off, delete it', async () => {
+        await page.evaluate(() => window.__disha.router.open('settings'));
+        await page.locator('#panel .setting', { hasText: 'Your road choices' }).waitFor({ timeout: 4000 });
+        assert.ok((await text(page, '#panel-scroll')).includes('1 road choice saved on this phone'));
+        await page.locator('#panel .setting', { hasText: 'Your road choices' }).click();
+        await page.locator('#modal .rc-item').first().waitFor({ timeout: 3000 });
+        assert.equal(await page.locator('#modal .rc-item').count(), 1);
+        assert.match(await page.locator('#modal .rc-title').innerText(), /^Use /);
+        await shot(page, '67-road-choices');
+        await page.locator('#modal .rc-item button', { hasText: 'Turn off' }).click();
+        assert.equal(await page.locator('#modal .rc-item.off').count(), 1);
+        assert.equal((await savedChoices(page))[0].active, false);
+        await page.locator('#modal .rc-item button', { hasText: 'Show' }).click();
+        await page.locator('.map-banner', { hasText: 'Use ' }).waitFor({ timeout: 3000 });
+        assert.equal((await refData(page))?.geometry?.type, 'LineString', 'the road is not drawn');
+        await page.locator('.map-banner button', { hasText: 'Done' }).click();
+        assert.ok(!(await refData(page))?.geometry, 'the road stays drawn after Done');
+        await page.locator('#panel .setting', { hasText: 'Your road choices' }).click();
+        await page.locator('#modal .rc-item button', { hasText: 'Delete' }).click();
+        await page.locator('#modal', { hasText: 'None yet' }).waitFor({ timeout: 2000 });
+        assert.deepEqual(await savedChoices(page), []);
+        await page.locator('#modal .btn.primary', { hasText: 'Done' }).click();
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+    {
+      const o = await fresh(browser, base);
+      const page = o.page;
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').nth(1).waitFor({ timeout: 8000 });
+      // A spot a quarter of the way along the first leg of route `i` (0: the usual one).
+      const spot = (i) => page.evaluate((k) => { const c = window.__disha.dir.routes[k].coords; return c[3]; }, i);
+      const ready = () => page.waitForFunction(() => window.__disha.dir.status === 'ready', null, { timeout: 8000 });
+      const tapRoad = async (i, choice) => {
+        await ready();
+        const [lon, lat] = await spot(i);
+        await page.locator('#panel .choose-row button', { hasText: 'Choose a road' }).click();
+        await page.locator('.map-banner', { hasText: 'Tap the road' }).waitFor({ timeout: 3000 });
+        const pt = await mapPoint(page, lon, lat);
+        await page.mouse.click(pt.x, pt.y);
+        await page.locator('#modal .choice', { hasText: choice }).click();
+      };
+      await step('tapping a road to go that way plans along it, then it can be used once or remembered', async () => {
+        await tapRoad(1, 'Go this way');
+        await page.locator('#panel .notice', { hasText: 'This route uses the road you tapped' }).waitFor({ timeout: 8000 });
+        assert.ok((await firstCard(page)).includes('Your road choice'));
+        assert.ok((await firstCard(page)).includes('Richmond Road'));
+        await shot(page, '68-road-tapped');
+        await page.locator('#panel .notice button', { hasText: 'Use once' }).click();
+        await page.locator('#panel .notice', { hasText: 'for this trip only' }).waitFor({ timeout: 3000 });
+        assert.deepEqual(await savedChoices(page), [], 'Use once saved it');
+        await page.locator('#panel .notice button', { hasText: 'Undo' }).click();
+        await page.waitForFunction(() => { const d = window.__disha.dir; return d.status === 'ready' && !(d.picks || []).length && d.routes.length && !d.routes[0].byChoice; }, null, { timeout: 8000 });
+        assert.ok(!(await firstCard(page)).includes('Your road choice'));
+      });
+      await step('tapping a road to avoid it plans around it, and it can be remembered', async () => {
+        await tapRoad(0, 'Avoid this road');
+        await page.locator('#panel .notice', { hasText: 'stays off the road you tapped' }).waitFor({ timeout: 8000 });
+        assert.ok((await firstCard(page)).includes('Richmond Road'), 'the route still uses the avoided road');
+        await page.locator('#panel .notice button', { hasText: 'Remember on this phone' }).click();
+        await page.locator('#panel .notice', { hasText: 'Staying off a road you saved' }).waitFor({ timeout: 8000 });
+        const saved = await savedChoices(page);
+        assert.deepEqual(saved.map((c) => c.kind), ['avoid']);
+      });
+      await step('tapping a road the route does not use just says so', async () => {
+        // the usual route now goes round the avoided road; tap the road it no longer uses
+        await tapRoad(1, 'Avoid this road');
+        await page.locator('#panel .notice', { hasText: 'doesn’t use that road' }).waitFor({ timeout: 8000 });
+        await page.locator('#panel .notice button', { hasText: 'OK' }).click();
+        assert.deepEqual(o.errors, []);
+      });
+      await step('when no road is left, the tap is reported and the usual route stays', async () => {
+        await tapRoad(0, 'Avoid this road');
+        await page.locator('#panel .notice', { hasText: 'no way around that road' }).waitFor({ timeout: 8000 });
+        assert.ok((await page.locator('#panel .route').count()) >= 1);
+        await shot(page, '69-no-way-around');
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+    {
+      // A phone without WebGL: the simple map.
+      const init = `(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...a) { return /webgl/i.test(String(type)) ? null : g.call(this, type, ...a); }; })();`;
+      const o = await open(browser, base, { init });
+      const page = o.page;
+      currentErrors = o.errors;
+      await page.waitForFunction(() => document.getElementById('boot')?.classList.contains('done') || !document.getElementById('boot'), null, { timeout: 10000 });
+      await settle(page, 500);
+      await step('without WebGL Disha starts with the simple map, and directions still list every step', async () => {
+        assert.equal(await page.evaluate(() => document.getElementById('map').classList.contains('plain-map')), true);
+        assert.equal(await page.evaluate(() => window.__stub.maps.length), 0, 'the full map was used');
+        assert.ok((await text(page, '#toasts')).includes('simple one'), await text(page, '#toasts'));
+        await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+        await pill(page, 'Directions').click();
+        await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+        await page.locator('#panel .setting', { hasText: 'Steps' }).click();
+        await page.locator('#panel .steps').waitFor({ timeout: 3000 });
+        assert.match(await text(page, '#panel .steps'), /Turn (left|right) onto/);
+        await shot(page, '70-simple-map');
+        assert.deepEqual(o.errors, []);
+      });
+      await o.context.close();
+    }
+  }
+
+  // ============================================================================================
   console.log('\nHostile data (names come from the open web)');
   {
     const { page, errors, context } = await fresh(browser, base);

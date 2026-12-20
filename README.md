@@ -27,7 +27,9 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Directions and navigation**
 - Drive, two-wheeler, walk and cycle, with alternative routes, extra stops, and avoid tolls / highways / ferries / hills. A setting the backup routing server can't apply is named on screen, never dropped quietly. If two-wheeler routing is down, Disha says so instead of showing a car route
 - Step-by-step list, arrival times, distance, and a route preview
-- Turn-by-turn navigation: spoken instructions (browser speech), automatic rerouting (which says so if it leaves the road you picked, or can't apply a setting), speed display, screen wake lock, arrival card. Arriving needs two readings in a row that are close to the end of the route as well as along it, accurate enough, and believable after the reading before, so a parallel road or one GPS jump doesn't end the trip. When the place is away from the road, the card says you are at the nearest road point
+- Route comparison: each other route says where it differs from the one you picked (its split and rejoin points are marked on the map), how long that part is, how many turns it has, and the time difference, labelled as an estimate. With only one route, Disha says so
+- Choose a road: tap a road on the map to go that way or stay off it, then *Use once* or *Remember on this phone*. Picking another route offers the same. A remembered choice is used only on trips that come that way, for the same way of travelling, and is checked each time; if a trip can't follow it, Disha says so before you start. *Not this time* leaves them out for one trip. Settings → Your road choices shows each one on the map, switches it off or deletes it
+- Turn-by-turn navigation: spoken instructions (browser speech), automatic rerouting (which says so if it leaves the road you picked, or can't apply a setting), speed display, screen wake lock, arrival card. Rerouting keeps to a road you chose by rejoining it ahead (further along it if needed, never by turning back), stays off roads you avoid, and leaves in the direction you are moving. Arriving needs two readings in a row that are close to the end of the route as well as along it, accurate enough, and believable after the reading before, so a parallel road or one GPS jump doesn't end the trip. When the place is away from the road, the card says you are at the nearest road point
 - Share your arrival time while you drive (a message with the time and a link to where you are going), and at the end of a drive "I've parked here" or "Find parking nearby"
 - A simulated drive for trying navigation without moving
 
@@ -52,6 +54,7 @@ Be clear-eyed about these before comparing it with Google Maps or Apple Maps:
 - **Data is OpenStreetMap data.** Opening hours, phone numbers and so on appear only where mappers added them, and coverage varies a lot by region.
 - **A web page cannot navigate in the background.** Most mobile browsers pause GPS updates and speech when the screen locks or the tab is hidden. Disha asks the browser to keep the screen on during navigation; for long drives, keep the phone unlocked and Disha in front.
 - **Compass heading and voice quality depend on your browser and device.**
+- **A phone that can't draw the full map** (no WebGL) gets a simple one: routes, places and your position on a plain background, with no streets. Directions still lists every step.
 - **Not offline maps.** The service worker caches the app and recently seen tiles, not whole regions.
 - **Shared community servers.** The default search, routing and data services are free public servers with no uptime guarantee. See [Services and usage policies](#services-and-usage-policies).
 
@@ -156,6 +159,7 @@ Editing the stops or the travel mode makes it a new plan and drops the shared ro
 
 - No account, no analytics, no cookies, no backend. Saved places, lists, recents and settings stay in your browser's `localStorage`.
 - Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); and the map area you view for nearby places and tiles.
+- Road choices (roads you chose to use or avoid) stay in `localStorage` on this device. They are never sent anywhere, except as points in the routing requests of trips they apply to, and "Clear all data" removes them.
 - A shared route link leaves out a start at "Your location" unless you choose to include it. A link that keeps the road (`rr`) contains the road itself, start included, so anyone it is forwarded to can see it.
 - Weather and air quality (on by default, off in Settings) ask Open-Meteo about the middle of the map. The coordinates are rounded to a 0.1 degree grid, about 11 km, before they are sent, so the service never sees the exact spot.
 - Your parked car is stored only on the device, in `localStorage`, and removed by "Clear all data".
@@ -176,6 +180,8 @@ js/
   search.js, places.js  geocoding, place details, link building
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine
   routelock.js        keeping a chosen road in a share link, and checking it when the link opens
+  roadchoice.js       comparing routes, roads to use or avoid, and keeping to them when rerouting
+  plainmap.js         the simple map for phones that can't draw the full one
   geoloc.js, storage.js, pwa.js, net.js, format.js, geo.js, olc.js, openinghours.js, kinds.js
   weather.js, parking.js, trip.js, startview.js, voicesearch.js  weather and air quality, parked car, arrival message, where to open, voice search
   i18n.js, i18n-hi.js  interface language: t() and the Hindi table
@@ -196,7 +202,7 @@ No framework, no bundler. Dynamic text is always inserted with `textContent`, be
 npm test        # unit tests on Node's built-in runner (Node 22 in CI), no dependencies
 ```
 
-The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine (including arrival cases replayed from product research: a parallel road, a GPS jump, a loop past the end), kept roads in links (two different chosen roads to one place must each reopen on their own road or be reported as different, never falsely confirmed), map style patching, parked-car storage, weather and air-quality parsing, voice search, the arrival message, where the map opens, the helpers the Android app calls into for voice and location, and the translations (every sentence passed to `t()` has a Hindi entry, `{placeholders}` match, no entry is left behind after a wording change, and Hindi search words work).
+The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine (including arrival cases replayed from product research: a parallel road, a GPS jump, a loop past the end), kept roads in links (two different chosen roads to one place must each reopen on their own road or be reported as different, never falsely confirmed), road choices (where routes differ, turns and time in that part, choices that apply only in their direction, rejoining a kept road only going forward), map style patching, parked-car storage, weather and air-quality parsing, voice search, the arrival message, where the map opens, the helpers the Android app calls into for voice and location, and the translations (every sentence passed to `t()` has a Hindi entry, `{placeholders}` match, no entry is left behind after a wording change, and Hindi search words work).
 
 There is also a headless browser smoke test:
 
