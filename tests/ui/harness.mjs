@@ -107,7 +107,7 @@ async function installMocks(context, state) {
     if (host === 'api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoForecast(url));
     if (host === 'air-quality-api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoAir(url));
     // Our own places: not there by default, so the tests also cover the services behind them.
-    if (url.pathname.startsWith('/disha-places-data/')) { const out = state.ownPlaces?.(url.pathname.split('/v1/')[1]); return out ? json(out) : json({}, 404); }
+    if (url.pathname.startsWith('/disha-live-data/places/')) { const out = state.ownPlaces?.(url.pathname.split('/v1/')[1]); return out ? json(out) : json({}, 404); }
     if (/overpass/.test(host)) {
       if (fail('overpass')) return json({ error: 'busy' }, 429);
       return json(fx.overpass(req.postData() || ''));
