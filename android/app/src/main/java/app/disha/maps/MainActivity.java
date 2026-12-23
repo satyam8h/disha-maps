@@ -70,6 +70,8 @@ public class MainActivity extends Activity {
             + "<a href='" + HOME + "'>Try again</a></body></html>";
 
     private WebView web;
+    private View fullView;                                  // a video shown full screen, while it is
+    private WebChromeClient.CustomViewCallback fullCallback;
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
     private ValueCallback<Uri[]> fileCallback;
@@ -149,6 +151,13 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (fullView != null) {
+            // Back first leaves full screen
+            WebChromeClient.CustomViewCallback cb = fullCallback;
+            hideFullView();
+            if (cb != null) cb.onCustomViewHidden();
+            return;
+        }
         if (web != null && web.canGoBack()) {
             web.goBack();
         } else {
@@ -414,6 +423,34 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---- full screen video (Disha Live cameras, and YouTube's own full screen button) ----
+
+    private static final int IMMERSIVE = View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+
+    private void showFullView(View view, WebChromeClient.CustomViewCallback callback) {
+        if (fullView != null) {
+            callback.onCustomViewHidden();
+            return;
+        }
+        fullView = view;
+        fullCallback = callback;
+        view.setBackgroundColor(Color.BLACK);
+        ((ViewGroup) getWindow().getDecorView()).addView(view, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        View decor = getWindow().getDecorView();
+        decor.setSystemUiVisibility(decor.getSystemUiVisibility() | IMMERSIVE);
+    }
+
+    private void hideFullView() {
+        if (fullView == null) return;
+        ((ViewGroup) getWindow().getDecorView()).removeView(fullView);
+        fullView = null;
+        fullCallback = null;
+        View decor = getWindow().getDecorView();
+        decor.setSystemUiVisibility(decor.getSystemUiVisibility() & ~IMMERSIVE);
+    }
+
     private void applyBars(String color, boolean dark) {
         try {
             int c = Color.parseColor(color);
@@ -579,6 +616,16 @@ public class MainActivity extends Activity {
     }
 
     private class AppChrome extends WebChromeClient {
+        @Override
+        public void onShowCustomView(View view, CustomViewCallback callback) {
+            showFullView(view, callback);
+        }
+
+        @Override
+        public void onHideCustomView() {
+            hideFullView();
+        }
+
         @Override
         public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {

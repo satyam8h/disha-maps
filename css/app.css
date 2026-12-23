@@ -528,6 +528,74 @@ textarea.field { height: auto; min-height: 64px; padding: 10px 12px; font: inher
 .share-status .spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--surface-3); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
 .modal-actions .btn { min-width: 96px; }
 
+/* ------------------------------------------------------------------ Disha Live (public cameras) */
+.fab.live.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.mk-cam { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #2f6fed; border: 2px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4); cursor: pointer; transition: transform 0.15s; }
+.mk-cam.vid { background: #d6336c; }
+.mk-cam.bad { background: #8a8d94; opacity: 0.8; }
+.mk-cam.sel { transform: scale(1.35); box-shadow: 0 0 0 4px rgba(214, 51, 108, 0.35), 0 2px 8px rgba(0, 0, 0, 0.45); }
+.mk-cam:focus-visible, .mk-camgroup:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.mk-camgroup { min-width: 30px; height: 30px; padding: 0 8px; border-radius: 15px; display: grid; place-items: center; color: #fff; background: #2f6fed; border: 2px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4); font-size: 12.5px; font-weight: 750; cursor: pointer; white-space: nowrap; }
+.mk-camgroup.vid { background: linear-gradient(135deg, #d6336c, #2f6fed); }
+.mk-camgroup.md { height: 34px; min-width: 34px; border-radius: 17px; font-size: 13px; }
+.mk-camgroup.lg { height: 38px; min-width: 38px; border-radius: 19px; font-size: 13.5px; }
+.mk-camgroup.xl { height: 42px; min-width: 42px; border-radius: 21px; font-size: 14px; }
+
+.live-filter { margin: 2px 16px 8px; }
+.live-hint { margin: 6px 16px 12px; color: var(--text-2); font-size: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.live-foot { margin-top: 6px; }
+.live-foot .notice .ico { color: var(--text-3); }
+.cam-badge.vid { background: #fbe3ec; color: #c2255c; }
+.cam-badge.pic { background: #e3ecfd; color: #2f6fed; }
+.cam-badge.bad { background: var(--surface-3); color: var(--text-3); }
+:root[data-theme="dark"] .cam-badge.vid { background: rgba(214, 51, 108, 0.22); color: #ff8fb4; }
+:root[data-theme="dark"] .cam-badge.pic { background: rgba(47, 111, 237, 0.22); color: #8fb3ff; }
+.live-src { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.live-src-sub { color: var(--text-2); font-size: 13px; }
+.live-src a { color: var(--accent); font-weight: 600; font-size: 13px; }
+.linkbtn { color: var(--accent); font-weight: 650; padding: 4px 0 4px 10px; background: none; }
+.sec-title .linkbtn { margin-left: auto; }
+
+.cam-facts { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 0 16px 10px; font-size: 13.5px; }
+.cam-kind { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px 4px 8px; border-radius: 13px; font-weight: 650; background: #e3ecfd; color: #2459c8; }
+.cam-kind.vid { background: #fbe3ec; color: #c2255c; }
+:root[data-theme="dark"] .cam-kind { background: rgba(47, 111, 237, 0.22); color: #8fb3ff; }
+:root[data-theme="dark"] .cam-kind.vid { background: rgba(214, 51, 108, 0.22); color: #ff8fb4; }
+.cam-check { display: inline-flex; gap: 7px; align-items: center; color: var(--text-2); }
+.cam-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--text-3); opacity: 0.6; }
+.cam-check.ok .cam-dot { background: var(--go); opacity: 1; }
+.cam-check.warn .cam-dot { background: var(--warn); opacity: 1; }
+.cam-check.bad .cam-dot { background: var(--danger); opacity: 1; }
+.cam-host { margin: 0 16px 10px; }
+.cam-media { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 52vh; border-radius: var(--radius-sm); overflow: hidden; background: #0c0d10; color: #fff; }
+.cam-stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.cam-img, .cam-video, .cam-yt { width: 100%; height: 100%; object-fit: contain; border: 0; display: block; background: #0c0d10; }
+.cam-media[data-state="loading"] .cam-stage::after { content: ""; position: absolute; width: 30px; height: 30px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.25); border-top-color: #fff; animation: spin 0.8s linear infinite; }
+.cam-live { position: absolute; top: 10px; left: 10px; padding: 3px 8px; border-radius: 6px; background: #e5484d; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; }
+.cam-live[hidden], .cam-note[hidden] { display: none; }
+.cam-note { position: absolute; left: 10px; right: 10px; bottom: 52px; padding: 8px 12px; border-radius: 10px; background: rgba(12, 13, 16, 0.82); font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cam-note .linkbtn { color: #ff9ec1; }
+.cam-bar { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
+.cam-media.yt .cam-bar { bottom: auto; top: 8px; }
+.cam-btn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: rgba(12, 13, 16, 0.6); color: #fff; }
+.cam-btn:hover { background: rgba(12, 13, 16, 0.85); }
+.cam-play { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: rgba(12, 13, 16, 0.6); color: #fff; }
+.cam-media.cam-full { position: fixed; inset: 0; z-index: 90; max-height: none; aspect-ratio: auto; border-radius: 0; }
+.cam-media:fullscreen { max-height: none; aspect-ratio: auto; border-radius: 0; }
+.cam-gate { aspect-ratio: 16 / 9; max-height: 52vh; border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; text-align: center; padding: 16px 20px; font-size: 14px; color: var(--text-2); }
+.cam-gate b { color: var(--text); font-size: 16px; }
+.cam-gate .ico { color: var(--warn); }
+.cam-gate .btn { margin-top: 6px; }
+.cam-views { padding-top: 0; }
+.cam-acts { padding-top: 2px; }
+.cam-page { padding: 0 16px 8px; }
+.cam-page .btn { display: inline-flex; gap: 8px; align-items: center; }
+.cam-facts-list { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; }
+.cam-line { display: flex; gap: 10px; align-items: flex-start; padding: 6px 16px; font-size: 14px; color: var(--text-2); }
+.cam-line .ico { color: var(--text-3); margin-top: 1px; }
+.cam-credit { margin: 6px 16px 10px; font-size: 12.5px; color: var(--text-3); display: flex; flex-direction: column; gap: 2px; }
+.cam-credit a { color: var(--text-2); text-decoration: underline; }
+
 /* ------------------------------------------------------------------ desktop layout */
 @media (min-width: 700px) {
   #top { left: calc(12px + var(--safe-l)); width: 392px; right: auto; top: 12px; }

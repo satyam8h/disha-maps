@@ -34,6 +34,14 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Share your arrival time while you drive (a message with the time and a link to where you are going), and at the end of a drive "I've parked here" or "Find parking nearby"
 - A simulated drive for trying navigation without moving
 
+**Disha Live: public cameras** (being tested on the `live` branch)
+- The Live button shows public cameras on the map: road and weather cameras that road agencies publish for everyone (Finland, London, California, Hong Kong, British Columbia) and official live streams picked by hand (such as temple darshan streams), from the catalogue at [disha-live-data](https://github.com/satyam8h/disha-live-data)
+- Zoomed out, a count per area; zoomed in, the cameras themselves, grouped where they crowd. Filter by video or photos
+- Each camera says what it gives (live video, a recent clip, or a photo that is replaced every few minutes) and when Disha last saw it working. A photo or a clip is never called live, and "LIVE" shows only once a stream plays as live
+- Video starts muted. Nothing plays while you navigate, and at driving speed a camera waits until you say you are not the one driving
+- Save cameras on this phone, share a link to one, get directions to it, report it or hide it. "Use less data" loads pictures and video only when you tap
+- Pictures and video load straight from each camera's owner. Disha copies, relays and records nothing
+
 **Languages**
 - English and Hindi (हिन्दी): everything you read in the app, including place types, opening hours, weather, units and the search words (typed or spoken Hindi finds the same categories as English). The default, "Auto", follows the phone's language; Settings → Language switches it.
 - The Hindi was written by an AI and has not been reviewed by a native speaker, so expect some wording a native speaker would change. Corrections are welcome (see [Adding or fixing a language](#adding-or-fixing-a-language)).
@@ -128,6 +136,8 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Terrain | AWS Terrain Tiles (Terrarium) | Public dataset. |
 | Railway overlay | [OpenRailwayMap](https://www.openrailwaymap.org) | Light use. |
 | Weather and air quality | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, no key. The area is rounded to a 0.1 degree grid (about 11 km) before it is sent. Turn it off in Settings. |
+| Live camera list | [disha-live-data](https://github.com/satyam8h/disha-live-data) on GitHub Pages | Rebuilt every 3 hours from official camera lists. Only the 4° squares you look at are downloaded. |
+| Camera pictures and video | Each camera's owner (road agencies, YouTube for official streams) | Loaded only when you open Live. Each source's licence and credit is shown with its cameras. hls.js (jsDelivr) is loaded only for a live stream on a browser that can't play it itself. |
 
 These are shared resources run by volunteers and small teams. If you expect real traffic, run your own tile, geocoding and routing servers, or use a commercial provider, and change the URLs in `js/config.js`. The routing code expects Valhalla's JSON API (with OSRM as the fallback shape); the search code expects Photon's GeoJSON.
 
@@ -147,6 +157,7 @@ The look of the map (theme, satellite, language, globe) is changed in place, nev
 | `?tip=1.…&to=lat,lon&name=…&note=…` | A road tip (see [Road tips](#road-tips)); `to`, `name` and `note` are optional |
 | `?ask=1&to=lat,lon&name=…&question=…` | A question about the way to a place, opened as *Mark a road* |
 | `?q=coffee` | Search results |
+| `?cam=fi:C01503&ll=60.05374,23.99616` | A Disha Live camera (its catalogue id, and where it is) |
 | `?go=home`, `?go=work`, `?go=parking` | Directions to your saved Home or Work, or a walk back to your parked car (these are the Android launcher shortcuts) |
 
 The share buttons in the app produce these links.
@@ -183,6 +194,7 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 - Voice search: Disha never records or keeps audio. The listening is done by the phone's speech service in the Android app and by the browser's speech service in a browser, and those may send the audio to their maker (Chrome and most Android phones use Google's). What they hear comes back as text, and that text is searched like anything you type.
 - Your language choice is a setting in `localStorage`; no language is requested from any server.
 - Your location is used on the device to draw the blue dot and compass. It leaves the device only inside the requests described above.
+- Disha Live: opening Live downloads the camera list for the area on screen from GitHub Pages; opening a camera loads its picture or video from that camera's owner (and a YouTube stream from YouTube's privacy-enhanced player), so they see your IP address. Saved and hidden cameras stay in `localStorage`. A report opens a prefilled GitHub form with the camera only.
 - "Clear all data" in Settings removes everything Disha stored.
 
 ## Project layout
@@ -204,8 +216,9 @@ js/
   geoloc.js, storage.js, pwa.js, net.js, format.js, geo.js, olc.js, openinghours.js, kinds.js
   weather.js, parking.js, trip.js, startview.js, voicesearch.js  weather and air quality, parked car, arrival message, where to open, voice search
   i18n.js, i18n-hi.js  interface language: t() and the Hindi table
+  live/               Disha Live, loaded when first opened: the camera catalogue, the map layer, the player, saved cameras
   ui/                 bottom sheet, router, search UI, navigation UI, voice, dialogs
-  ui/views/           explore, results, place, directions, saved, settings, layers, tip, mark
+  ui/views/           explore, results, place, directions, saved, settings, layers, tip, mark, live, camera
 android/              Android app (WebView wrapper) built by GitHub Actions
 android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
@@ -230,7 +243,15 @@ There is also a headless browser smoke test:
 node tests/ui/smoke.mjs      # needs Playwright and Chrome; set CHROME_PATH if Chrome is elsewhere
 ```
 
-It drives the real UI through search, places, directions, navigation, shared roads, road choices, road tips (asking, marking, sending, opening and using one), saving, parking, weather, voice search, the Android hooks, settings, the Hindi interface (including a scan for any English left on each screen, and a 320 px wide phone) and layout checks on phone and desktop sizes. To stay deterministic it swaps MapLibre for a small stub and mocks every online service, so it verifies logic, flows and layout, not how the real map renders and not how the live services behave. Screenshots are written to `$SHOTS` (default `./screenshots`).
+Disha Live has its own browser test, against a fake camera catalogue and fake camera servers:
+
+```bash
+node tests/ui/live.mjs
+```
+
+It checks the layer (counts when zoomed out, cameras when zoomed in, the filter), each kind of camera (photo, clip, live stream with and without hls.js, YouTube), that nothing is called live unless it plays as live, fallbacks to the photo, saving, sharing, links, reporting and hiding, low-data mode, the driving and navigation blocks, a catalogue that can't load, Hindi and desktop.
+
+The main smoke test drives the real UI through search, places, directions, navigation, shared roads, road choices, road tips (asking, marking, sending, opening and using one), saving, parking, weather, voice search, the Android hooks, settings, the Hindi interface (including a scan for any English left on each screen, and a 320 px wide phone) and layout checks on phone and desktop sizes. To stay deterministic it swaps MapLibre for a small stub and mocks every online service, so it verifies logic, flows and layout, not how the real map renders and not how the live services behave. Screenshots are written to `$SHOTS` (default `./screenshots`).
 
 `js/tiles.js` hooks into parts of MapLibre that are not public, so it has a test of its own inside the real engine:
 

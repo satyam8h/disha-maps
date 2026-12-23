@@ -1,0 +1,427 @@
+// Browser test for Disha Live (public cameras), against a fake camera catalogue (fixtures.mjs)
+// and fake camera servers (harness.mjs). Checks the flows and the honesty rules: nothing is
+// called live unless it plays as live, nothing plays while navigating or at driving speed, and
+// the camera list says when it cannot load.
+//
+//   node tests/ui/live.mjs          screenshots go to $SHOTS (default ./screenshots)
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { serve, launch, open, waitBoot, newState, PHONE, DESKTOP } from './harness.mjs';
+import HI from '../../js/i18n-hi.js';
+
+const SHOTS = process.env.SHOTS || './screenshots';
+fs.mkdirSync(SHOTS, { recursive: true });
+
+const results = [];
+async function step(name, fn) {
+  try { await fn(); results.push({ name, ok: true }); console.log(`  ok   ${name}`); }
+  catch (e) { results.push({ name, ok: false, err: e }); console.log(`  FAIL ${name}\n       ${String(e.message || e).split('\n').slice(0, 6).join('\n       ')}`); }
+}
+const shot = async (page, name) => { await page.waitForTimeout(450); await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const text = (page, sel) => page.evaluate((s) => document.querySelector(s)?.innerText || '', sel);
+const view = (page) => page.evaluate(() => window.__disha?.router.viewName);
+const settle = (page, ms = 300) => page.waitForTimeout(ms);
+const jump = (page, lon, lat, zoom) => page.evaluate(([x, y, z]) => window.__disha.map.jumpTo([x, y], z), [lon, lat, zoom]);
+const markers = (page, sel) => page.locator(`#map ${sel}`).count();
+
+async function fresh(browser, base, opts = {}) {
+  const o = await open(browser, base, opts);
+  await waitBoot(o.page);
+  await settle(o.page, 350);
+  return o;
+}
+
+async function openLive(page) {
+  await page.click('#c-live');
+  await page.locator('#panel .live-view').waitFor({ timeout: 5000 });
+  await settle(page, 400);
+}
+
+async function openCameraRow(page, name) {
+  await page.locator('#panel .cam-row', { hasText: name }).first().click();
+  await page.locator('#panel .cam-view .view-title', { hasText: name }).waitFor({ timeout: 5000 });
+  await settle(page, 400);
+}
+
+const server = await serve();
+const browser = await launch();
+const base = server.url;
+
+try {
+  // ============================================================================================
+  console.log('\nLive · the layer and the panel');
+  {
+    const { page, errors, state, context } = await fresh(browser, base);
+    await step('Live is not loaded until it is opened', async () => {
+      assert.equal(state.requests.filter((r) => r.includes('disha-live-data')).length, 0);
+      const loaded = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\/js\/live\/(index|layer|catalog|player)\.js/.test(e.name)).length);
+      assert.equal(loaded, 0);
+    });
+    await step('the Live button opens the panel; zoomed out, the map shows counts per area', async () => {
+      await openLive(page);
+      assert.equal(await view(page), 'live');
+      assert.equal(await page.evaluate(() => document.getElementById('c-live').classList.contains('on')), true);
+      await page.locator('#map .mk-camgroup').first().waitFor({ timeout: 5000 });
+      const counts = await page.$$eval('#map .mk-camgroup', (els) => els.map((e) => e.textContent));
+      assert.ok(counts.length >= 1, 'no count bubbles');
+      assert.equal(counts.map(Number).reduce((a, b) => a + b, 0), 8);
+      assert.match(await text(page, '#panel .view-sub'), /8 cameras to see/);
+      assert.equal(state.requests.filter((r) => /tiles\//.test(r)).length, 0, 'no camera squares loaded at country zoom');
+      await shot(page, 'live-01-overview');
+    });
+    await step('zooming in loads only the square on screen and shows cameras, nearest first', async () => {
+      await jump(page, 77.5946, 12.9716, 13);
+      await page.locator('#map .mk-cam').first().waitFor({ timeout: 5000 });
+      const tiles = state.requests.filter((r) => /tiles\//.test(r));
+      assert.deepEqual(tiles.map((r) => r.split('/').pop()), ['64_25.json']);
+      assert.match(await text(page, '#panel .view-sub'), /cameras on the map/);
+      const rows = await page.$$eval('#panel .cam-row .item-title', (els) => els.map((e) => e.textContent));
+      assert.ok(rows.length >= 5, rows.join(', '));
+      assert.ok(rows.includes('MG Road Junction'));
+      await shot(page, 'live-02-cameras');
+    });
+    await step('the filter shows only video cameras, then only photos', async () => {
+      await page.locator('#panel .live-filter button', { hasText: 'Video' }).click();
+      await settle(page, 400);
+      const vids = await page.$$eval('#panel .cam-row .item-title', (els) => els.map((e) => e.textContent));
+      assert.ok(vids.every((n) => /clip|stream|darshan/i.test(n)), vids.join(', '));
+      assert.equal(await page.locator('#map .mk-cam.pic').count(), 0);
+      await page.locator('#panel .live-filter button', { hasText: 'Photos' }).click();
+      await settle(page, 400);
+      assert.equal(await page.locator('#map .mk-cam.vid').count(), 0);
+      await page.locator('#panel .live-filter button', { hasText: 'All' }).click();
+      await settle(page, 400);
+    });
+    await step('a camera that failed its last check is drawn greyed, not hidden', async () => {
+      await jump(page, 77.64, 12.96, 14);
+      await page.locator('#map .mk-cam.bad').first().waitFor({ timeout: 5000 });
+      assert.equal(await page.locator('#map .mk-cam.bad').count(), 1);
+    });
+    await step('markers are drawn for the screen and around it, not for the whole square', async () => {
+      // at zoom 16 on MG Road the far cameras (Hebbal, 2 km north; Silk Board, 6 km south) are not drawn
+      await jump(page, 77.6003, 12.9752, 16);
+      await page.locator('#map .mk-cam[aria-label^="MG Road Junction"]').waitFor({ timeout: 5000 });
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Hebbal"], #map .mk-cam[aria-label^="Silk Board"]').count(), 0);
+      await jump(page, 77.5946, 12.9716, 13);
+      await page.locator('#map .mk-cam[aria-label^="MG Road Junction"]').waitFor({ timeout: 5000 });
+    });
+    await step('tapping a camera marker opens it', async () => {
+      const el = page.locator('#map .mk-cam[aria-label^="MG Road Junction"]');
+      await el.click();
+      await page.locator('#panel .cam-view').waitFor({ timeout: 5000 });
+      assert.equal(await view(page), 'camera');
+      assert.equal(await page.evaluate(() => document.querySelector('#map .mk-cam[aria-label^="MG Road Junction"]').classList.contains('sel')), true);
+    });
+    await step('a photo camera: says Photo, never live; shows when Disha last saw it working; credit and licence', async () => {
+      const t = await text(page, '#panel-scroll');
+      const top = (await text(page, '#panel .cam-facts')) + (await text(page, '#panel .cam-media'));
+      assert.match(top, /Photo/);
+      assert.ok(!/\bLIVE\b|Live video/.test(top), 'a photo must not be called live');
+      assert.match(t, /Working when checked 1 hour ago/);
+      assert.match(t, /A new photo about every 5 minutes/);
+      assert.match(t, /Looking northeast/);
+      assert.match(t, /Source: the test road agency, CC BY 4.0/);
+      assert.match(t, /Never use it to decide that a road is safe/);
+      const src = await page.getAttribute('#panel .cam-media img.cam-img', 'src');
+      assert.match(src, /^https:\/\/cams\.example\/photo1\.jpg\?disha=\d+$/);
+      assert.equal(await page.locator('#panel .cam-live:not([hidden])').count(), 0);
+      await shot(page, 'live-03-photo');
+    });
+    await step('save keeps the camera on this phone; it shows under Saved cameras', async () => {
+      await page.locator('#panel .cam-acts .pill', { hasText: 'Save' }).click();
+      await settle(page);
+      assert.match(await text(page, '#toasts'), /Camera saved on this phone/);
+      assert.ok((await text(page, '#panel .cam-acts')).includes('Saved'));
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await settle(page, 400);
+      assert.match(await text(page, '#panel-scroll'), /saved cameras[\s\S]*MG Road Junction/i);
+    });
+    await step('share gives a link that opens this camera', async () => {
+      await openCameraRow(page, 'MG Road Junction');
+      await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (s) => { window.__copied = s; }; });
+      await page.locator('#panel .cam-acts .pill', { hasText: 'Share' }).click();
+      await settle(page);
+      const link = await page.evaluate(() => window.__copied);
+      assert.match(link, /\?cam=fx%3Aphoto1&ll=12\.97520%2C77\.60030$/);
+    });
+    await step('a camera with two views offers both', async () => {
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await openCameraRow(page, 'Cubbon Road, two views');
+      const pills = await page.$$eval('#panel .cam-views .pill', (els) => els.map((e) => e.textContent));
+      assert.deepEqual(pills, ['View 1', 'View 2']);
+      await page.locator('#panel .cam-views .pill', { hasText: 'View 2' }).click();
+      await settle(page);
+      assert.match(await page.getAttribute('#panel .cam-media img.cam-img', 'src'), /multi2\.jpg/);
+      assert.match(await text(page, '#panel-scroll'), /Not checked by Disha yet/);
+    });
+    await step('a video clip that fails falls back to its photo and says so', async () => {
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await openCameraRow(page, 'Brigade Road clip');
+      assert.match(await text(page, '#panel .cam-facts'), /Recent video clip/);
+      await page.locator('#panel .cam-note', { hasText: 'here is the latest photo' }).waitFor({ timeout: 6000 });
+      assert.match(await page.getAttribute('#panel .cam-media img.cam-img', 'src'), /clip1\.jpg/);
+      assert.equal(await page.locator('#panel .cam-live:not([hidden])').count(), 0, 'no LIVE on a clip');
+    });
+    await step('a phone that plays HLS itself gets the stream directly, without hls.js', async () => {
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await page.evaluate(() => { const o = HTMLMediaElement.prototype.canPlayType; window.__canPlay = o; HTMLMediaElement.prototype.canPlayType = function (t) { return /mpegurl/i.test(t) ? 'maybe' : o.call(this, t); }; });
+      await page.evaluate(() => {
+        window.__videoSrc = [];
+        const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+        Object.defineProperty(HTMLMediaElement.prototype, 'src', { configurable: true, get() { return d.get.call(this); }, set(v) { window.__videoSrc.push(v); d.set.call(this, v); } });
+      });
+      await openCameraRow(page, 'Hebbal Flyover stream');
+      // the fake stream server answers 404: the photo takes over and says why
+      await page.locator('#panel .cam-note', { hasText: 'isn’t working right now' }).waitFor({ timeout: 8000 });
+      assert.ok((await page.evaluate(() => window.__videoSrc)).includes('https://stream.example/hebbal/playlist.m3u8'));
+      assert.equal(state.requests.filter((r) => r.includes('hls.js')).length, 0);
+      assert.match(await page.getAttribute('#panel .cam-media img.cam-img', 'src'), /hls1\.jpg/);
+      await page.evaluate(() => { HTMLMediaElement.prototype.canPlayType = window.__canPlay; });
+    });
+    await step('a live stream loads hls.js only now, plays muted, and shows LIVE only once it plays', async () => {
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await page.evaluate(() => { const o = HTMLMediaElement.prototype.canPlayType; HTMLMediaElement.prototype.canPlayType = function (t) { return /mpegurl/i.test(t) ? '' : o.call(this, t); }; });
+      const before = state.requests.filter((r) => r.includes('hls.js')).length;
+      await openCameraRow(page, 'Hebbal Flyover stream');
+      assert.match(await text(page, '#panel .cam-facts'), /Live video/);
+      assert.match(await text(page, '#panel .cam-facts'), /Video was live when checked 1\d min ago/);
+      await page.waitForFunction(() => window.__hls && window.__hls.sources.length === 1, null, { timeout: 5000 });
+      assert.equal(state.requests.filter((r) => r.includes('hls.js')).length, before + 1);
+      assert.equal(await page.evaluate(() => window.__hls.sources[0]), 'https://stream.example/hebbal/playlist.m3u8');
+      assert.equal(await page.evaluate(() => document.querySelector('#panel video.cam-video').muted), true);
+      assert.equal(await page.locator('#panel .cam-live:not([hidden])').count(), 0, 'LIVE before anything played');
+      await shot(page, 'live-04-stream');
+    });
+    await step('closing the camera stops the stream and lets it go', async () => {
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      assert.equal(await page.evaluate(() => window.__hls.destroyed), 1);
+      assert.equal(await page.locator('video').count(), 0);
+    });
+    await step('a stream that was down at the last check opens on its photo and offers the video', async () => {
+      await jump(page, 77.6230, 12.9175, 14);
+      await page.locator('#panel .cam-row', { hasText: 'Silk Board stream' }).waitFor({ timeout: 5000 });
+      assert.match(await text(page, '#panel .cam-row[data-id="fx:hlsdown"]'), /Photo \(its video was down\)/);
+      assert.equal(await page.locator('#map .mk-cam.pic[aria-label^="Silk Board"]').count(), 1, 'drawn as a photo camera');
+      await openCameraRow(page, 'Silk Board stream');
+      assert.match(await text(page, '#panel .cam-facts'), /Video was down when checked 20 min ago; the photo worked/);
+      assert.match(await page.getAttribute('#panel .cam-media img.cam-img', 'src'), /silk\.jpg/);
+      assert.match(await text(page, '#panel .cam-note'), /The video wasn’t working when Disha last checked/);
+      await page.locator('#panel .cam-note .linkbtn', { hasText: 'Try the video' }).click();
+      await page.waitForFunction(() => window.__hls && window.__hls.sources.includes('https://stream.example/silk/playlist.m3u8'), null, { timeout: 5000 });
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await jump(page, 77.5946, 12.9716, 13);
+      await page.locator('#panel .cam-row').first().waitFor();
+    });
+    await step('a YouTube stream plays muted in the privacy-enhanced player, with who streams it and when', async () => {
+      await openCameraRow(page, 'Temple live darshan');
+      const src = await page.getAttribute('#panel iframe.cam-yt', 'src');
+      assert.equal(src, 'https://www.youtube-nocookie.com/embed/Dr-7_xI1l8E?autoplay=1&mute=1&playsinline=1&rel=0');
+      const t = await text(page, '#panel-scroll');
+      assert.match(t, /Live stream on YouTube/);
+      assert.match(t, /Not checked yet\. YouTube shows whether it is live\./);
+      assert.match(t, /Stream by Temple Trust/);
+      assert.match(t, /Usually streams about 6 am to 9 pm \(Asia\/Kolkata\)/);
+      assert.equal(await page.getAttribute('#panel a.btn[href="https://temple.example/live"]', 'target'), '_blank');
+      await shot(page, 'live-05-youtube');
+    });
+    await step('nearby cameras are listed and open in place', async () => {
+      const near = await page.$$eval('#panel .sec .cam-row .item-title', (els) => els.map((e) => e.textContent));
+      assert.ok(near.length >= 3, near.join(', '));
+      await page.locator('#panel .sec .cam-row', { hasText: 'MG Road Junction' }).click();
+      await page.locator('#panel .cam-view .view-title', { hasText: 'MG Road Junction' }).waitFor();
+      assert.equal(await page.locator('#panel iframe').count(), 0, 'the YouTube player was removed');
+    });
+    await step('Directions to a camera plans a route there; the layer goes away and comes back', async () => {
+      await page.locator('#panel .cam-acts .pill', { hasText: 'Directions' }).click();
+      await page.waitForFunction(() => window.__disha.router.viewName === 'directions');
+      await settle(page, 400);
+      assert.equal(await markers(page, '.mk-cam'), 0);
+      await page.goBack();
+      await page.locator('#panel .cam-view').waitFor();
+      await page.locator('#map .mk-cam').first().waitFor({ timeout: 5000 });
+    });
+    await step('the sources list names each source with its licence', async () => {
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await page.locator('#panel .setting', { hasText: 'Where the cameras come from' }).click();
+      await page.locator('#modal .live-src').first().waitFor();
+      const t = await text(page, '#modal');
+      assert.match(t, /Test cameras/);
+      assert.match(t, /CC BY 4\.0/);
+      assert.match(t, /Disha keeps no copy and records nothing/);
+      await page.locator('#modal .btn', { hasText: 'Done' }).click();
+      await settle(page);
+    });
+    await step('the Live button again leaves Live and takes the cameras off the map', async () => {
+      await page.click('#c-live');
+      await settle(page, 500);
+      assert.equal(await view(page), 'explore');
+      assert.equal(await markers(page, '.mk-cam, .mk-camgroup'), 0);
+      assert.equal(await page.evaluate(() => document.getElementById('c-live').classList.contains('on')), false);
+    });
+    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+  }
+
+  // ============================================================================================
+  console.log('\nLive · safety');
+  {
+    const { page, errors, context } = await fresh(browser, base);
+    await step('at driving speed the camera waits for "I’m not driving"', async () => {
+      await openLive(page);
+      await jump(page, 77.5946, 12.9716, 13);
+      await page.locator('#panel .cam-row').first().waitFor();
+      await page.evaluate(() => { window.__disha.loc.last = { lat: 12.97, lon: 77.59, accuracy: 10, speed: 16, heading: 90, ts: Date.now() }; });
+      await openCameraRow(page, 'Hebbal Flyover stream');
+      assert.match(await text(page, '#panel .cam-gate'), /Are you driving\?/);
+      assert.equal(await page.locator('#panel video').count(), 0);
+      await shot(page, 'live-06-driving');
+      await page.locator('#panel .cam-gate .btn', { hasText: 'I’m not driving' }).click();
+      await page.locator('#panel video.cam-video').waitFor({ timeout: 4000 });
+    });
+    await step('while navigating nothing plays, even from a link', async () => {
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await page.evaluate(() => { window.__disha.loc.last = null; window.__disha.navActive = true; });
+      await openCameraRow(page, 'MG Road Junction');
+      assert.match(await text(page, '#panel .cam-gate'), /Camera views are off while you navigate/);
+      assert.equal(await page.locator('#panel .cam-media').count(), 0);
+      const handled = await page.evaluate(() => window.dishaOpenLink('?cam=fx:photo1&ll=12.9752,77.6003'));
+      assert.equal(handled, true);
+      assert.match(await text(page, '#toasts'), /Finish navigation first/);
+      await page.evaluate(() => { window.__disha.navActive = false; });
+    });
+    await step('report: hide a camera on this phone; it leaves the map and can be shown again', async () => {
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await jump(page, 77.64, 12.96, 14);
+      await page.locator('#panel .cam-row', { hasText: 'Old Airport Road' }).waitFor({ timeout: 5000 });
+      await openCameraRow(page, 'Old Airport Road');
+      assert.match(await text(page, '#panel .cam-facts'), /Not working when checked 30 min ago/);
+      await page.locator('#panel .cam-acts .pill', { hasText: 'Report' }).click();
+      await page.locator('#modal .modal-title', { hasText: 'Report this camera' }).waitFor();
+      assert.match(await text(page, '#modal'), /Nothing about you is added/);
+      await page.locator('#modal .btn', { hasText: 'Just hide it on this phone' }).click();
+      await page.locator('#panel .live-view').waitFor();
+      await settle(page, 500);
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Old Airport Road"]').count(), 0);
+      assert.ok(!(await text(page, '#panel .list')).includes('Old Airport Road'));
+      await page.locator('#panel .setting', { hasText: 'Show 1 hidden camera again' }).click();
+      await settle(page, 500);
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Old Airport Road"]').count(), 1);
+    });
+    await step('low-data mode: video waits for a tap', async () => {
+      await jump(page, 77.5946, 12.9716, 13);
+      await page.locator('#panel .cam-row', { hasText: 'Temple live darshan' }).waitFor({ timeout: 5000 });
+      await page.locator('#panel .setting', { hasText: 'Use less data' }).click();
+      await settle(page);
+      assert.equal(await page.evaluate(() => window.__disha.settings().liveLowData), true);
+      await openCameraRow(page, 'Temple live darshan');
+      assert.equal(await page.locator('#panel iframe').count(), 0);
+      await page.locator('#panel .cam-play').click();
+      await page.locator('#panel iframe.cam-yt').waitFor();
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await page.locator('#panel .setting', { hasText: 'Use less data' }).click();
+    });
+    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+  }
+
+  // ============================================================================================
+  console.log('\nLive · links, saved cameras, failures, Hindi, desktop');
+  {
+    const { page, errors, context } = await fresh(browser, base, { path: '/?cam=fx%3Aphoto1&ll=12.97520%2C77.60030' });
+    await step('a shared camera link opens that camera directly', async () => {
+      await page.locator('#panel .cam-view .view-title', { hasText: 'MG Road Junction' }).waitFor({ timeout: 6000 });
+      assert.equal(await view(page), 'camera');
+      assert.equal(new URL(page.url()).search, '', 'the address bar is tidied');
+      await page.locator('#map .mk-cam.sel').waitFor({ timeout: 5000 });
+    });
+    await step('a camera saved earlier opens from the Saved screen', async () => {
+      await page.locator('#panel .cam-acts .pill', { hasText: 'Save' }).click();
+      await page.evaluate(() => window.__disha.router.home());
+      await settle(page, 400);
+      await page.evaluate(() => window.__disha.router.open('saved', {}));
+      await page.locator('#panel .item', { hasText: 'MG Road Junction' }).waitFor();
+      await page.locator('#panel .item', { hasText: 'MG Road Junction' }).click();
+      await page.locator('#panel .cam-view .view-title', { hasText: 'MG Road Junction' }).waitFor({ timeout: 5000 });
+    });
+    await step('a link to a camera no longer listed says so', async () => {
+      await page.evaluate(() => window.dishaOpenLink('?cam=fx:gone&ll=12.97,77.59'));
+      await page.locator('#panel .empty', { hasText: 'isn’t in the list any more' }).waitFor({ timeout: 5000 });
+    });
+    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+  }
+  {
+    const state = newState();
+    state.fail.live = 5;
+    const { page, errors, context } = await fresh(browser, base, { state });
+    await step('when the camera list can’t load, the panel says so and Try again works', async () => {
+      await openLive(page);
+      await page.locator('#panel .empty', { hasText: 'Couldn’t load the camera list' }).waitFor({ timeout: 6000 });
+      state.fail.live = 0;
+      await page.locator('#panel .empty .btn', { hasText: 'Try again' }).click();
+      await page.locator('#map .mk-camgroup').first().waitFor({ timeout: 5000 });
+    });
+    await step('no console errors', async () => assert.deepEqual(errors.filter((e) => !/503/.test(e)), []));
+    await context.close();
+  }
+  {
+    const { page, errors, context } = await fresh(browser, base, { init: "localStorage.setItem('disha:settings', JSON.stringify({ uiLang: 'hi' }))" });
+    await step('in Hindi: the Live panel and a camera read in Hindi', async () => {
+      await openLive(page);
+      assert.equal(await text(page, '#panel .view-title'), HI['Live cameras']);
+      await jump(page, 77.5946, 12.9716, 13);
+      await page.locator('#panel .cam-row').first().waitFor();
+      await page.locator('#panel .cam-row', { hasText: 'MG Road Junction' }).click();
+      await page.locator('#panel .cam-view').waitFor();
+      await settle(page, 400);
+      assert.ok((await text(page, '#panel .cam-facts')).includes(HI.Photo));
+      await shot(page, 'live-07-hindi');
+    });
+    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+  }
+  {
+    const { page, errors, context } = await fresh(browser, base, { device: DESKTOP });
+    await step('desktop: Live opens in the side panel and the camera picture fits it', async () => {
+      await openLive(page);
+      await jump(page, 77.5946, 12.9716, 13);
+      await page.locator('#panel .cam-row').first().waitFor();
+      await openCameraRow(page, 'MG Road Junction');
+      const box = await page.locator('#panel .cam-media').boundingBox();
+      const panel = await page.locator('#panel').boundingBox();
+      assert.ok(box.x >= panel.x && box.x + box.width <= panel.x + panel.width + 1, 'picture inside the panel');
+      await shot(page, 'live-08-desktop');
+    });
+    await step('full screen: the picture fills the window and comes back', async () => {
+      await page.locator('#panel .cam-btn[aria-label="Full screen"]').click();
+      await settle(page, 400);
+      const full = await page.evaluate(() => { const m = document.querySelector('.cam-media'); const r = m.getBoundingClientRect(); return document.fullscreenElement === m || (r.width >= window.innerWidth - 1 && r.height >= window.innerHeight - 1); });
+      assert.equal(full, true);
+      await page.locator('.cam-btn[aria-label="Exit full screen"]').click();
+      await settle(page, 400);
+      const back = await page.evaluate(() => document.querySelector('.cam-media').getBoundingClientRect().width < window.innerWidth / 2);
+      assert.equal(back, true);
+    });
+    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} steps passed`);
+if (failed.length) { console.log('\nFAILED:'); failed.forEach((f) => console.log(` - ${f.name}`)); process.exit(1); }

@@ -80,6 +80,17 @@ export const CONFIG = {
     air: 'https://air-quality-api.open-meteo.com/v1/air-quality',
   },
 
+  // Disha Live: public cameras. The catalogue (which cameras exist, where, and what they give) is
+  // built every 3 hours by github.com/satyam8h/disha-live-data and served by GitHub Pages. Images
+  // and video always load from each camera's owner; Disha never relays or stores them.
+  live: {
+    data: 'https://satyam8h.github.io/disha-live-data/v1/',
+    // Plays HLS streams on browsers that can't themselves (desktop Chrome, Firefox). Loaded only
+    // when such a stream is opened there.
+    hlsjs: ['https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js', 'https://unpkg.com/hls.js@1/dist/hls.min.js'],
+    report: 'https://github.com/satyam8h/disha-live-data/issues/new',
+  },
+
   // Politeness: minimum gap between requests to the same service, in milliseconds.
   // FOSSGIS (routing and Overpass) asks for at most one request per second.
   throttle: { routing: 1100, overpass: 1100, photon: 350, nominatim: 1100, wiki: 150, weather: 250 },

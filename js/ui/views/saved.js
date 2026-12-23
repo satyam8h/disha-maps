@@ -4,12 +4,13 @@ import { h, ic, button, toast, confirmDialog, promptDialog } from '../dom.js';
 import { getLists, getSavedPlaces, getHome, getWork, setHome, setWork, removeSaved, addList, renameList, deleteList, setPlaceLists, on, findSaved } from '../../storage.js';
 import { viewHead, placeRow, iconBadge, emptyState, section, listName } from '../parts.js';
 import { t, placeName } from '../../i18n.js';
+import { savedCameras, removeSaved as removeCamera } from '../../live/keep.js';
 
 
 export default function saved(ctx, params) {
   const el = h('div', { class: 'view' });
   let current = params.list || 'all';
-  const unsubs = [on('saved', render)];
+  const unsubs = [on('saved', render), on('live-saved', render)];
   const units = ctx.settings().units;
 
   function homeWorkRow(kind) {
@@ -57,6 +58,15 @@ export default function saved(ctx, params) {
         list.append(placeRow(p, { units, onClick: () => ctx.openPlace(p, { remember: false }), end: del }));
       }
       el.append(list);
+    }
+
+    // Disha Live cameras saved on this phone
+    const cams = current === 'all' ? savedCameras() : [];
+    if (cams.length) {
+      el.append(section(t('Saved cameras'), h('div', { class: 'list' }, ...cams.map((c) => h('button', { type: 'button', class: 'item', onClick: () => ctx.openCamera({ id: c.id, lat: c.lat, lon: c.lon, fly: true }) },
+        iconBadge(c.kind === 'live' || c.kind === 'clip' ? 'video' : 'camera'),
+        h('span', { class: 'item-main' }, h('div', { class: 'item-title' }, c.name), h('div', { class: 'item-sub' }, c.region || t('Live camera'))),
+        h('button', { type: 'button', class: 'del', title: t('Remove'), 'aria-label': t('Remove {name}', { name: c.name }), onClick: (e) => { e.stopPropagation(); removeCamera(c.id); } }, ic('trash', { size: 18 })))))));
     }
 
     const l = lists.find((x) => x.id === current);

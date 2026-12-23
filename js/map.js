@@ -606,6 +606,17 @@ export class MapView extends Emitter {
     return { marker, root, inner };
   }
 
+  /**
+   * A marker for other parts of the app (Disha Live's cameras). A tap on it runs onClick and is
+   * not also taken as a tap on the map underneath.
+   */
+  marker(inner, lngLat, { anchor = 'center', onClick, z } = {}) {
+    const m = this._mk(inner, lngLat, { anchor });
+    if (z) m.root.style.zIndex = String(z);
+    if (onClick) m.root.addEventListener('click', (e) => { e.stopPropagation(); this._markerClick = Date.now(); onClick(e); });
+    return m;
+  }
+
   _pinEl(kindId, { small = false, color } = {}) {
     const info = kindInfo(kindId);
     const fill = color || info.color;

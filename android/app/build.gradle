@@ -14,7 +14,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode dishaBuild
-        versionName '1.0'
+        versionName '1.1'
     }
 
     // One fixed signing key, kept in the repository, so every build installs over the last one.

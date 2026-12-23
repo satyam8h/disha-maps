@@ -31,7 +31,10 @@ async function forgetMap() {
 
 export function setupPWA(map) {
   // Only on https: the worker would otherwise serve stale files while developing on localhost.
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // A preview copy (<meta name="disha-no-sw">) shares the installed app's web address, so it must
+  // not install its own worker: the two would clear each other's saved files.
+  const preview = !!document.querySelector('meta[name="disha-no-sw"]');
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !preview) {
     const first = !navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(() => (first && map ? keepFirstVisit(map) : null)).catch((e) => console.warn('Offline mode unavailable', e));
   }

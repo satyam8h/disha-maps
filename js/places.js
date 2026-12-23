@@ -281,7 +281,14 @@ export function parseLinkParams(search) {
   const out = {};
   const ll = String(p.get('ll') || '').split(',').map(Number);
   const z = parseFloat(p.get('z'));
-  if (ll.length === 2 && ll.every(Number.isFinite) && Math.abs(ll[0]) <= 90 && Math.abs(ll[1]) <= 180) {
+  const llOk = ll.length === 2 && ll.every(Number.isFinite) && Math.abs(ll[0]) <= 90 && Math.abs(ll[1]) <= 180;
+  // a Disha Live camera: ?cam=<catalogue id>&ll=<lat>,<lon> (the position says where to look it up)
+  const cam = String(p.get('cam') || '');
+  if (cam) {
+    if (llOk && /^[a-z0-9]+:[\w.\-~:]{1,100}$/i.test(cam)) out.cam = { id: cam, lat: ll[0], lon: ll[1] };
+    return out;
+  }
+  if (llOk) {
     out.place = { lat: ll[0], lon: ll[1], name: (p.get('name') || '').slice(0, 120), id: p.get('place') || '', zoom: Number.isFinite(z) ? z : 17 };
   }
   const route = p.get('route');
