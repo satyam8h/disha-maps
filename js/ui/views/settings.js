@@ -133,7 +133,7 @@ export default function settingsView(ctx) {
       h('button', { type: 'button', class: 'setting', onClick: () => fileInput.click() }, ic('upload', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Import saved places')), h('div', { class: 's-sub' }, t('From a Disha export or any GeoJSON points file')))),
       fileInput,
       h('button', { type: 'button', class: 'setting', onClick: async () => {
-        if (await confirmDialog({ title: t('Clear all data?'), body: t('This removes saved places, lists, Home, Work, recents, road choices and settings from this device.'), confirmLabel: t('Clear everything'), danger: true })) { clearAll(); toast(t('All data cleared')); ctx.router.refresh(); }
+        if (await confirmDialog({ title: t('Clear all data?'), body: t('This removes saved places, lists, Home, Work, recents, road choices, settings and the saved map from this device.'), confirmLabel: t('Clear everything'), danger: true })) { clearAll(); await ctx.pwa?.forgetMap().catch(() => {}); toast(t('All data cleared')); ctx.router.refresh(); }
       } }, ic('trash', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title', style: { color: 'var(--danger)' } }, t('Clear all data'))))),
     block(t('About'),
       installRow,

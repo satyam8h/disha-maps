@@ -5,21 +5,24 @@
 //   (tools/stamp-sw.mjs writes it), so a changed app means a changed sw.js: the phone notices,
 //   saves the whole new set in the background, and uses it from the next open.
 // - The map library from the CDN is kept, since it never changes for a given version.
+// - Map tiles, letters and the style you have already looked at are kept too (up to a limit), so
+//   places you viewed recently draw at once, and also offline. App updates keep them, and so does a
+//   new version of the map data: see mapTile(). Areas you never opened will not draw offline.
 // - The small picture of the world in world/ is saved for good, and app updates keep it.
-// - Map tiles, fonts and the style you have already looked at are kept (up to a limit), so
-//   places you viewed recently still draw offline. Areas you never opened will not.
 // - A map tile the map no longer wants (it moved on) stops downloading: see mapTile().
 // - Satellite pictures are left to the browser. Esri allows only its normal, temporary caching.
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'h522b02eced';
+const VERSION = 'h21a1191cb3';
 const SHELL = `disha-shell-${VERSION}`;
-const MAPFILES = `disha-map-${VERSION}`;
-const TILES = `disha-tiles-${VERSION}`;
-const MAX_TILES = 700;
-// The world picture and sea shape from world/. They change so rarely that they have a number of
-// their own instead of VERSION: an app update keeps them. Raise it when the files change.
+// Everything below has a name of its own instead of VERSION, so an app update keeps it.
+const MAPFILES = 'disha-map-5.24.0'; // the map library: change it together with MAPLIBRE
+const TILES = 'disha-tiles-1'; // the normal map
+const LOOK = 'disha-look-1'; // its style, description, letters and icons
+const EXTRA = 'disha-extra-1'; // heights and railway lines
+const MOST = { [TILES]: 700, [LOOK]: 300, [EXTRA]: 300 }; // files; the ones not used for longest go first
+// The world picture and sea shape from world/. Raise the number when the files change.
 const WORLD = 'disha-world-1';
 const range = (n) => [...Array(n).keys()];
 const WORLD_FILES = [['sat', 2, 'webp'], ['sea', 1, 'pbf']].flatMap(([dir, maxzoom, ext]) => range(maxzoom + 1).flatMap((z) => range(2 ** z)
@@ -58,37 +61,90 @@ self.addEventListener('install', (event) => {
     }));
     // The CDN copy is best effort: if it is unreachable now, it is cached the first time it loads.
     const libs = await caches.open(MAPFILES);
-    await Promise.allSettled(MAPLIBRE.map((u) => libs.add(u)));
+    await Promise.allSettled(MAPLIBRE.map(async (u) => { const have = await caches.match(u); await (have ? libs.put(u, have) : libs.add(u)); }));
     // So is the world: a file that is missing now is saved the first time the map asks for it.
     const world = await caches.open(WORLD);
     await Promise.allSettled(WORLD_FILES.map(async (f) => { if (!(await world.match(f))) await world.add(f); }));
+    await bringAlong().catch(() => {});
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = new Set([SHELL, MAPFILES, TILES, WORLD]);
+    const keep = new Set([SHELL, MAPFILES, TILES, LOOK, EXTRA, WORLD]);
     for (const name of await caches.keys()) if (name.startsWith('disha-') && !keep.has(name)) await caches.delete(name);
     await self.clients.claim();
   })());
 });
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// ---- where things are saved ----
 
-async function networkFirst(request, cacheName = SHELL, patience = 4500) {
-  const cache = await caches.open(cacheName);
-  const cached = await cache.match(request, { ignoreSearch: request.mode === 'navigate' });
-  const network = fetch(request).then((res) => {
-    if (res.ok && !new URL(request.url).search) cache.put(request, res.clone());
-    return res;
-  });
-  if (!cached) return network;
+// A map tile is saved by its place alone, without the version of the map data that is in its
+// address: that changes about once a week, and would make everything saved useless each time.
+const MAP_VERSION = 'x-disha-map';
+function homeOf(address) {
+  const url = new URL(address);
+  if (url.hostname !== 'tiles.openfreemap.org') return { store: EXTRA, key: url.href };
+  const [, version, place] = url.pathname.match(/^\/planet\/([^/]+)\/(\d+\/\d+\/\d+\.pbf)$/) || [];
+  return place ? { store: TILES, key: `${url.origin}/planet/${place}`, version } : { store: LOOK, key: url.href };
+}
+
+const used = new Set(); // saved files that were used again since the last tidy()
+let tidyTimer = 0;
+async function find({ store, key }) {
+  clearTimeout(tidyTimer);
+  tidyTimer = setTimeout(() => tidy().catch(() => {}), 5000); // when it is quiet: it reads a lot
   try {
-    return await Promise.race([network, wait(patience).then(() => { throw new Error('slow'); })]);
-  } catch {
-    network.catch(() => {}); // the late answer is not needed
-    return cached;
+    const hit = await (await caches.open(store)).match(key);
+    if (hit) used.add(key);
+    return hit;
+  } catch { return undefined; } // storage trouble: use the network
+}
+
+/** The headers without the ones about packing: what we hand on or save is unpacked already. */
+function plain(from) {
+  const headers = new Headers(from);
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  return headers;
+}
+
+async function save({ store, key, version }, body, from) {
+  const headers = plain(from);
+  if (version) headers.set(MAP_VERSION, version);
+  try { await (await caches.open(store)).put(key, new Response(body, { headers })); } catch { await tidy(0.5).catch(() => {}); } // the phone is full: keep less
+}
+
+// Keeps each store within its limit. The oldest files are first in the list. The ones that are
+// still in use are saved again, which puts them last, so places you often look at stay.
+async function tidy(share = 1) {
+  const recent = new Set(used);
+  used.clear();
+  for (const store of [TILES, LOOK, EXTRA]) {
+    const cache = await caches.open(store);
+    const keys = await cache.keys();
+    const most = MOST[store] * share;
+    if (keys.length <= most / 2) continue;
+    const old = keys.slice(0, Math.ceil(keys.length / 2));
+    for (const r of old.filter((k) => recent.has(k.url))) { const res = await cache.match(r); if (res) await cache.put(r, res); }
+    const rest = [...old.filter((k) => !recent.has(k.url)), ...keys.slice(old.length)];
+    for (const r of rest.slice(0, Math.max(0, keys.length - most))) await cache.delete(r);
+  }
+}
+
+// Up to 23 December 2026 every app update started with an empty map store. Move what is in the
+// last one of those to its new place. What was moved before the app was closed is not moved again.
+async function bringAlong() {
+  for (const name of (await caches.keys()).filter((n) => /^disha-tiles-h/.test(n))) {
+    const from = await caches.open(name);
+    for (const request of await from.keys()) {
+      const home = homeOf(request.url);
+      const there = await (await caches.open(home.store)).match(home.key);
+      if (there && (there.headers.get(MAP_VERSION) || '') >= (home.version || '')) continue;
+      const res = await from.match(request);
+      if (res?.ok) await save(home, res.body, res.headers);
+    }
   }
 }
 
@@ -109,55 +165,112 @@ async function cacheFirst(request, cacheName) {
   return res;
 }
 
-async function trim(cache, max) {
-  const keys = await cache.keys();
-  for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
+// Letters, icons and heights never change for a given address: the saved copy is always right.
+async function savedOnce(event) {
+  const home = homeOf(event.request.url);
+  return (await find(home)) || download(event, home);
 }
 
-async function staleWhileRevalidate(request, cacheName, max) {
-  const cache = await caches.open(cacheName);
-  const hit = await cache.match(request);
-  const refresh = fetch(request).then((res) => {
-    if (res.ok) { cache.put(request, res.clone()).then(() => (max ? trim(cache, max) : null)); }
-    return res;
-  });
-  if (hit) { refresh.catch(() => {}); return hit; }
-  return refresh;
+// These do change (the style, the description of the map data, railway lines): the saved copy at
+// once, so the map opens without waiting, and a fresh one for next time. An old description still
+// works: OpenFreeMap answers for a version it no longer has with the newest one.
+async function savedThenFresh(event) {
+  const home = homeOf(event.request.url);
+  const hit = await find(home);
+  const fresh = download(event, home);
+  if (!hit) return fresh;
+  event.waitUntil(fresh.catch(() => {}));
+  return hit;
 }
 
-// A tile of the normal map: the saved copy, or else from the network. It is handed over piece by
-// piece, because only then do we notice that the map no longer wants it (it moved on), and can stop
-// the download. Otherwise every tile that was only needed for a moment is downloaded to the end, and
-// the ones that are needed now have to wait. Only complete tiles are saved.
+async function download(event, home) {
+  const res = await fetch(event.request);
+  if (res.ok) { const copy = res.clone(); event.waitUntil(save(home, copy.body, copy.headers)); }
+  return res;
+}
+
+// A tile of the normal map: the saved copy, or else from the network. A saved copy from an older
+// version of the map data is used as well, and replaced later: see renew().
+// A download is handed over piece by piece, because only then do we notice that the map no longer
+// wants it (it moved on), and can stop the download. Otherwise every tile that was only needed for
+// a moment is downloaded to the end, and the ones that are needed now have to wait. Only complete
+// tiles are saved.
 async function mapTile(event) {
   const { request } = event;
-  const cache = await caches.open(TILES);
-  const hit = await cache.match(request);
-  if (hit) return hit;
-  const download = new AbortController();
-  const res = await fetch(request, { signal: download.signal });
-  if (!res.ok || !res.body) return res;
-  const headers = new Headers(res.headers);
-  headers.delete('content-encoding'); // it is unpacked already
-  headers.delete('content-length');
-  const reader = res.body.getReader();
-  const parts = [];
+  const home = homeOf(request.url);
+  const hit = await find(home);
+  if (hit) {
+    if (isOld(hit.headers.get(MAP_VERSION), home)) { renewals.set(home.key, { request, home }); event.waitUntil(renew()); }
+    return hit;
+  }
+  const stopper = new AbortController();
+  downloads++;
   let finish;
-  event.waitUntil(new Promise((resolve) => { finish = resolve; }));
-  return new Response(new ReadableStream({
-    async pull(out) {
-      try {
-        const { done, value } = await reader.read();
-        if (!done) { parts.push(value); out.enqueue(value); return; }
-        out.close();
-        finish(cache.put(request, new Response(new Blob(parts), { headers })).then(() => trim(cache, MAX_TILES)).catch(() => {}));
-      } catch (e) { out.error(e); finish(); }
-    },
-    cancel() { download.abort(); finish(); },
-  }), { headers });
+  event.waitUntil(new Promise((resolve) => { finish = (work) => { if (finish) downloads--; finish = null; resolve(work); }; }));
+  const end = (work) => finish?.(work);
+  try {
+    const res = await fetch(request, { signal: stopper.signal });
+    if (!res.ok || !res.body) { end(); return res; }
+    const reader = res.body.getReader();
+    const parts = [];
+    return new Response(new ReadableStream({
+      async pull(out) {
+        try {
+          const { done, value } = await reader.read();
+          if (!done) { parts.push(value); out.enqueue(value); return; }
+          out.close();
+          end(save(home, new Blob(parts), res.headers));
+        } catch (e) { out.error(e); end(); }
+      },
+      cancel() { stopper.abort(); end(); },
+    }), { headers: plain(res.headers) });
+  } catch (e) { end(); throw e; }
 }
 
-const isTileLike = (url) => /\.(pbf|mvt|png|jpe?g|webp)$/i.test(url.pathname) || /\/tile\/\d+\/\d+\/\d+$/.test(url.pathname);
+// The version of the map data starts with its date. The sharp tiles are worth a new download with
+// each version. The coarse ones hardly change in a week, and are the biggest: once a month.
+const day = (version) => Date.parse(String(version).replace(/^(\d{4})(\d\d)(\d\d).*$/, '$1-$2-$3')) / 86400000 || 0;
+function isOld(version, home) {
+  const z = +home.key.match(/planet\/(\d+)/)[1];
+  return day(home.version) - day(version) > (z < 12 ? 30 : 0);
+}
+
+// Replaces old saved tiles, one at a time, and only while the map is not waiting for anything.
+const renewals = new Map();
+let downloads = 0; // tiles on their way to the map
+let renewing = false;
+async function renew() {
+  if (renewing) return;
+  renewing = true;
+  try {
+    while (renewals.size) {
+      do { await new Promise((r) => setTimeout(r, 1000)); } while (downloads);
+      const [key, { request, home }] = renewals.entries().next().value;
+      renewals.delete(key);
+      const res = await fetch(request.url, { priority: 'low' });
+      if (res.ok) await save(home, await res.blob(), res.headers);
+    }
+  } catch { renewals.clear(); } // no internet: next time
+  renewing = false;
+}
+
+// The very first visit loads the map before this worker is there to save anything, so the page
+// tells us afterwards what it has (js/pwa.js). It comes from the browser's own short-term cache.
+self.addEventListener('message', (event) => {
+  const list = event.data?.keep;
+  if (!Array.isArray(list)) return;
+  event.waitUntil((async () => {
+    for (const address of list) {
+      if (!TILE_HOSTS.has(new URL(address).hostname)) continue;
+      const home = homeOf(address);
+      if (await find(home)) continue;
+      const res = await fetch(address, { cache: 'force-cache' });
+      if (res.ok) await save(home, await res.blob(), res.headers);
+    }
+  })().catch(() => {}));
+});
+
+const changes = (url) => url.hostname.endsWith('openrailwaymap.org') || /^\/(planet|styles\/[^/]+)$/.test(url.pathname);
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
@@ -170,11 +283,7 @@ self.addEventListener('fetch', (event) => {
   } else if (LIB_HOSTS.has(url.hostname)) {
     event.respondWith(cacheFirst(request, MAPFILES));
   } else if (TILE_HOSTS.has(url.hostname)) {
-    // Tiles and fonts never change for a given URL, so a saved copy is always right: use it at
-    // once and refresh quietly. The style and tile-set descriptions do change (OpenFreeMap rotates
-    // its tile-set version), so those go to the network first and fall back to the saved copy.
-    if (/^\/planet\/.*\.pbf$/.test(url.pathname)) event.respondWith(mapTile(event));
-    else event.respondWith(isTileLike(url) ? staleWhileRevalidate(request, TILES, MAX_TILES) : networkFirst(request, TILES, 1200));
+    event.respondWith(homeOf(url).store === TILES ? mapTile(event) : changes(url) ? savedThenFresh(event) : savedOnce(event));
   }
   // anything else (search, routing, details): no respondWith, so it goes straight to the network
 });

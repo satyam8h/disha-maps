@@ -315,6 +315,14 @@ export function drawInGaps(map, under, over) {
   return true;
 }
 
+/** The internet addresses of the tiles the map has loaded, also the ones held behind the scenes. */
+export function tileAddresses(map, source) {
+  const tm = manager(map, source);
+  const tiles = tm?.getSource()?.tiles;
+  if (!tiles) return [];
+  return tm._inViewTiles.getAllTiles().filter((t) => t.hasData()).map((t) => t.tileID.canonical.url(tiles, map.getPixelRatio()));
+}
+
 /**
  * Ask again for tiles that failed. The engine leaves such a hole until the place has left the
  * screen, even when the connection was only gone for a second.

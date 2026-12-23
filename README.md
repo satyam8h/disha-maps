@@ -43,7 +43,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Home and Work, Favorites, Want to go, and your own lists
 - Recent searches, import and export as GeoJSON, one-tap "clear all data"
 - Keyboard shortcuts on desktop (`/` to search, arrows and Enter in suggestions, Esc to close)
-- Installable, with an offline app shell and a small cache of recently viewed map tiles
+- Installable, with an offline app shell and a cache of recently viewed map tiles that app updates keep
 
 ## What it does not do
 

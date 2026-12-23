@@ -408,7 +408,7 @@ export default {
   "Import saved places": "सहेजी गई जगहें आयात करें",
   "From a Disha export or any GeoJSON points file": "दिशा के निर्यात से, या किसी भी GeoJSON पॉइंट फ़ाइल से",
   "Clear all data?": "सारा डेटा हटाएँ?",
-  "This removes saved places, lists, Home, Work, recents, road choices and settings from this device.": "इससे इस डिवाइस से सहेजी गई जगहें, सूचियाँ, घर, कार्यस्थल, हाल की खोजें, चुनी सड़कें और सेटिंग हट जाएँगी।",
+  "This removes saved places, lists, Home, Work, recents, road choices, settings and the saved map from this device.": "इससे इस डिवाइस से सहेजी गई जगहें, सूचियाँ, घर, कार्यस्थल, हाल की खोजें, चुनी सड़कें, सेटिंग और सहेजा गया नक्शा हट जाएँगे।",
   "Clear everything": "सब कुछ हटाएँ",
   "All data cleared": "सारा डेटा हट गया",
   "Clear all data": "सारा डेटा हटाएँ",

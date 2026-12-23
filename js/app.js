@@ -606,7 +606,7 @@ export async function initApp() {
   boot.classList.add('done');
   setTimeout(() => boot.remove(), 600);
 
-  ctx.pwa = (await import('./pwa.js')).setupPWA();
+  ctx.pwa = (await import('./pwa.js')).setupPWA(ctx.map?.map);
   // A handle for the browser tests and for poking around in the console while developing.
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__disha = ctx;
   return ctx;
