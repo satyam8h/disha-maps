@@ -93,7 +93,7 @@ async function installMocks(context, state) {
     if (host === 'tiles.openfreemap.org') return fail('style') ? route.fulfill({ status: 503, body: 'down' }) : json(fx.LIBERTY_STYLE());
     if (host === 'photon.komoot.io') {
       if (fail('photon')) return json({ message: 'boom' }, 500);
-      return url.pathname.startsWith('/api') ? json(fx.photon(url)) : json({ features: [] });
+      return url.pathname.startsWith('/api') ? json(fx.photon(url)) : json(fx.photonNear(url));
     }
     if (host === 'nominatim.openstreetmap.org') {
       if (fail('nominatim')) return json({ error: 'down' }, 500);
@@ -111,6 +111,8 @@ async function installMocks(context, state) {
     }
     if (host === 'api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoForecast(url));
     if (host === 'air-quality-api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoAir(url));
+    // Our own places: not there by default, so the tests also cover the services behind them.
+    if (url.pathname.startsWith('/disha-places-data/')) { const out = state.ownPlaces?.(url.pathname.split('/v1/')[1]); return out ? json(out) : json({}, 404); }
     if (/overpass/.test(host)) {
       if (fail('overpass')) return json({ error: 'busy' }, 429);
       return json(fx.overpass(req.postData() || ''));

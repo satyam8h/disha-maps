@@ -1,5 +1,5 @@
 // Finding things: typed searches (Photon, then Nominatim), reverse geocoding for dropped pins,
-// category searches ("petrol pumps nearby") through Overpass, and the normalisers that turn each
+// the Overpass queries behind category searches (js/nearby.js runs those), and the normalisers that turn each
 // service's answer into one Place shape.
 //
 // Place = { id, name, address, lat, lon, kind, label, osmType, osmId, extent, tags?, source,
@@ -232,10 +232,6 @@ export async function reverseGeocode(lat, lon, { signal } = {}) {
 
 let mirrorStart = 0;
 
-// "Nearby" in metres: how far to look, one step after the other until there are `enough` places.
-// One answer holds up to `fetch` places; if that is full, `crowded` is searched on its own as well.
-export const NEARBY = { radii: [2000, 5000, 10000], enough: 5, fetch: 600, crowded: 600 };
-
 /** Run an Overpass QL query, trying each mirror in turn. */
 export async function overpass(query, { signal, timeout = 25000 } = {}) {
   const mirrors = CONFIG.overpass;
@@ -262,7 +258,7 @@ export async function overpass(query, { signal, timeout = 25000 } = {}) {
 }
 
 /** Overpass QL for a category within `radius` metres of `center` ([lon, lat]). */
-export function categoryQuery(cat, center, radius, limit = NEARBY.fetch) {
+export function categoryQuery(cat, center, radius, limit = 600) {
   const around = `(around:${Math.round(radius)},${center[1].toFixed(5)},${center[0].toFixed(5)})`;
   const parts = cat.sel.map((sel) => `nwr${sel}${around};`).join('');
   return `[out:json][timeout:25];(${parts});out tags center qt ${limit};`;
@@ -318,34 +314,6 @@ export function overpassToPlaces(json, center, { limit = 40, now = new Date(), n
   }
   out.sort((a, b) => a.distance - b.distance);
   return out.slice(0, limit);
-}
-
-/**
- * Category search around `center` ([lon, lat]), whatever the map shows. Looks within 2 km, and only
- * when that finds too little within 5 and then 10 km. Returns { places, radius }: the nearest places
- * first, and how far it looked. An empty list means that a server really answered "nothing here";
- * throws when no server could answer and there is nothing to show.
- */
-export async function searchCategory(cat, { center, signal, limit = 40, nameLang = 'en' }) {
-  const found = new Map();
-  const look = async (radius) => {
-    const json = await overpass(categoryQuery(cat, center, radius), { signal });
-    for (const el of json.elements) found.set(`${el.type}${el.id}`, el);
-    return json.elements.length >= NEARBY.fetch; // cut off: not in order of distance
-  };
-  let radius = 0;
-  try {
-    for (const r of NEARBY.radii) {
-      const cut = await look(r);
-      radius = r;
-      // A crowded place has more than one answer holds, and those left out may be the nearest.
-      if (cut && r === NEARBY.radii[0]) await look(NEARBY.crowded);
-      if (found.size >= NEARBY.enough) break;
-    }
-  } catch (e) {
-    if (isAbort(e) || !found.size) throw e; // a wider search that fails does not undo what was found
-  }
-  return { places: overpassToPlaces({ elements: [...found.values()] }, center, { limit, nameLang }), radius };
 }
 
 /** Sort by distance helper for lists that come from elsewhere. */

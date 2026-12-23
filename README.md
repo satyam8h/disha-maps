@@ -128,10 +128,11 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Purpose | Default service | Notes |
 |---|---|---|
 | Map tiles and style | [OpenFreeMap](https://openfreemap.org) (OpenMapTiles schema) | Free, no key. Attribution is shown in the app. In quiet moments a few coarser tiles around the view are loaded too (`streets` in `js/config.js`), unless the phone is set to save data. |
-| Search as you type | [Photon](https://photon.komoot.io) (Komoot) | Public instance, fair use. |
+| Search as you type; backup for nearby places | [Photon](https://photon.komoot.io) (Komoot) | Public instance, fair use. |
 | Full search and reverse geocoding | [Nominatim](https://nominatim.openstreetmap.org) | Used only on an explicit search submit and for reverse lookups, never for autocomplete, at most one request per second, per the [usage policy](https://operations.osmfoundation.org/policies/nominatim/). |
 | Routing | Valhalla at `valhalla1.openstreetmap.de` (FOSSGIS), OSRM as fallback | Community servers for light use, about one request per second from this app. |
-| Points of interest and place details | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
+| Nearby places in India | [disha-places-data](https://github.com/satyam8h/disha-places-data) on GitHub Pages | Our own files, built weekly from OpenStreetMap (ODbL). |
+| Place details; nearby places elsewhere, and backup | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
 | Landmark photos and summaries | Wikipedia REST API and Wikidata | Read-only, light use. |
 | Satellite imagery | Esri World Imagery | **Esri's terms apply.** Fine for development and personal use; for a public or commercial site, check their terms or swap in a provider you are licensed to use. |
 | World picture and sea under the map | None: files in [`world/`](world/README.md) | From NASA's Blue Marble and Natural Earth, public domain. |
@@ -142,7 +143,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Live camera list | [disha-live-data](https://github.com/satyam8h/disha-live-data) on GitHub Pages | Rebuilt every 3 hours from official camera lists. Only the 4° squares you look at are downloaded. |
 | Camera pictures and video | Each camera's owner (road agencies, YouTube for official streams) | Loaded only when you open Live. Each source's licence and credit is shown with its cameras. hls.js (jsDelivr) is loaded only for a live stream on a browser that can't play it itself. |
 
-These are shared resources run by volunteers and small teams. If you expect real traffic, run your own tile, geocoding and routing servers, or use a commercial provider, and change the URLs in `js/config.js`. The routing code expects Valhalla's JSON API (with OSRM as the fallback shape); the search code expects Photon's GeoJSON.
+These are shared resources run by volunteers and small teams. If you expect real traffic, run your own tile, geocoding and routing servers, or use a commercial provider, and change the URLs in `js/config.js`. The routing code expects Valhalla's JSON API (with OSRM as the fallback shape); the search code expects Photon's GeoJSON. Who answers "nearby" searches is a list too (`nearby.providers`); to add a service, add a provider to `js/nearby.js`.
 
 MapLibre GL JS is loaded from jsDelivr (with an unpkg fallback): the current version, or version 5 for phones that cannot run it (no WebGL 2, or a browser from before 2022). To change a version, change it in `index.html`, `js/config.js` and `sw.js` (a test checks that they agree) and run `tests/engine` first. To remove the dependency, vendor the files into the repository and change the loader in `index.html`.
 
@@ -199,7 +200,7 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 ## Privacy
 
 - No account, no analytics, no cookies, no backend that stores anything. Saved places, lists, recents and settings stay in your browser's `localStorage`.
-- Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); the point you search around for nearby places (your location if it is on screen, otherwise the map centre); and the map area you view for tiles.
+- Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); the point you search around for nearby places (your location if it is on screen, otherwise the map centre; in India only which files around it are loaded from GitHub, not the point itself); and the map area you view for tiles.
 - Road choices (roads you chose to use or avoid) stay in `localStorage` on this device. They are never sent anywhere, except as points in the routing requests of trips they apply to, and "Clear all data" removes them.
 - A shared route link leaves out a start at "Your location" unless you choose to include it. A link that keeps the road (`rr`) contains the road itself, start included, so anyone it is forwarded to can see it.
 - A road tip contains the stretch of road, the date and anything the sender adds (the place, a note). A question contains the place and the question. Neither contains anyone's start, but anyone a link is forwarded to can read it, so don't put codes or private details in notes.
