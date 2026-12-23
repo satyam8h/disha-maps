@@ -1,0 +1,29 @@
+{
+ "lines": 577370,
+ "places": 434195,
+ "counts": {
+  "restaurants": 47197,
+  "cafes": 21925,
+  "fuel": 19648,
+  "atm": 19313,
+  "banks": 22823,
+  "pharmacy": 9371,
+  "hospital": 78655,
+  "grocery": 31267,
+  "hotels": 29273,
+  "parking": 10665,
+  "ev": 675,
+  "sights": 11070,
+  "parks": 39547,
+  "transit": 10801,
+  "toilets": 7458,
+  "worship": 71917,
+  "gyms": 2505,
+  "cinema": 2227,
+  "shopping": 3899
+ },
+ "files": 2684,
+ "bytes": 55775462,
+ "largest": 175772,
+ "indexBytes": 49842
+}

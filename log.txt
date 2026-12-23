@@ -1,0 +1,87 @@
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ systemctl restart hosted-compute-agent.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+-rw-r--r-- 1 runner runner 1.7G Dec 23 09:47 /tmp/tmp.u9luv5mjGU/india.osm.pbf
+total 204M
+-rw-r--r-- 1 runner runner  488 Dec 23 09:47 filters.txt
+-rw-r--r-- 1 runner runner 182M Dec 23 09:48 places.geojsonseq
+-rw-r--r-- 1 runner runner  22M Dec 23 09:48 places.osm.pbf
+{
+ "lines": 577370,
+ "places": 434195,
+ "counts": {
+  "restaurants": 47197,
+  "cafes": 21925,
+  "fuel": 19648,
+  "atm": 19313,
+  "banks": 22823,
+  "pharmacy": 9371,
+  "hospital": 78655,
+  "grocery": 31267,
+  "hotels": 29273,
+  "parking": 10665,
+  "ev": 675,
+  "sights": 11070,
+  "parks": 39547,
+  "transit": 10801,
+  "toilets": 7458,
+  "worship": 71917,
+  "gyms": 2505,
+  "cinema": 2227,
+  "shopping": 3899
+ },
+ "files": 2684,
+ "bytes": 55775462,
+ "largest": 175772,
+ "indexBytes": 49842
+}
+metro Delhi, Connaught Place    restaurants 40@2, cafes 40@2, fuel 20@2, atm 40@2, banks 40@2, pharmacy 16@2, hospital 24@2, grocery 35@2, hotels 40@2, parking 40@2, ev 21@2, sights 37@2, parks 40@2, transit 15@2, toilets 40@2, worship 40@2, gyms 7@5, cinema 5@2, shopping 5@5
+metro Mumbai, Andheri           restaurants 40@2, cafes 22@2, fuel 6@2, atm 30@2, banks 34@2, pharmacy 20@2, hospital 40@2, grocery 29@2, hotels 25@2, parking 36@5, ev 3@10, sights 6@5, parks 36@2, transit 11@2, toilets 9@2, worship 25@2, gyms 18@5, cinema 14@5, shopping 13@5
+metro Bengaluru, Jayanagar      restaurants 40@2, cafes 40@2, fuel 20@2, atm 40@2, banks 40@2, pharmacy 40@2, hospital 40@2, grocery 40@2, hotels 20@2, parking 8@2, ev 14@5, sights 12@2, parks 40@2, transit 7@2, toilets 37@2, worship 40@2, gyms 40@5, cinema 29@5, shopping 5@2
+metro Chennai, T Nagar          restaurants 40@2, cafes 34@2, fuel 18@2, atm 40@2, banks 40@2, pharmacy 24@2, hospital 40@2, grocery 29@2, hotels 40@2, parking 10@2, ev 6@10, sights 16@2, parks 36@2, transit 13@2, toilets 16@2, worship 40@2, gyms 8@5, cinema 31@5, shopping 9@2
+metro Kolkata, Park Street      restaurants 40@2, cafes 34@2, fuel 17@2, atm 40@2, banks 40@2, pharmacy 12@2, hospital 40@2, grocery 7@2, hotels 40@2, parking 8@5, ev 6@10, sights 25@2, parks 40@2, transit 7@2, toilets 17@2, worship 32@2, gyms 5@5, cinema 7@2, shopping 5@2
+metro Hyderabad, Ameerpet       restaurants 40@2, cafes 39@2, fuel 12@2, atm 40@2, banks 40@2, pharmacy 22@2, hospital 40@2, grocery 40@2, hotels 40@2, parking 5@2, ev 1@10, sights 14@2, parks 40@2, transit 10@2, toilets 19@5, worship 40@2, gyms 6@2, cinema 7@2, shopping 12@2
+town  Sikar, Rajasthan          restaurants 25@2, cafes 37@5, fuel 5@2, atm 15@5, banks 5@2, pharmacy 2@10, hospital 40@2, grocery 5@2, hotels 23@2, parking 3@10, ev 2@10, sights 6@5, parks 6@2, transit 2@10, toilets 2@10, worship 17@2, gyms 9@5, cinema 3@10, shopping 11@5
+town  Bettiah, Bihar            restaurants 2@10, cafes 0@10, fuel 4@10, atm 5@2, banks 2@10, pharmacy 0@10, hospital 4@10, grocery 0@10, hotels 2@10, parking 0@10, ev 0@10, sights 0@10, parks 1@10, transit 3@10, toilets 0@10, worship 1@10, gyms 0@10, cinema 0@10, shopping 2@10
+town  Hassan, Karnataka         restaurants 40@2, cafes 40@2, fuel 11@2, atm 40@2, banks 40@2, pharmacy 40@2, hospital 40@2, grocery 40@2, hotels 37@2, parking 5@5, ev 0@10, sights 1@10, parks 21@2, transit 2@10, toilets 5@2, worship 40@2, gyms 10@2, cinema 6@2, shopping 1@10
+town  Kohima, Nagaland          restaurants 16@2, cafes 9@2, fuel 6@2, atm 26@2, banks 37@2, pharmacy 2@10, hospital 7@2, grocery 2@10, hotels 19@2, parking 7@10, ev 0@10, sights 6@2, parks 6@5, transit 0@10, toilets 7@2, worship 40@2, gyms 0@10, cinema 0@10, shopping 4@10
+town  Dharamshala, Himachal     restaurants 40@2, cafes 30@2, fuel 5@5, atm 33@2, banks 22@2, pharmacy 10@2, hospital 13@2, grocery 40@2, hotels 40@2, parking 12@2, ev 0@10, sights 15@2, parks 7@2, transit 0@10, toilets 10@2, worship 31@2, gyms 8@5, cinema 1@10, shopping 4@10
+town  Karaikudi, Tamil Nadu     restaurants 22@2, cafes 15@2, fuel 10@2, atm 16@2, banks 23@2, pharmacy 15@2, hospital 40@2, grocery 18@2, hotels 16@2, parking 3@10, ev 2@10, sights 5@5, parks 6@2, transit 5@10, toilets 1@10, worship 9@2, gyms 1@10, cinema 4@10, shopping 0@10
+rural Jawhar, Maharashtra       restaurants 0@10, cafes 0@10, fuel 0@10, atm 0@10, banks 0@10, pharmacy 0@10, hospital 2@10, grocery 0@10, hotels 3@10, parking 0@10, ev 0@10, sights 0@10, parks 1@10, transit 0@10, toilets 12@10, worship 1@10, gyms 0@10, cinema 0@10, shopping 0@10
+rural Kaza, Spiti               restaurants 7@2, cafes 5@2, fuel 1@10, atm 4@10, banks 1@10, pharmacy 0@10, hospital 2@10, grocery 2@10, hotels 20@2, parking 0@10, ev 0@10, sights 6@10, parks 1@10, transit 0@10, toilets 1@10, worship 9@10, gyms 0@10, cinema 0@10, shopping 0@10
+rural Khavda, Kutch             restaurants 0@10, cafes 0@10, fuel 0@10, atm 0@10, banks 0@10, pharmacy 0@10, hospital 1@10, grocery 0@10, hotels 0@10, parking 0@10, ev 0@10, sights 1@10, parks 0@10, transit 0@10, toilets 0@10, worship 0@10, gyms 0@10, cinema 0@10, shopping 0@10
+rural Araku, Andhra             restaurants 0@10, cafes 0@10, fuel 2@10, atm 0@10, banks 0@10, pharmacy 0@10, hospital 5@2, grocery 0@10, hotels 0@10, parking 0@10, ev 0@10, sights 2@10, parks 1@10, transit 4@10, toilets 0@10, worship 1@10, gyms 0@10, cinema 0@10, shopping 0@10
+rural near Gonda, UP            restaurants 0@10, cafes 0@10, fuel 0@10, atm 0@10, banks 0@10, pharmacy 0@10, hospital 12@10, grocery 0@10, hotels 0@10, parking 0@10, ev 0@10, sights 0@10, parks 1@10, transit 0@10, toilets 0@10, worship 0@10, gyms 0@10, cinema 0@10, shopping 0@10
+rural Narayanpur, Chhattisgarh  restaurants 0@10, cafes 0@10, fuel 3@10, atm 0@10, banks 0@10, pharmacy 0@10, hospital 3@10, grocery 0@10, hotels 0@10, parking 0@10, ev 0@10, sights 0@10, parks 0@10, transit 0@10, toilets 0@10, worship 0@10, gyms 0@10, cinema 0@10, shopping 0@10
+{"name":"Delhi, Connaught Place","id":"restaurants","disha":"40 within 2 km, nearest 43 m Bheemeshwara (7 ms)","overpass":"40 within 2 km, nearest 43 m Bheemeshwara (5961 ms)","photon":"38 within 10 km, nearest 43 m Bheemeshwara (529 ms)"}
+{"name":"Delhi, Connaught Place","id":"fuel","disha":"20 within 2 km, nearest 272 m Indian Oil (2 ms)","overpass":"20 within 2 km, nearest 272 m Indian Oil (1408 ms)","photon":"40 within 10 km, nearest 272 m Indian Oil (102 ms)"}
+{"name":"Delhi, Connaught Place","id":"atm","disha":"40 within 2 km, nearest 39 m State Bank of India (3 ms)","overpass":"40 within 2 km, nearest 38 m State Bank of India (890 ms)","photon":"40 within 10 km, nearest 38 m State Bank of India (189 ms)"}
+{"name":"Bengaluru, Jayanagar","id":"restaurants","disha":"40 within 2 km, nearest 35 m New Shanthi Sagar (8 ms)","overpass":"40 within 2 km, nearest 34 m New Shanthi Sagar (1012 ms)","photon":"40 within 10 km, nearest 34 m New Shanthi Sagar (107 ms)"}
+{"name":"Bengaluru, Jayanagar","id":"fuel","disha":"20 within 2 km, nearest 532 m Bharath Petroleum (2 ms)","overpass":"20 within 2 km, nearest 533 m Bharath Petroleum (785 ms)","photon":"40 within 10 km, nearest 762 m Advaitha Petrol Bunk (209 ms)"}
+{"name":"Bengaluru, Jayanagar","id":"atm","disha":"40 within 2 km, nearest 134 m Citibank (2 ms)","overpass":"40 within 2 km, nearest 134 m Citibank (1084 ms)","photon":"40 within 10 km, nearest 134 m Citibank (114 ms)"}
+{"name":"Sikar, Rajasthan","id":"restaurants","disha":"25 within 2 km, nearest 441 m Chicken Shawarma King (2 ms)","overpass":"25 within 2 km, nearest 441 m Chicken Shawarma King (786 ms)","photon":"40 within 10 km, nearest 441 m Chicken Shawarma King (214 ms)"}
+{"name":"Sikar, Rajasthan","id":"fuel","disha":"5 within 2 km, nearest 783 m Nayara Petrol PUmp (1 ms)","overpass":"5 within 2 km, nearest 784 m Nayara Petrol PUmp (879 ms)","photon":"15 within 10 km, nearest 784 m Nayara Petrol PUmp (120 ms)"}
+{"name":"Sikar, Rajasthan","id":"atm","disha":"15 within 5 km, nearest 1260 m Bank of Baroda (1 ms)","overpass":"failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (3405 ms)","photon":"7 within 10 km, nearest 2023 m SBI ATM (124 ms)"}
+{"name":"Bettiah, Bihar","id":"restaurants","disha":"2 within 10 km, nearest 945 m Rasoi Ki Rani (Queen of Kitchen) (1 ms)","overpass":"failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (2969 ms)","photon":"1 within 10 km, nearest 945 m Rasoi Ki Rani (Queen of Kitchen) (106 ms)"}
+{"name":"Bettiah, Bihar","id":"fuel","disha":"4 within 10 km, nearest 511 m  (1 ms)","overpass":"3 within 2 km, nearest 511 m  (29440 ms)","photon":"2 within 10 km, nearest 878 m Modi Petrol Pump (502 ms)"}
+{"name":"Bettiah, Bihar","id":"atm","disha":"5 within 2 km, nearest 303 m PNB (0 ms)","overpass":"failed: HTTP 502 (2798 ms)","photon":"1 within 10 km, nearest 1726 m SBI Atm (101 ms)"}
+{"name":"Jawhar, Maharashtra","id":"restaurants","disha":"0 within 10 km, nearest - m  (2 ms)","overpass":"failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (7875 ms)","photon":"failed: No service could tell what is nearby (402 ms)"}
+{"name":"Jawhar, Maharashtra","id":"fuel","disha":"0 within 10 km, nearest - m  (3 ms)","overpass":"failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (26797 ms)","photon":"failed: No service could tell what is nearby (384 ms)"}
+{"name":"Jawhar, Maharashtra","id":"atm","disha":"0 within 10 km, nearest - m  (1 ms)","overpass":"failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (2708 ms)","photon":"failed: No service could tell what is nearby (111 ms)"}
+{"name":"near Gonda, UP","id":"restaurants","disha":"0 within 10 km, nearest - m  (2 ms)","overpass":"failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (3189 ms)","photon":"failed: No service could tell what is nearby (193 ms)"}
+{"name":"near Gonda, UP","id":"fuel","disha":"0 within 10 km, nearest - m  (0 ms)","overpass":"failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (27208 ms)","photon":"failed: No service could tell what is nearby (381 ms)"}
+{"name":"near Gonda, UP","id":"atm","disha":"0 within 10 km, nearest - m  (0 ms)","overpass":"failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (2724 ms)","photon":"failed: No service could tell what is nearby (147 ms)"}
+All good
+60M	/tmp/v1
+2686
+12845146

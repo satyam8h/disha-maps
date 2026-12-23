@@ -1,0 +1,2977 @@
+{
+ "problems": [],
+ "rows": [
+  {
+   "size": "metro",
+   "name": "Delhi, Connaught Place",
+   "found": {
+    "restaurants": {
+     "n": 40,
+     "km": 2,
+     "nearest": 43,
+     "first": "Bheemeshwara",
+     "files": 2,
+     "kb": 99
+    },
+    "cafes": {
+     "n": 40,
+     "km": 2,
+     "nearest": 49,
+     "first": "Softyboy",
+     "files": 1,
+     "kb": 89
+    },
+    "fuel": {
+     "n": 20,
+     "km": 2,
+     "nearest": 272,
+     "first": "Indian Oil",
+     "files": 1,
+     "kb": 65
+    },
+    "atm": {
+     "n": 40,
+     "km": 2,
+     "nearest": 39,
+     "first": "State Bank of India",
+     "files": 1,
+     "kb": 96
+    },
+    "banks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 42,
+     "first": "State Bank of India",
+     "files": 1,
+     "kb": 99
+    },
+    "pharmacy": {
+     "n": 16,
+     "km": 2,
+     "nearest": 257,
+     "first": "Apollo Pharmacy",
+     "files": 1,
+     "kb": 71
+    },
+    "hospital": {
+     "n": 24,
+     "km": 2,
+     "nearest": 49,
+     "first": "Arvind Medicare",
+     "files": 2,
+     "kb": 112
+    },
+    "grocery": {
+     "n": 35,
+     "km": 2,
+     "nearest": 142,
+     "first": "24Seven",
+     "files": 2,
+     "kb": 79
+    },
+    "hotels": {
+     "n": 40,
+     "km": 2,
+     "nearest": 112,
+     "first": "Wingflow Mansion",
+     "files": 1,
+     "kb": 98
+    },
+    "parking": {
+     "n": 40,
+     "km": 2,
+     "nearest": 100,
+     "first": "",
+     "files": 1,
+     "kb": 43
+    },
+    "ev": {
+     "n": 21,
+     "km": 2,
+     "nearest": 224,
+     "first": "Charj Karo",
+     "files": 1,
+     "kb": 18
+    },
+    "sights": {
+     "n": 37,
+     "km": 2,
+     "nearest": 73,
+     "first": "Madame Tussaud’s Museum",
+     "files": 1,
+     "kb": 65
+    },
+    "parks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 227,
+     "first": "Palika Park",
+     "files": 2,
+     "kb": 42
+    },
+    "transit": {
+     "n": 15,
+     "km": 2,
+     "nearest": 288,
+     "first": "Rajiv Chowk",
+     "files": 1,
+     "kb": 153
+    },
+    "toilets": {
+     "n": 40,
+     "km": 2,
+     "nearest": 64,
+     "first": "",
+     "files": 1,
+     "kb": 63
+    },
+    "worship": {
+     "n": 40,
+     "km": 2,
+     "nearest": 144,
+     "first": "Ganesh Ji Mandir",
+     "files": 2,
+     "kb": 91
+    },
+    "gyms": {
+     "n": 7,
+     "km": 5,
+     "nearest": 412,
+     "first": "Anytime Fitness",
+     "files": 1,
+     "kb": 32
+    },
+    "cinema": {
+     "n": 5,
+     "km": 2,
+     "nearest": 67,
+     "first": "PVR Rivoli Cinema",
+     "files": 1,
+     "kb": 12
+    },
+    "shopping": {
+     "n": 5,
+     "km": 5,
+     "nearest": 45,
+     "first": "Khadi India",
+     "files": 1,
+     "kb": 29
+    }
+   }
+  },
+  {
+   "size": "metro",
+   "name": "Mumbai, Andheri",
+   "found": {
+    "restaurants": {
+     "n": 40,
+     "km": 2,
+     "nearest": 61,
+     "first": "Burger King",
+     "files": 2,
+     "kb": 127
+    },
+    "cafes": {
+     "n": 22,
+     "km": 2,
+     "nearest": 615,
+     "first": "Golden Slice Cake Cafe",
+     "files": 1,
+     "kb": 96
+    },
+    "fuel": {
+     "n": 6,
+     "km": 2,
+     "nearest": 1079,
+     "first": "Guru Nanak Petrol Pump",
+     "files": 1,
+     "kb": 80
+    },
+    "atm": {
+     "n": 30,
+     "km": 2,
+     "nearest": 139,
+     "first": "",
+     "files": 1,
+     "kb": 70
+    },
+    "banks": {
+     "n": 34,
+     "km": 2,
+     "nearest": 637,
+     "first": "Kotak Mahindra Bank",
+     "files": 1,
+     "kb": 88
+    },
+    "pharmacy": {
+     "n": 20,
+     "km": 2,
+     "nearest": 289,
+     "first": "Vora Medico",
+     "files": 1,
+     "kb": 92
+    },
+    "hospital": {
+     "n": 40,
+     "km": 2,
+     "nearest": 154,
+     "first": "Dermatologist",
+     "files": 2,
+     "kb": 180
+    },
+    "grocery": {
+     "n": 29,
+     "km": 2,
+     "nearest": 98,
+     "first": "Society Tea Terminal",
+     "files": 1,
+     "kb": 67
+    },
+    "hotels": {
+     "n": 25,
+     "km": 2,
+     "nearest": 219,
+     "first": "Mid Town",
+     "files": 1,
+     "kb": 43
+    },
+    "parking": {
+     "n": 36,
+     "km": 5,
+     "nearest": 437,
+     "first": "Arsa",
+     "files": 1,
+     "kb": 20
+    },
+    "ev": {
+     "n": 3,
+     "km": 10,
+     "nearest": 1996,
+     "first": "",
+     "files": 1,
+     "kb": 7
+    },
+    "sights": {
+     "n": 6,
+     "km": 5,
+     "nearest": 725,
+     "first": "Gilbert Hill",
+     "files": 1,
+     "kb": 71
+    },
+    "parks": {
+     "n": 36,
+     "km": 2,
+     "nearest": 491,
+     "first": "chanai park",
+     "files": 2,
+     "kb": 63
+    },
+    "transit": {
+     "n": 11,
+     "km": 2,
+     "nearest": 40,
+     "first": "Andheri",
+     "files": 1,
+     "kb": 91
+    },
+    "toilets": {
+     "n": 9,
+     "km": 2,
+     "nearest": 64,
+     "first": "",
+     "files": 1,
+     "kb": 42
+    },
+    "worship": {
+     "n": 25,
+     "km": 2,
+     "nearest": 339,
+     "first": "Sai Baba Temple",
+     "files": 2,
+     "kb": 49
+    },
+    "gyms": {
+     "n": 18,
+     "km": 5,
+     "nearest": 2119,
+     "first": "Perfect Physique Gym",
+     "files": 1,
+     "kb": 35
+    },
+    "cinema": {
+     "n": 14,
+     "km": 5,
+     "nearest": 613,
+     "first": "Navrang Talkies",
+     "files": 1,
+     "kb": 17
+    },
+    "shopping": {
+     "n": 13,
+     "km": 5,
+     "nearest": 670,
+     "first": "Shoppers Stop",
+     "files": 1,
+     "kb": 32
+    }
+   }
+  },
+  {
+   "size": "metro",
+   "name": "Bengaluru, Jayanagar",
+   "found": {
+    "restaurants": {
+     "n": 40,
+     "km": 2,
+     "nearest": 35,
+     "first": "New Shanthi Sagar",
+     "files": 3,
+     "kb": 157
+    },
+    "cafes": {
+     "n": 40,
+     "km": 2,
+     "nearest": 161,
+     "first": "Amma's Pastries",
+     "files": 1,
+     "kb": 100
+    },
+    "fuel": {
+     "n": 20,
+     "km": 2,
+     "nearest": 532,
+     "first": "Bharath Petroleum",
+     "files": 1,
+     "kb": 66
+    },
+    "atm": {
+     "n": 40,
+     "km": 2,
+     "nearest": 134,
+     "first": "Citibank",
+     "files": 2,
+     "kb": 92
+    },
+    "banks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 133,
+     "first": "Canara Bank",
+     "files": 1,
+     "kb": 113
+    },
+    "pharmacy": {
+     "n": 40,
+     "km": 2,
+     "nearest": 325,
+     "first": "Healthway Pharma",
+     "files": 1,
+     "kb": 101
+    },
+    "hospital": {
+     "n": 40,
+     "km": 2,
+     "nearest": 128,
+     "first": "Bombay Surgicals",
+     "files": 2,
+     "kb": 112
+    },
+    "grocery": {
+     "n": 40,
+     "km": 2,
+     "nearest": 125,
+     "first": "Janatha Bazaar",
+     "files": 1,
+     "kb": 62
+    },
+    "hotels": {
+     "n": 20,
+     "km": 2,
+     "nearest": 259,
+     "first": "The Royal Comfort",
+     "files": 1,
+     "kb": 53
+    },
+    "parking": {
+     "n": 8,
+     "km": 2,
+     "nearest": 301,
+     "first": "",
+     "files": 1,
+     "kb": 45
+    },
+    "ev": {
+     "n": 14,
+     "km": 5,
+     "nearest": 960,
+     "first": "Honda e:swap",
+     "files": 1,
+     "kb": 6
+    },
+    "sights": {
+     "n": 12,
+     "km": 2,
+     "nearest": 366,
+     "first": "",
+     "files": 1,
+     "kb": 54
+    },
+    "parks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 278,
+     "first": "Laxman Rao Park",
+     "files": 2,
+     "kb": 34
+    },
+    "transit": {
+     "n": 7,
+     "km": 2,
+     "nearest": 315,
+     "first": "Jayanagar",
+     "files": 1,
+     "kb": 50
+    },
+    "toilets": {
+     "n": 37,
+     "km": 2,
+     "nearest": 98,
+     "first": "",
+     "files": 1,
+     "kb": 49
+    },
+    "worship": {
+     "n": 40,
+     "km": 2,
+     "nearest": 156,
+     "first": "Ganesha Temple, Jayanagar 4th Block",
+     "files": 2,
+     "kb": 78
+    },
+    "gyms": {
+     "n": 40,
+     "km": 5,
+     "nearest": 425,
+     "first": "Namma Training",
+     "files": 1,
+     "kb": 37
+    },
+    "cinema": {
+     "n": 29,
+     "km": 5,
+     "nearest": 913,
+     "first": "Inox",
+     "files": 1,
+     "kb": 18
+    },
+    "shopping": {
+     "n": 5,
+     "km": 2,
+     "nearest": 871,
+     "first": "New Tawakal Provision Store",
+     "files": 1,
+     "kb": 25
+    }
+   }
+  },
+  {
+   "size": "metro",
+   "name": "Chennai, T Nagar",
+   "found": {
+    "restaurants": {
+     "n": 40,
+     "km": 2,
+     "nearest": 59,
+     "first": "That Mallu Joint",
+     "files": 1,
+     "kb": 104
+    },
+    "cafes": {
+     "n": 34,
+     "km": 2,
+     "nearest": 151,
+     "first": "Cafeteria",
+     "files": 1,
+     "kb": 51
+    },
+    "fuel": {
+     "n": 18,
+     "km": 2,
+     "nearest": 365,
+     "first": "Chinthamani Cooperative Petrol Bunk",
+     "files": 1,
+     "kb": 34
+    },
+    "atm": {
+     "n": 40,
+     "km": 2,
+     "nearest": 238,
+     "first": "Karur Vysya Bank",
+     "files": 1,
+     "kb": 91
+    },
+    "banks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 137,
+     "first": "Union Bank of India",
+     "files": 1,
+     "kb": 79
+    },
+    "pharmacy": {
+     "n": 24,
+     "km": 2,
+     "nearest": 788,
+     "first": "",
+     "files": 1,
+     "kb": 35
+    },
+    "hospital": {
+     "n": 40,
+     "km": 2,
+     "nearest": 254,
+     "first": "Sathya Physiotherapy Centre",
+     "files": 2,
+     "kb": 169
+    },
+    "grocery": {
+     "n": 29,
+     "km": 2,
+     "nearest": 295,
+     "first": "Beracha Convenience Stores",
+     "files": 1,
+     "kb": 63
+    },
+    "hotels": {
+     "n": 40,
+     "km": 2,
+     "nearest": 303,
+     "first": "Vistana",
+     "files": 1,
+     "kb": 70
+    },
+    "parking": {
+     "n": 10,
+     "km": 2,
+     "nearest": 276,
+     "first": "Lalithaa Jewellery Car Park",
+     "files": 1,
+     "kb": 18
+    },
+    "ev": {
+     "n": 6,
+     "km": 10,
+     "nearest": 1407,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "sights": {
+     "n": 16,
+     "km": 2,
+     "nearest": 216,
+     "first": "Kannadasan",
+     "files": 1,
+     "kb": 31
+    },
+    "parks": {
+     "n": 36,
+     "km": 2,
+     "nearest": 120,
+     "first": "Panagal Park",
+     "files": 1,
+     "kb": 55
+    },
+    "transit": {
+     "n": 13,
+     "km": 2,
+     "nearest": 111,
+     "first": "Panagal Park Metro",
+     "files": 1,
+     "kb": 47
+    },
+    "toilets": {
+     "n": 16,
+     "km": 2,
+     "nearest": 616,
+     "first": "",
+     "files": 1,
+     "kb": 12
+    },
+    "worship": {
+     "n": 40,
+     "km": 2,
+     "nearest": 252,
+     "first": "Sri Ragavendra Mutt",
+     "files": 1,
+     "kb": 103
+    },
+    "gyms": {
+     "n": 8,
+     "km": 5,
+     "nearest": 2163,
+     "first": "Muscle Factory",
+     "files": 1,
+     "kb": 6
+    },
+    "cinema": {
+     "n": 31,
+     "km": 5,
+     "nearest": 1344,
+     "first": "AGS Cinemas (T Nagar)",
+     "files": 1,
+     "kb": 8
+    },
+    "shopping": {
+     "n": 9,
+     "km": 2,
+     "nearest": 152,
+     "first": "Total mall",
+     "files": 1,
+     "kb": 11
+    }
+   }
+  },
+  {
+   "size": "metro",
+   "name": "Kolkata, Park Street",
+   "found": {
+    "restaurants": {
+     "n": 40,
+     "km": 2,
+     "nearest": 15,
+     "first": "Rajdhani",
+     "files": 1,
+     "kb": 98
+    },
+    "cafes": {
+     "n": 34,
+     "km": 2,
+     "nearest": 42,
+     "first": "Cha Bar",
+     "files": 1,
+     "kb": 32
+    },
+    "fuel": {
+     "n": 17,
+     "km": 2,
+     "nearest": 118,
+     "first": "Indian Oil",
+     "files": 1,
+     "kb": 22
+    },
+    "atm": {
+     "n": 40,
+     "km": 2,
+     "nearest": 40,
+     "first": "State Bank of India",
+     "files": 1,
+     "kb": 47
+    },
+    "banks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 36,
+     "first": "Axis Bank",
+     "files": 1,
+     "kb": 45
+    },
+    "pharmacy": {
+     "n": 12,
+     "km": 2,
+     "nearest": 102,
+     "first": "Park Medico",
+     "files": 1,
+     "kb": 26
+    },
+    "hospital": {
+     "n": 40,
+     "km": 2,
+     "nearest": 243,
+     "first": "Royd Nursing Home and Healthcare Limited",
+     "files": 1,
+     "kb": 168
+    },
+    "grocery": {
+     "n": 7,
+     "km": 2,
+     "nearest": 112,
+     "first": "Nature's Basket",
+     "files": 1,
+     "kb": 29
+    },
+    "hotels": {
+     "n": 40,
+     "km": 2,
+     "nearest": 66,
+     "first": "The Park",
+     "files": 1,
+     "kb": 38
+    },
+    "parking": {
+     "n": 8,
+     "km": 5,
+     "nearest": 1986,
+     "first": "",
+     "files": 1,
+     "kb": 7
+    },
+    "ev": {
+     "n": 6,
+     "km": 10,
+     "nearest": 710,
+     "first": "Electric vehicle charging station tata",
+     "files": 1,
+     "kb": 3
+    },
+    "sights": {
+     "n": 25,
+     "km": 2,
+     "nearest": 381,
+     "first": "Kolkata Police Museum",
+     "files": 1,
+     "kb": 20
+    },
+    "parks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 439,
+     "first": "Allen Park",
+     "files": 1,
+     "kb": 29
+    },
+    "transit": {
+     "n": 7,
+     "km": 2,
+     "nearest": 267,
+     "first": "Park Street",
+     "files": 1,
+     "kb": 79
+    },
+    "toilets": {
+     "n": 17,
+     "km": 2,
+     "nearest": 301,
+     "first": "",
+     "files": 1,
+     "kb": 8
+    },
+    "worship": {
+     "n": 32,
+     "km": 2,
+     "nearest": 351,
+     "first": "Madina Masjid",
+     "files": 1,
+     "kb": 103
+    },
+    "gyms": {
+     "n": 5,
+     "km": 5,
+     "nearest": 3694,
+     "first": "The Viksit Jivan",
+     "files": 1,
+     "kb": 5
+    },
+    "cinema": {
+     "n": 7,
+     "km": 2,
+     "nearest": 1031,
+     "first": "THE REGAL",
+     "files": 1,
+     "kb": 9
+    },
+    "shopping": {
+     "n": 5,
+     "km": 2,
+     "nearest": 615,
+     "first": "Vardan",
+     "files": 1,
+     "kb": 9
+    }
+   }
+  },
+  {
+   "size": "metro",
+   "name": "Hyderabad, Ameerpet",
+   "found": {
+    "restaurants": {
+     "n": 40,
+     "km": 2,
+     "nearest": 18,
+     "first": "Amoga",
+     "files": 1,
+     "kb": 92
+    },
+    "cafes": {
+     "n": 39,
+     "km": 2,
+     "nearest": 247,
+     "first": "Minerva",
+     "files": 1,
+     "kb": 88
+    },
+    "fuel": {
+     "n": 12,
+     "km": 2,
+     "nearest": 590,
+     "first": "Bharat Petroleum",
+     "files": 1,
+     "kb": 66
+    },
+    "atm": {
+     "n": 40,
+     "km": 2,
+     "nearest": 59,
+     "first": "HDFC Bank",
+     "files": 1,
+     "kb": 83
+    },
+    "banks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 59,
+     "first": "HDFC Bank",
+     "files": 1,
+     "kb": 94
+    },
+    "pharmacy": {
+     "n": 22,
+     "km": 2,
+     "nearest": 258,
+     "first": "Apollo Pharmacy",
+     "files": 1,
+     "kb": 35
+    },
+    "hospital": {
+     "n": 40,
+     "km": 2,
+     "nearest": 217,
+     "first": "ASTER PRIME HOSPITALS (SRI SAINATHA MULTISPECIALITY HOSPITAL PVT.LTD.)",
+     "files": 1,
+     "kb": 145
+    },
+    "grocery": {
+     "n": 40,
+     "km": 2,
+     "nearest": 23,
+     "first": "Spenser's Supermarket",
+     "files": 1,
+     "kb": 79
+    },
+    "hotels": {
+     "n": 40,
+     "km": 2,
+     "nearest": 77,
+     "first": "Aditya Hometel",
+     "files": 1,
+     "kb": 80
+    },
+    "parking": {
+     "n": 5,
+     "km": 2,
+     "nearest": 711,
+     "first": "GHMC Parking",
+     "files": 1,
+     "kb": 25
+    },
+    "ev": {
+     "n": 1,
+     "km": 10,
+     "nearest": 8547,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "sights": {
+     "n": 14,
+     "km": 2,
+     "nearest": 602,
+     "first": "Saradhi Studios",
+     "files": 1,
+     "kb": 25
+    },
+    "parks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 125,
+     "first": "",
+     "files": 1,
+     "kb": 41
+    },
+    "transit": {
+     "n": 10,
+     "km": 2,
+     "nearest": 422,
+     "first": "Ameerpet (Red Line)",
+     "files": 1,
+     "kb": 41
+    },
+    "toilets": {
+     "n": 19,
+     "km": 5,
+     "nearest": 372,
+     "first": "",
+     "files": 1,
+     "kb": 22
+    },
+    "worship": {
+     "n": 40,
+     "km": 2,
+     "nearest": 138,
+     "first": "Durga Devi temple",
+     "files": 1,
+     "kb": 92
+    },
+    "gyms": {
+     "n": 6,
+     "km": 2,
+     "nearest": 137,
+     "first": "Ameerpet",
+     "files": 1,
+     "kb": 17
+    },
+    "cinema": {
+     "n": 7,
+     "km": 2,
+     "nearest": 55,
+     "first": "AAA Cinemas",
+     "files": 1,
+     "kb": 15
+    },
+    "shopping": {
+     "n": 12,
+     "km": 2,
+     "nearest": 74,
+     "first": "Asian Satyam Mall",
+     "files": 1,
+     "kb": 30
+    }
+   }
+  },
+  {
+   "size": "town",
+   "name": "Sikar, Rajasthan",
+   "found": {
+    "restaurants": {
+     "n": 25,
+     "km": 2,
+     "nearest": 441,
+     "first": "Chicken Shawarma King",
+     "files": 1,
+     "kb": 64
+    },
+    "cafes": {
+     "n": 37,
+     "km": 5,
+     "nearest": 366,
+     "first": "Royal Bakers & Lassi Corner",
+     "files": 1,
+     "kb": 31
+    },
+    "fuel": {
+     "n": 5,
+     "km": 2,
+     "nearest": 783,
+     "first": "Nayara Petrol PUmp",
+     "files": 1,
+     "kb": 26
+    },
+    "atm": {
+     "n": 15,
+     "km": 5,
+     "nearest": 1260,
+     "first": "Bank of Baroda",
+     "files": 1,
+     "kb": 22
+    },
+    "banks": {
+     "n": 5,
+     "km": 2,
+     "nearest": 320,
+     "first": "State Bank of India",
+     "files": 1,
+     "kb": 17
+    },
+    "pharmacy": {
+     "n": 2,
+     "km": 10,
+     "nearest": 1161,
+     "first": "Pradhan Mantri Bhartiya Jan Aushadhi Kendra",
+     "files": 1,
+     "kb": 6
+    },
+    "hospital": {
+     "n": 40,
+     "km": 2,
+     "nearest": 419,
+     "first": "Sikar Clinic",
+     "files": 1,
+     "kb": 45
+    },
+    "grocery": {
+     "n": 5,
+     "km": 2,
+     "nearest": 569,
+     "first": "Sabjee Mandi",
+     "files": 1,
+     "kb": 17
+    },
+    "hotels": {
+     "n": 23,
+     "km": 2,
+     "nearest": 1242,
+     "first": "WSN Hostel Sikar",
+     "files": 1,
+     "kb": 71
+    },
+    "parking": {
+     "n": 3,
+     "km": 10,
+     "nearest": 1323,
+     "first": "",
+     "files": 1,
+     "kb": 8
+    },
+    "ev": {
+     "n": 2,
+     "km": 10,
+     "nearest": 4203,
+     "first": "Tata Power Charging Station",
+     "files": 1,
+     "kb": 0
+    },
+    "sights": {
+     "n": 6,
+     "km": 5,
+     "nearest": 293,
+     "first": "",
+     "files": 1,
+     "kb": 24
+    },
+    "parks": {
+     "n": 6,
+     "km": 2,
+     "nearest": 149,
+     "first": "Sheetla Chouk",
+     "files": 1,
+     "kb": 50
+    },
+    "transit": {
+     "n": 2,
+     "km": 10,
+     "nearest": 1522,
+     "first": "Sikar Railway Station",
+     "files": 1,
+     "kb": 27
+    },
+    "toilets": {
+     "n": 2,
+     "km": 10,
+     "nearest": 1512,
+     "first": "",
+     "files": 1,
+     "kb": 5
+    },
+    "worship": {
+     "n": 17,
+     "km": 2,
+     "nearest": 397,
+     "first": "Gopinath Ji Temple",
+     "files": 1,
+     "kb": 60
+    },
+    "gyms": {
+     "n": 9,
+     "km": 5,
+     "nearest": 1292,
+     "first": "Youfit Gym",
+     "files": 1,
+     "kb": 3
+    },
+    "cinema": {
+     "n": 3,
+     "km": 10,
+     "nearest": 1125,
+     "first": "Bioscope Mall",
+     "files": 1,
+     "kb": 2
+    },
+    "shopping": {
+     "n": 11,
+     "km": 5,
+     "nearest": 2084,
+     "first": "City Mart",
+     "files": 1,
+     "kb": 5
+    }
+   }
+  },
+  {
+   "size": "town",
+   "name": "Bettiah, Bihar",
+   "found": {
+    "restaurants": {
+     "n": 2,
+     "km": 10,
+     "nearest": 945,
+     "first": "Rasoi Ki Rani (Queen of Kitchen)",
+     "files": 1,
+     "kb": 11
+    },
+    "cafes": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 3
+    },
+    "fuel": {
+     "n": 4,
+     "km": 10,
+     "nearest": 511,
+     "first": "",
+     "files": 1,
+     "kb": 6
+    },
+    "atm": {
+     "n": 5,
+     "km": 2,
+     "nearest": 303,
+     "first": "PNB",
+     "files": 1,
+     "kb": 7
+    },
+    "banks": {
+     "n": 2,
+     "km": 10,
+     "nearest": 626,
+     "first": "State Bank of India",
+     "files": 1,
+     "kb": 7
+    },
+    "pharmacy": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 3
+    },
+    "hospital": {
+     "n": 4,
+     "km": 10,
+     "nearest": 755,
+     "first": "Sameer Memorial Hospital",
+     "files": 1,
+     "kb": 51
+    },
+    "grocery": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 4
+    },
+    "hotels": {
+     "n": 2,
+     "km": 10,
+     "nearest": 315,
+     "first": "Hotel Amarpali ",
+     "files": 1,
+     "kb": 5
+    },
+    "parking": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 0,
+     "kb": 0
+    },
+    "sights": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 3
+    },
+    "parks": {
+     "n": 1,
+     "km": 10,
+     "nearest": 123,
+     "first": "",
+     "files": 1,
+     "kb": 6
+    },
+    "transit": {
+     "n": 3,
+     "km": 10,
+     "nearest": 1557,
+     "first": "Prajapati",
+     "files": 1,
+     "kb": 19
+    },
+    "toilets": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "worship": {
+     "n": 1,
+     "km": 10,
+     "nearest": 34,
+     "first": "Catholic Church",
+     "files": 1,
+     "kb": 25
+    },
+    "gyms": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "cinema": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "shopping": {
+     "n": 2,
+     "km": 10,
+     "nearest": 318,
+     "first": "Hajarimal Shopping Complex",
+     "files": 1,
+     "kb": 2
+    }
+   }
+  },
+  {
+   "size": "town",
+   "name": "Hassan, Karnataka",
+   "found": {
+    "restaurants": {
+     "n": 40,
+     "km": 2,
+     "nearest": 25,
+     "first": "GRR Hotel",
+     "files": 2,
+     "kb": 64
+    },
+    "cafes": {
+     "n": 40,
+     "km": 2,
+     "nearest": 226,
+     "first": "",
+     "files": 2,
+     "kb": 22
+    },
+    "fuel": {
+     "n": 11,
+     "km": 2,
+     "nearest": 678,
+     "first": "Indian Oil",
+     "files": 2,
+     "kb": 29
+    },
+    "atm": {
+     "n": 40,
+     "km": 2,
+     "nearest": 55,
+     "first": "Karnataka Bank",
+     "files": 2,
+     "kb": 45
+    },
+    "banks": {
+     "n": 40,
+     "km": 2,
+     "nearest": 179,
+     "first": "Indian Bank",
+     "files": 2,
+     "kb": 46
+    },
+    "pharmacy": {
+     "n": 40,
+     "km": 2,
+     "nearest": 211,
+     "first": "",
+     "files": 2,
+     "kb": 13
+    },
+    "hospital": {
+     "n": 40,
+     "km": 2,
+     "nearest": 260,
+     "first": "Sparsha Skin, Hair and Cosmetology Clinic",
+     "files": 2,
+     "kb": 98
+    },
+    "grocery": {
+     "n": 40,
+     "km": 2,
+     "nearest": 245,
+     "first": "Hari Traders",
+     "files": 2,
+     "kb": 16
+    },
+    "hotels": {
+     "n": 37,
+     "km": 2,
+     "nearest": 176,
+     "first": "Ashray Lodging",
+     "files": 2,
+     "kb": 31
+    },
+    "parking": {
+     "n": 5,
+     "km": 5,
+     "nearest": 369,
+     "first": "",
+     "files": 2,
+     "kb": 4
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 6
+    },
+    "sights": {
+     "n": 1,
+     "km": 10,
+     "nearest": 9828,
+     "first": "",
+     "files": 1,
+     "kb": 54
+    },
+    "parks": {
+     "n": 21,
+     "km": 2,
+     "nearest": 170,
+     "first": "Maharaja Park",
+     "files": 2,
+     "kb": 22
+    },
+    "transit": {
+     "n": 2,
+     "km": 10,
+     "nearest": 1964,
+     "first": "Hassan Junction",
+     "files": 1,
+     "kb": 50
+    },
+    "toilets": {
+     "n": 5,
+     "km": 2,
+     "nearest": 270,
+     "first": "",
+     "files": 1,
+     "kb": 49
+    },
+    "worship": {
+     "n": 40,
+     "km": 2,
+     "nearest": 315,
+     "first": "Sri Veerabhadreshwara Temple",
+     "files": 2,
+     "kb": 75
+    },
+    "gyms": {
+     "n": 10,
+     "km": 2,
+     "nearest": 709,
+     "first": "Stay Fit Gym",
+     "files": 1,
+     "kb": 37
+    },
+    "cinema": {
+     "n": 6,
+     "km": 2,
+     "nearest": 298,
+     "first": "Picture Palace",
+     "files": 1,
+     "kb": 18
+    },
+    "shopping": {
+     "n": 1,
+     "km": 10,
+     "nearest": 339,
+     "first": "Krishna Complex",
+     "files": 1,
+     "kb": 25
+    }
+   }
+  },
+  {
+   "size": "town",
+   "name": "Kohima, Nagaland",
+   "found": {
+    "restaurants": {
+     "n": 16,
+     "km": 2,
+     "nearest": 107,
+     "first": "Tashi Delek",
+     "files": 1,
+     "kb": 4
+    },
+    "cafes": {
+     "n": 9,
+     "km": 2,
+     "nearest": 94,
+     "first": "Été Coffee Roasters",
+     "files": 1,
+     "kb": 1
+    },
+    "fuel": {
+     "n": 6,
+     "km": 2,
+     "nearest": 346,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "atm": {
+     "n": 26,
+     "km": 2,
+     "nearest": 80,
+     "first": "SBI",
+     "files": 1,
+     "kb": 4
+    },
+    "banks": {
+     "n": 37,
+     "km": 2,
+     "nearest": 85,
+     "first": "SBI Main Branch",
+     "files": 1,
+     "kb": 5
+    },
+    "pharmacy": {
+     "n": 2,
+     "km": 10,
+     "nearest": 1639,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "hospital": {
+     "n": 7,
+     "km": 2,
+     "nearest": 162,
+     "first": "Putuonuo Nursing Home",
+     "files": 1,
+     "kb": 8
+    },
+    "grocery": {
+     "n": 2,
+     "km": 10,
+     "nearest": 214,
+     "first": "New market",
+     "files": 1,
+     "kb": 0
+    },
+    "hotels": {
+     "n": 19,
+     "km": 2,
+     "nearest": 219,
+     "first": "Riya Rice Hotel",
+     "files": 1,
+     "kb": 4
+    },
+    "parking": {
+     "n": 7,
+     "km": 10,
+     "nearest": 1918,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 0,
+     "kb": 0
+    },
+    "sights": {
+     "n": 6,
+     "km": 2,
+     "nearest": 619,
+     "first": "Kohima Village Gate",
+     "files": 1,
+     "kb": 4
+    },
+    "parks": {
+     "n": 6,
+     "km": 5,
+     "nearest": 1534,
+     "first": "Sokhriezie Park",
+     "files": 1,
+     "kb": 2
+    },
+    "transit": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 0,
+     "kb": 0
+    },
+    "toilets": {
+     "n": 7,
+     "km": 2,
+     "nearest": 92,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "worship": {
+     "n": 40,
+     "km": 2,
+     "nearest": 157,
+     "first": "Rengma Baptist Church",
+     "files": 1,
+     "kb": 19
+    },
+    "gyms": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 0,
+     "kb": 0
+    },
+    "cinema": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 0,
+     "kb": 0
+    },
+    "shopping": {
+     "n": 4,
+     "km": 10,
+     "nearest": 400,
+     "first": "Kohima Super Market",
+     "files": 1,
+     "kb": 1
+    }
+   }
+  },
+  {
+   "size": "town",
+   "name": "Dharamshala, Himachal",
+   "found": {
+    "restaurants": {
+     "n": 40,
+     "km": 2,
+     "nearest": 338,
+     "first": "Gol Gappa Shop",
+     "files": 1,
+     "kb": 71
+    },
+    "cafes": {
+     "n": 30,
+     "km": 2,
+     "nearest": 396,
+     "first": "Cafe Coffee Day",
+     "files": 1,
+     "kb": 45
+    },
+    "fuel": {
+     "n": 5,
+     "km": 5,
+     "nearest": 750,
+     "first": "Indian Oil",
+     "files": 1,
+     "kb": 5
+    },
+    "atm": {
+     "n": 33,
+     "km": 2,
+     "nearest": 340,
+     "first": "Bank of Baroda ATM",
+     "files": 1,
+     "kb": 15
+    },
+    "banks": {
+     "n": 22,
+     "km": 2,
+     "nearest": 357,
+     "first": "SBI Life Insurance",
+     "files": 1,
+     "kb": 14
+    },
+    "pharmacy": {
+     "n": 10,
+     "km": 2,
+     "nearest": 315,
+     "first": "Akshay Medical Store",
+     "files": 1,
+     "kb": 4
+    },
+    "hospital": {
+     "n": 13,
+     "km": 2,
+     "nearest": 239,
+     "first": "Sai Mahima Hospital",
+     "files": 1,
+     "kb": 15
+    },
+    "grocery": {
+     "n": 40,
+     "km": 2,
+     "nearest": 334,
+     "first": "Indra Kirara store",
+     "files": 1,
+     "kb": 18
+    },
+    "hotels": {
+     "n": 40,
+     "km": 2,
+     "nearest": 353,
+     "first": "",
+     "files": 1,
+     "kb": 45
+    },
+    "parking": {
+     "n": 12,
+     "km": 2,
+     "nearest": 332,
+     "first": "",
+     "files": 1,
+     "kb": 6
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "sights": {
+     "n": 15,
+     "km": 2,
+     "nearest": 495,
+     "first": "Museum of Kangra Art",
+     "files": 1,
+     "kb": 24
+    },
+    "parks": {
+     "n": 7,
+     "km": 2,
+     "nearest": 460,
+     "first": "",
+     "files": 1,
+     "kb": 5
+    },
+    "transit": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 5
+    },
+    "toilets": {
+     "n": 10,
+     "km": 2,
+     "nearest": 476,
+     "first": "",
+     "files": 1,
+     "kb": 7
+    },
+    "worship": {
+     "n": 31,
+     "km": 2,
+     "nearest": 412,
+     "first": "Jama Masjid Dharamsala",
+     "files": 1,
+     "kb": 70
+    },
+    "gyms": {
+     "n": 8,
+     "km": 5,
+     "nearest": 2997,
+     "first": "Himalayan Iyengar Yoga centre",
+     "files": 1,
+     "kb": 1
+    },
+    "cinema": {
+     "n": 1,
+     "km": 10,
+     "nearest": 788,
+     "first": "Gold Cinema",
+     "files": 1,
+     "kb": 1
+    },
+    "shopping": {
+     "n": 4,
+     "km": 10,
+     "nearest": 386,
+     "first": "Hill Side Mall",
+     "files": 1,
+     "kb": 2
+    }
+   }
+  },
+  {
+   "size": "town",
+   "name": "Karaikudi, Tamil Nadu",
+   "found": {
+    "restaurants": {
+     "n": 22,
+     "km": 2,
+     "nearest": 154,
+     "first": "JKB WIN Hotel New President",
+     "files": 1,
+     "kb": 22
+    },
+    "cafes": {
+     "n": 15,
+     "km": 2,
+     "nearest": 17,
+     "first": "Bakery Desotta",
+     "files": 1,
+     "kb": 49
+    },
+    "fuel": {
+     "n": 10,
+     "km": 2,
+     "nearest": 143,
+     "first": "Bharat Petroleum",
+     "files": 1,
+     "kb": 68
+    },
+    "atm": {
+     "n": 16,
+     "km": 2,
+     "nearest": 124,
+     "first": "State Bank of India",
+     "files": 1,
+     "kb": 95
+    },
+    "banks": {
+     "n": 23,
+     "km": 2,
+     "nearest": 184,
+     "first": "Indian Bank",
+     "files": 1,
+     "kb": 71
+    },
+    "pharmacy": {
+     "n": 15,
+     "km": 2,
+     "nearest": 76,
+     "first": "Aruna Medical",
+     "files": 1,
+     "kb": 27
+    },
+    "hospital": {
+     "n": 40,
+     "km": 2,
+     "nearest": 79,
+     "first": "ENT Hospital",
+     "files": 1,
+     "kb": 104
+    },
+    "grocery": {
+     "n": 18,
+     "km": 2,
+     "nearest": 47,
+     "first": "Sri Krishna Fruits and Juice",
+     "files": 1,
+     "kb": 31
+    },
+    "hotels": {
+     "n": 16,
+     "km": 2,
+     "nearest": 87,
+     "first": "Hotel Meyyappaa",
+     "files": 1,
+     "kb": 65
+    },
+    "parking": {
+     "n": 3,
+     "km": 10,
+     "nearest": 571,
+     "first": "Tri Motorcycle (Auto) Stand",
+     "files": 2,
+     "kb": 12
+    },
+    "ev": {
+     "n": 2,
+     "km": 10,
+     "nearest": 2639,
+     "first": "EV charging station",
+     "files": 2,
+     "kb": 1
+    },
+    "sights": {
+     "n": 5,
+     "km": 5,
+     "nearest": 1839,
+     "first": "Vallal Dr. Alagappar Museum",
+     "files": 1,
+     "kb": 23
+    },
+    "parks": {
+     "n": 6,
+     "km": 2,
+     "nearest": 864,
+     "first": "Karaikudi Municipal Park",
+     "files": 1,
+     "kb": 22
+    },
+    "transit": {
+     "n": 5,
+     "km": 10,
+     "nearest": 2313,
+     "first": "Karaikkudi Junction",
+     "files": 2,
+     "kb": 43
+    },
+    "toilets": {
+     "n": 1,
+     "km": 10,
+     "nearest": 955,
+     "first": "",
+     "files": 2,
+     "kb": 13
+    },
+    "worship": {
+     "n": 9,
+     "km": 2,
+     "nearest": 261,
+     "first": "Varasiddhi vinayagar kovil",
+     "files": 1,
+     "kb": 54
+    },
+    "gyms": {
+     "n": 1,
+     "km": 10,
+     "nearest": 1015,
+     "first": "Fitness Club",
+     "files": 2,
+     "kb": 3
+    },
+    "cinema": {
+     "n": 4,
+     "km": 10,
+     "nearest": 374,
+     "first": "Pandian Cinemas",
+     "files": 2,
+     "kb": 8
+    },
+    "shopping": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 9
+    }
+   }
+  },
+  {
+   "size": "rural",
+   "name": "Jawhar, Maharashtra",
+   "found": {
+    "restaurants": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 50
+    },
+    "cafes": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 11
+    },
+    "fuel": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 80
+    },
+    "atm": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 10
+    },
+    "banks": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 14
+    },
+    "pharmacy": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 92
+    },
+    "hospital": {
+     "n": 2,
+     "km": 10,
+     "nearest": 485,
+     "first": "Patangshah Cottage Hospital, Jawhar",
+     "files": 1,
+     "kb": 152
+    },
+    "grocery": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 10
+    },
+    "hotels": {
+     "n": 3,
+     "km": 10,
+     "nearest": 1684,
+     "first": "Shanti Sarovar Resort",
+     "files": 1,
+     "kb": 15
+    },
+    "parking": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 12
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 7
+    },
+    "sights": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 71
+    },
+    "parks": {
+     "n": 1,
+     "km": 10,
+     "nearest": 4993,
+     "first": "",
+     "files": 1,
+     "kb": 51
+    },
+    "transit": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 91
+    },
+    "toilets": {
+     "n": 12,
+     "km": 10,
+     "nearest": 7428,
+     "first": "",
+     "files": 1,
+     "kb": 42
+    },
+    "worship": {
+     "n": 1,
+     "km": 10,
+     "nearest": 7542,
+     "first": "Hanuman Mandir",
+     "files": 1,
+     "kb": 61
+    },
+    "gyms": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 35
+    },
+    "cinema": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 17
+    },
+    "shopping": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 32
+    }
+   }
+  },
+  {
+   "size": "rural",
+   "name": "Kaza, Spiti",
+   "found": {
+    "restaurants": {
+     "n": 7,
+     "km": 2,
+     "nearest": 299,
+     "first": "Noname",
+     "files": 1,
+     "kb": 5
+    },
+    "cafes": {
+     "n": 5,
+     "km": 2,
+     "nearest": 300,
+     "first": "Sol Café",
+     "files": 1,
+     "kb": 1
+    },
+    "fuel": {
+     "n": 1,
+     "km": 10,
+     "nearest": 100,
+     "first": "World's Highest Altitude Retail Pump",
+     "files": 2,
+     "kb": 5
+    },
+    "atm": {
+     "n": 4,
+     "km": 10,
+     "nearest": 229,
+     "first": "",
+     "files": 2,
+     "kb": 15
+    },
+    "banks": {
+     "n": 1,
+     "km": 10,
+     "nearest": 486,
+     "first": "State Bank of India",
+     "files": 2,
+     "kb": 14
+    },
+    "pharmacy": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 4
+    },
+    "hospital": {
+     "n": 2,
+     "km": 10,
+     "nearest": 352,
+     "first": "Civil Hospital",
+     "files": 2,
+     "kb": 16
+    },
+    "grocery": {
+     "n": 2,
+     "km": 10,
+     "nearest": 504,
+     "first": "Fruit & Veg",
+     "files": 2,
+     "kb": 19
+    },
+    "hotels": {
+     "n": 20,
+     "km": 2,
+     "nearest": 90,
+     "first": "Norbuling Guesthouse",
+     "files": 1,
+     "kb": 12
+    },
+    "parking": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 6
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "sights": {
+     "n": 6,
+     "km": 10,
+     "nearest": 358,
+     "first": "Rock Art Museum",
+     "files": 2,
+     "kb": 26
+    },
+    "parks": {
+     "n": 1,
+     "km": 10,
+     "nearest": 2621,
+     "first": "",
+     "files": 2,
+     "kb": 5
+    },
+    "transit": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 5
+    },
+    "toilets": {
+     "n": 1,
+     "km": 10,
+     "nearest": 513,
+     "first": "",
+     "files": 2,
+     "kb": 7
+    },
+    "worship": {
+     "n": 9,
+     "km": 10,
+     "nearest": 55,
+     "first": "Sakya Tangyud Gompa",
+     "files": 2,
+     "kb": 75
+    },
+    "gyms": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "cinema": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "shopping": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 2
+    }
+   }
+  },
+  {
+   "size": "rural",
+   "name": "Khavda, Kutch",
+   "found": {
+    "restaurants": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 17
+    },
+    "cafes": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 5
+    },
+    "fuel": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 5
+    },
+    "atm": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "banks": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 3
+    },
+    "pharmacy": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 3
+    },
+    "hospital": {
+     "n": 1,
+     "km": 10,
+     "nearest": 1034,
+     "first": "Dr. Mahadev Hospital",
+     "files": 1,
+     "kb": 39
+    },
+    "grocery": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 13
+    },
+    "hotels": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 30
+    },
+    "parking": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 15
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 0,
+     "kb": 0
+    },
+    "sights": {
+     "n": 1,
+     "km": 10,
+     "nearest": 2578,
+     "first": "Ludiya village",
+     "files": 1,
+     "kb": 9
+    },
+    "parks": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 24
+    },
+    "transit": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 8
+    },
+    "toilets": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "worship": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 55
+    },
+    "gyms": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "cinema": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "shopping": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 2
+    }
+   }
+  },
+  {
+   "size": "rural",
+   "name": "Araku, Andhra",
+   "found": {
+    "restaurants": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 18
+    },
+    "cafes": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 5
+    },
+    "fuel": {
+     "n": 2,
+     "km": 10,
+     "nearest": 1237,
+     "first": "",
+     "files": 1,
+     "kb": 14
+    },
+    "atm": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 11
+    },
+    "banks": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 11
+    },
+    "pharmacy": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 3
+    },
+    "hospital": {
+     "n": 5,
+     "km": 2,
+     "nearest": 632,
+     "first": "Syamganesh Clinic",
+     "files": 1,
+     "kb": 59
+    },
+    "grocery": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 8
+    },
+    "hotels": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 11
+    },
+    "parking": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "sights": {
+     "n": 2,
+     "km": 10,
+     "nearest": 520,
+     "first": "Tribal Museum Araku",
+     "files": 1,
+     "kb": 3
+    },
+    "parks": {
+     "n": 1,
+     "km": 10,
+     "nearest": 1108,
+     "first": "",
+     "files": 1,
+     "kb": 9
+    },
+    "transit": {
+     "n": 4,
+     "km": 10,
+     "nearest": 1203,
+     "first": "Araku",
+     "files": 1,
+     "kb": 16
+    },
+    "toilets": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "worship": {
+     "n": 1,
+     "km": 10,
+     "nearest": 8499,
+     "first": "Shri Vishnu Shailam",
+     "files": 1,
+     "kb": 42
+    },
+    "gyms": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "cinema": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "shopping": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 3
+    }
+   }
+  },
+  {
+   "size": "rural",
+   "name": "near Gonda, UP",
+   "found": {
+    "restaurants": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 46
+    },
+    "cafes": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 19
+    },
+    "fuel": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 14
+    },
+    "atm": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 15
+    },
+    "banks": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 18
+    },
+    "pharmacy": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 6
+    },
+    "hospital": {
+     "n": 12,
+     "km": 10,
+     "nearest": 2475,
+     "first": "Mishra Health Clinic",
+     "files": 2,
+     "kb": 238
+    },
+    "grocery": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 16
+    },
+    "hotels": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 27
+    },
+    "parking": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 6
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "sights": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 11
+    },
+    "parks": {
+     "n": 1,
+     "km": 10,
+     "nearest": 9170,
+     "first": "",
+     "files": 3,
+     "kb": 37
+    },
+    "transit": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 58
+    },
+    "toilets": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 34
+    },
+    "worship": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 71
+    },
+    "gyms": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 4
+    },
+    "cinema": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 2
+    },
+    "shopping": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 2,
+     "kb": 5
+    }
+   }
+  },
+  {
+   "size": "rural",
+   "name": "Narayanpur, Chhattisgarh",
+   "found": {
+    "restaurants": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "cafes": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "fuel": {
+     "n": 3,
+     "km": 10,
+     "nearest": 1069,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "atm": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "banks": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 2
+    },
+    "pharmacy": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "hospital": {
+     "n": 3,
+     "km": 10,
+     "nearest": 315,
+     "first": "Narayanpur Veterinary Hospital",
+     "files": 1,
+     "kb": 17
+    },
+    "grocery": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "hotels": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "parking": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "ev": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 0,
+     "kb": 0
+    },
+    "sights": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 1
+    },
+    "parks": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 2
+    },
+    "transit": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 2
+    },
+    "toilets": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "worship": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 4
+    },
+    "gyms": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 1,
+     "kb": 0
+    },
+    "cinema": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 0,
+     "kb": 0
+    },
+    "shopping": {
+     "n": 0,
+     "km": 10,
+     "nearest": null,
+     "first": "",
+     "files": 0,
+     "kb": 0
+    }
+   }
+  }
+ ],
+ "live": [
+  {
+   "name": "Delhi, Connaught Place",
+   "id": "restaurants",
+   "disha": "40 within 2 km, nearest 43 m Bheemeshwara (7 ms)",
+   "overpass": "40 within 2 km, nearest 43 m Bheemeshwara (5961 ms)",
+   "photon": "38 within 10 km, nearest 43 m Bheemeshwara (529 ms)"
+  },
+  {
+   "name": "Delhi, Connaught Place",
+   "id": "fuel",
+   "disha": "20 within 2 km, nearest 272 m Indian Oil (2 ms)",
+   "overpass": "20 within 2 km, nearest 272 m Indian Oil (1408 ms)",
+   "photon": "40 within 10 km, nearest 272 m Indian Oil (102 ms)"
+  },
+  {
+   "name": "Delhi, Connaught Place",
+   "id": "atm",
+   "disha": "40 within 2 km, nearest 39 m State Bank of India (3 ms)",
+   "overpass": "40 within 2 km, nearest 38 m State Bank of India (890 ms)",
+   "photon": "40 within 10 km, nearest 38 m State Bank of India (189 ms)"
+  },
+  {
+   "name": "Bengaluru, Jayanagar",
+   "id": "restaurants",
+   "disha": "40 within 2 km, nearest 35 m New Shanthi Sagar (8 ms)",
+   "overpass": "40 within 2 km, nearest 34 m New Shanthi Sagar (1012 ms)",
+   "photon": "40 within 10 km, nearest 34 m New Shanthi Sagar (107 ms)"
+  },
+  {
+   "name": "Bengaluru, Jayanagar",
+   "id": "fuel",
+   "disha": "20 within 2 km, nearest 532 m Bharath Petroleum (2 ms)",
+   "overpass": "20 within 2 km, nearest 533 m Bharath Petroleum (785 ms)",
+   "photon": "40 within 10 km, nearest 762 m Advaitha Petrol Bunk (209 ms)"
+  },
+  {
+   "name": "Bengaluru, Jayanagar",
+   "id": "atm",
+   "disha": "40 within 2 km, nearest 134 m Citibank (2 ms)",
+   "overpass": "40 within 2 km, nearest 134 m Citibank (1084 ms)",
+   "photon": "40 within 10 km, nearest 134 m Citibank (114 ms)"
+  },
+  {
+   "name": "Sikar, Rajasthan",
+   "id": "restaurants",
+   "disha": "25 within 2 km, nearest 441 m Chicken Shawarma King (2 ms)",
+   "overpass": "25 within 2 km, nearest 441 m Chicken Shawarma King (786 ms)",
+   "photon": "40 within 10 km, nearest 441 m Chicken Shawarma King (214 ms)"
+  },
+  {
+   "name": "Sikar, Rajasthan",
+   "id": "fuel",
+   "disha": "5 within 2 km, nearest 783 m Nayara Petrol PUmp (1 ms)",
+   "overpass": "5 within 2 km, nearest 784 m Nayara Petrol PUmp (879 ms)",
+   "photon": "15 within 10 km, nearest 784 m Nayara Petrol PUmp (120 ms)"
+  },
+  {
+   "name": "Sikar, Rajasthan",
+   "id": "atm",
+   "disha": "15 within 5 km, nearest 1260 m Bank of Baroda (1 ms)",
+   "overpass": "failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (3405 ms)",
+   "photon": "7 within 10 km, nearest 2023 m SBI ATM (124 ms)"
+  },
+  {
+   "name": "Bettiah, Bihar",
+   "id": "restaurants",
+   "disha": "2 within 10 km, nearest 945 m Rasoi Ki Rani (Queen of Kitchen) (1 ms)",
+   "overpass": "failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (2969 ms)",
+   "photon": "1 within 10 km, nearest 945 m Rasoi Ki Rani (Queen of Kitchen) (106 ms)"
+  },
+  {
+   "name": "Bettiah, Bihar",
+   "id": "fuel",
+   "disha": "4 within 10 km, nearest 511 m  (1 ms)",
+   "overpass": "3 within 2 km, nearest 511 m  (29440 ms)",
+   "photon": "2 within 10 km, nearest 878 m Modi Petrol Pump (502 ms)"
+  },
+  {
+   "name": "Bettiah, Bihar",
+   "id": "atm",
+   "disha": "5 within 2 km, nearest 303 m PNB (0 ms)",
+   "overpass": "failed: HTTP 502 (2798 ms)",
+   "photon": "1 within 10 km, nearest 1726 m SBI Atm (101 ms)"
+  },
+  {
+   "name": "Jawhar, Maharashtra",
+   "id": "restaurants",
+   "disha": "0 within 10 km, nearest - m  (2 ms)",
+   "overpass": "failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (7875 ms)",
+   "photon": "failed: No service could tell what is nearby (402 ms)"
+  },
+  {
+   "name": "Jawhar, Maharashtra",
+   "id": "fuel",
+   "disha": "0 within 10 km, nearest - m  (3 ms)",
+   "overpass": "failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (26797 ms)",
+   "photon": "failed: No service could tell what is nearby (384 ms)"
+  },
+  {
+   "name": "Jawhar, Maharashtra",
+   "id": "atm",
+   "disha": "0 within 10 km, nearest - m  (1 ms)",
+   "overpass": "failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (2708 ms)",
+   "photon": "failed: No service could tell what is nearby (111 ms)"
+  },
+  {
+   "name": "near Gonda, UP",
+   "id": "restaurants",
+   "disha": "0 within 10 km, nearest - m  (2 ms)",
+   "overpass": "failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (3189 ms)",
+   "photon": "failed: No service could tell what is nearby (193 ms)"
+  },
+  {
+   "name": "near Gonda, UP",
+   "id": "fuel",
+   "disha": "0 within 10 km, nearest - m  (0 ms)",
+   "overpass": "failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (27208 ms)",
+   "photon": "failed: No service could tell what is nearby (381 ms)"
+  },
+  {
+   "name": "near Gonda, UP",
+   "id": "atm",
+   "disha": "0 within 10 km, nearest - m  (0 ms)",
+   "overpass": "failed: Unexpected token '<', \"<?xml vers\"... is not valid JSON (2724 ms)",
+   "photon": "failed: No service could tell what is nearby (147 ms)"
+  }
+ ]
+}
