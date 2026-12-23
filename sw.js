@@ -8,13 +8,12 @@
 // - The small picture of the world in world/ is saved for good, and app updates keep it.
 // - Map tiles, fonts and the style you have already looked at are kept (up to a limit), so
 //   places you viewed recently still draw offline. Areas you never opened will not.
-// - Satellite pictures are left to the browser. Esri allows only its normal, temporary caching. It
-//   also saves data: a tile that goes through here is downloaded to the end even when the map has
-//   already cancelled it, and a long flight over satellite cancels most of what it asks for.
+// - A map tile the map no longer wants (it moved on) stops downloading: see mapTile().
+// - Satellite pictures are left to the browser. Esri allows only its normal, temporary caching.
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'h0c4efb5599';
+const VERSION = 'h522b02eced';
 const SHELL = `disha-shell-${VERSION}`;
 const MAPFILES = `disha-map-${VERSION}`;
 const TILES = `disha-tiles-${VERSION}`;
@@ -126,6 +125,38 @@ async function staleWhileRevalidate(request, cacheName, max) {
   return refresh;
 }
 
+// A tile of the normal map: the saved copy, or else from the network. It is handed over piece by
+// piece, because only then do we notice that the map no longer wants it (it moved on), and can stop
+// the download. Otherwise every tile that was only needed for a moment is downloaded to the end, and
+// the ones that are needed now have to wait. Only complete tiles are saved.
+async function mapTile(event) {
+  const { request } = event;
+  const cache = await caches.open(TILES);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const download = new AbortController();
+  const res = await fetch(request, { signal: download.signal });
+  if (!res.ok || !res.body) return res;
+  const headers = new Headers(res.headers);
+  headers.delete('content-encoding'); // it is unpacked already
+  headers.delete('content-length');
+  const reader = res.body.getReader();
+  const parts = [];
+  let finish;
+  event.waitUntil(new Promise((resolve) => { finish = resolve; }));
+  return new Response(new ReadableStream({
+    async pull(out) {
+      try {
+        const { done, value } = await reader.read();
+        if (!done) { parts.push(value); out.enqueue(value); return; }
+        out.close();
+        finish(cache.put(request, new Response(new Blob(parts), { headers })).then(() => trim(cache, MAX_TILES)).catch(() => {}));
+      } catch (e) { out.error(e); finish(); }
+    },
+    cancel() { download.abort(); finish(); },
+  }), { headers });
+}
+
 const isTileLike = (url) => /\.(pbf|mvt|png|jpe?g|webp)$/i.test(url.pathname) || /\/tile\/\d+\/\d+\/\d+$/.test(url.pathname);
 
 self.addEventListener('fetch', (event) => {
@@ -142,7 +173,8 @@ self.addEventListener('fetch', (event) => {
     // Tiles and fonts never change for a given URL, so a saved copy is always right: use it at
     // once and refresh quietly. The style and tile-set descriptions do change (OpenFreeMap rotates
     // its tile-set version), so those go to the network first and fall back to the saved copy.
-    event.respondWith(isTileLike(url) ? staleWhileRevalidate(request, TILES, MAX_TILES) : networkFirst(request, TILES, 1200));
+    if (/^\/planet\/.*\.pbf$/.test(url.pathname)) event.respondWith(mapTile(event));
+    else event.respondWith(isTileLike(url) ? staleWhileRevalidate(request, TILES, MAX_TILES) : networkFirst(request, TILES, 1200));
   }
   // anything else (search, routing, details): no respondWith, so it goes straight to the network
 });

@@ -15,12 +15,13 @@ import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, 
 import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
-import { keepCoarse, drawInGaps, lookAhead, tilesInView, retryFailed } from './tiles.js';
+import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, retryFailed } from './tiles.js';
 import { loadPerf, savePerf, pixelRatioFor, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const RETRY_MS = 2000; // first wait before asking again for a tile that failed; it doubles from there
 const RETRY_MAX_MS = 60000;
+const FLIGHT_MS = 1400; // a far flight takes at least this long: time to load where it is going
 const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus'];
 const LABEL_LAYERS = ['label_city_capital', 'label_city', 'label_town', 'label_village', 'label_other', 'label_state', 'label_country_1', 'label_country_2', 'label_country_3', 'airport'];
 const LABEL_KIND = { label_city_capital: 'city', label_city: 'city', label_town: 'town', label_village: 'village', label_other: 'suburb', label_state: 'state', label_country_1: 'country', label_country_2: 'country', label_country_3: 'country', airport: 'airport' };
@@ -140,6 +141,8 @@ export class MapView extends Emitter {
     map.on('move', rotate);
     map.on('error', (e) => this._onError(e));
     map.on('sourcedata', (e) => this._onTile(e));
+    // A quiet moment: load some of the coarser map around here, unless the phone is told to save data.
+    map.on('idle', () => { if (!navigator.connection?.saveData) loadMore(map, CONFIG.streets.source); });
     window.addEventListener('online', () => this._retryNow());
     map.on('mousemove', frameThrottle((e) => this._hover(e)));
     this._bindLongPress();
@@ -196,7 +199,9 @@ export class MapView extends Emitter {
       const status = e.error?.status || 0;
       const forGood = status >= 400 && status < 500 && status !== 408 && status !== 429;
       if (!forGood) { this.failing.add(key); this._retrySoon(); }
-      if (known) return; // asked for again and failed again: counted already
+      // Asked for again and failed again: counted already. And nobody misses a tile that is only
+      // loaded in advance.
+      if (known || !isOnScreen(this.map, e.sourceId, e.tile.tileID.key)) return;
     }
     this.errorCount++;
     if (this.errorCount === 4 || this.errorCount % 25 === 0) this.emit('maperror', msg);
@@ -224,9 +229,10 @@ export class MapView extends Emitter {
   _onStyleLoad() {
     this.styleReady = true;
     keepCoarse(this.map, 'disha-imagery', CONFIG.imagery.coarse);
+    keepCoarse(this.map, CONFIG.streets.source, CONFIG.streets.coarse, CONFIG.streets);
     // The bottom of the map is a small world that comes with the app: a picture for satellite, the
     // seas for the far-out normal map. Its one tile at zoom 0 is always held, so it has no gaps.
-    for (const [base, over] of [['disha-world', 'disha-imagery'], ['disha-sea', 'openmaptiles']]) {
+    for (const [base, over] of [['disha-world', 'disha-imagery'], ['disha-sea', CONFIG.streets.source]]) {
       keepCoarse(this.map, base, [0]);
       drawInGaps(this.map, base, over);
     }
@@ -366,15 +372,16 @@ export class MapView extends Emitter {
     if (bearing !== undefined) opts.bearing = bearing;
     if (pitch !== undefined) opts.pitch = pitch;
     const far = haversine(map.getCenter().lat, map.getCenter().lng, lat, lon) > 40000 || Math.abs(z - cur) > 4;
-    if (far && duration > 0) { map.flyTo({ ...opts, curve: 1.5, speed: 1.2 }); this._loadAhead(opts); } else map.easeTo(opts);
+    if (far && duration > 0) { map.flyTo({ ...opts, duration: Math.max(duration, FLIGHT_MS), curve: 1.5 }); this._loadAhead(opts); } else map.easeTo(opts);
   }
 
-  /** While the camera is on its way, already load the satellite pictures of the place it will stop at. */
+  /** While the camera is on its way, already load the place it will stop at. */
   _loadAhead({ center, zoom, padding }) {
-    if (this.opts.basemap !== 'satellite' || this.plain) return;
+    if (this.plain) return;
     const { clientWidth: width, clientHeight: height } = this.container;
-    lookAhead(this.map, 'disha-imagery', tilesInView({ center, zoom, width, height, padding }, { tileSize: 256, maxzoom: CONFIG.imagery.maxzoom, levels: CONFIG.imagery.coarse }));
-    this.map.once('moveend', () => lookAhead(this.map, 'disha-imagery', []));
+    const load = (view) => { for (const source of [CONFIG.streets.source, 'disha-imagery']) lookAhead(this.map, source, view); };
+    load({ center, zoom, padding, width, height });
+    this.map.once('moveend', () => load(null));
   }
 
   /**

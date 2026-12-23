@@ -5,7 +5,8 @@
 //
 // Needs Playwright and Chrome, like tests/ui (CHROME_PATH), and the engine itself: from the address
 // in index.html, or from a file named in MAPLIBRE_JS. No map server is used. Every tile is one
-// plain colour that says how detailed it is, so a pixel tells what is drawn there.
+// plain colour that says how detailed it is, so a pixel tells what is drawn there. First pictures
+// (like satellite), then shapes and labels (like the normal map).
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,6 +38,20 @@ const colour = (z) => [20 + z * 10, 200 - z * 8, 40]; // green, more red the sha
 const NOTHING = [255, 0, 255];
 const UNDER = [0, 0, 250]; // the layer below, which only shows in gaps
 
+// ---- shape tiles: a square that fills the tile and a spot in its middle; both know their zoom level ----
+const varint = (n) => { const out = []; for (; n > 127; n = Math.floor(n / 128)) out.push((n & 127) | 128); return [...out, n]; };
+const bytes = (field, b) => [...varint(field * 8 + 2), ...varint(b.length), ...b];
+const number = (field, n) => [...varint(field * 8), ...varint(n)];
+const zigzag = (n) => (n < 0 ? -2 * n - 1 : 2 * n);
+function shapeLayer(name, type, geometry, z) {
+  const feature = [...bytes(2, [0, 0]), ...number(3, type), ...bytes(4, geometry.flatMap(varint))];
+  return bytes(3, [...number(15, 2), ...bytes(1, Buffer.from(name)), ...bytes(2, feature), ...bytes(3, Buffer.from('z')), ...bytes(4, number(4, z)), ...number(5, 4096)]);
+}
+const pbf = (z) => Buffer.from([
+  ...shapeLayer('land', 3, [9, zigzag(-64), zigzag(-64), 26, zigzag(4224), 0, 0, zigzag(4224), zigzag(-4224), 0, 15], z),
+  ...shapeLayer('spot', 1, [9, zigzag(2048), zigzag(2048)], z),
+]);
+
 // ---- the page ----
 const { url: base, close } = await serve();
 const engineUrl = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/'(https:\/\/cdn[^']+maplibre-gl@)'/)[1] + CONFIG.maplibreVersion + '/dist/maplibre-gl.js';
@@ -54,38 +69,64 @@ await context.route('https://tiles.test/**', async (r) => {
   net.log.push(`${z}/${x}/${y}`);
   if (net.fail) return r.abort();
   if (z >= net.hold) await new Promise((go) => net.waiting.push(go));
+  if (pathname.endsWith('.pbf')) return r.fulfill({ contentType: 'application/x-protobuf', headers: { 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' }, body: pbf(z) }).catch(() => {});
   return r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' }, body: png(colour(z)) }).catch(() => {});
 });
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 
-async function open({ center = [77.2, 28.6], zoom = 13, projection = 'mercator', under = false } = {}) {
+const pictureStyle = (under) => ({
+  sources: { sat: { type: 'raster', tiles: ['https://tiles.test/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19 }, under: { type: 'raster', tiles: ['https://tiles.test/under/{z}/{x}/{y}.png'], tileSize: 512, maxzoom: 2 } },
+  layers: [...(under ? [{ id: 'under', type: 'raster', source: 'under', paint: { 'raster-fade-duration': 0 } }] : []), { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-fade-duration': 200 } }],
+});
+const shapeStyle = () => ({
+  sources: { shapes: { type: 'vector', tiles: ['https://tiles.test/shapes/{z}/{x}/{y}.pbf'], maxzoom: 14 } },
+  layers: [
+    { id: 'land', type: 'fill', source: 'shapes', 'source-layer': 'land', paint: { 'fill-antialias': false, 'fill-color': ['rgb', ['+', 20, ['*', 10, ['get', 'z']]], ['-', 200, ['*', 8, ['get', 'z']]], 40] } },
+    { id: 'spots', type: 'symbol', source: 'shapes', 'source-layer': 'spot', layout: { 'icon-image': 'dot', 'icon-allow-overlap': true } },
+  ],
+});
+async function start({ sources, layers }, { center = [77.2, 28.6], zoom = 13, projection = 'mercator' }) {
   letGo(); net.log.length = 0; net.fail = false;
   await page.goto(`${base}/engine-page`);
-  return page.evaluate(async ({ center, zoom, projection, under, levels }) => {
-    const tiles = window.tiles = await import('/js/tiles.js');
+  await page.evaluate(async ({ center, zoom, projection, sources, layers }) => {
+    window.tiles = await import('/js/tiles.js');
     const map = window.map = new maplibregl.Map({
-      container: 'm', center, zoom, fadeDuration: 0, attributionControl: false,
-      style: { version: 8, projection: { type: projection }, sources: { sat: { type: 'raster', tiles: ['https://tiles.test/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19 }, under: { type: 'raster', tiles: ['https://tiles.test/under/{z}/{x}/{y}.png'], tileSize: 512, maxzoom: 2 } }, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#ff00ff' } }, ...(under ? [{ id: 'under', type: 'raster', source: 'under', paint: { 'raster-fade-duration': 0 } }] : []), { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-fade-duration': 200 } }] },
+      container: 'm', center, zoom, fadeDuration: 100, attributionControl: false,
+      style: { version: 8, projection: { type: projection }, sources, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#ff00ff' } }, ...layers] },
     });
     map.on('error', () => {});
-    // what is drawn in the middle of the screen in the next frame
+    map.on('styleimagemissing', () => { if (!map.hasImage('dot')) map.addImage('dot', { width: 8, height: 8, data: new Uint8Array(256).fill(255) }); });
+    // what is drawn in the next frame, near the middle of the screen (in the middle itself there can be a spot)
     window.middle = () => new Promise((done) => {
-      map.once('render', () => { const gl = map.painter.context.gl, p = new Uint8Array(4); gl.readPixels(gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); done([p[0], p[1], p[2]]); });
+      map.once('render', () => { const gl = map.painter.context.gl, p = new Uint8Array(4); gl.readPixels(gl.drawingBufferWidth / 2 + 60, gl.drawingBufferHeight / 2 + 60, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); done([p[0], p[1], p[2]]); });
       map.triggerRepaint();
     });
     // the same for every frame, until the returned function is called
     window.watch = () => {
       const seen = []; const gl = map.painter.context.gl, p = new Uint8Array(4);
-      const look = () => { gl.readPixels(gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); seen.push([p[0], p[1], p[2]]); };
+      const look = () => { gl.readPixels(gl.drawingBufferWidth / 2 + 60, gl.drawingBufferHeight / 2 + 60, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); seen.push([p[0], p[1], p[2]]); };
       map.on('render', look);
       return () => { map.off('render', look); return seen; };
     };
     await new Promise((r) => map.once('style.load', r));
+  }, { center, zoom, projection, sources, layers });
+}
+async function open({ under = false, ...view } = {}) {
+  await start(pictureStyle(under), view);
+  return page.evaluate(({ under, levels }) => {
+    const { map, tiles } = window;
     const ok = tiles.keepCoarse(map, 'sat', levels);
     return under ? ok && tiles.keepCoarse(map, 'under', [0]) && tiles.drawInGaps(map, 'under', 'sat') : ok;
-  }, { center, zoom, projection, under, levels: CONFIG.imagery.coarse });
+  }, { under, levels: CONFIG.imagery.coarse });
+}
+async function openShapes(view, hold = 99) {
+  // The middle of a zoom 14 tile and nearly that of a zoom 5 tile, so that their spots are on screen. The
+  // zoom is half way between two levels, because the globe changes it a little when it moves.
+  await start(shapeStyle(), { center: [73.136, 27.0493], zoom: 14.5, ...view });
+  net.hold = hold;
+  return page.evaluate((streets) => window.tiles.keepCoarse(window.map, 'shapes', streets.coarse, streets), CONFIG.streets);
 }
 const middle = () => page.evaluate(() => window.middle());
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 6);
@@ -138,14 +179,15 @@ for (const projection of ['mercator', 'globe']) {
   });
   await step('the end of a flight is loaded before the camera gets there', async () => {
     const list = await page.evaluate(({ levels }) => {
-      const list = window.tiles.tilesInView({ center: [72.87, 19.07], zoom: 13, width: 400, height: 400 }, { tileSize: 256, maxzoom: 19, levels });
-      window.tiles.lookAhead(window.map, 'sat', list);
+      const view = { center: [72.87, 19.07], zoom: 13, width: 400, height: 400 };
+      const list = window.tiles.tilesInView(view, { tileSize: 256, maxzoom: 19, levels });
+      window.tiles.lookAhead(window.map, 'sat', view);
       window.map.panBy([1, 0], { duration: 0 });
       return list.map((t) => `${t.z}/${t.x}/${t.y}`);
     }, { levels: CONFIG.imagery.coarse });
     await page.waitForFunction((n) => window.map.style.tileManagers.sat._inViewTiles.getAllTiles().filter((t) => t.hasData()).length > n && window.map.areTilesLoaded(), list.length, { timeout: 15000 });
     const before = net.log.length;
-    const first = await page.evaluate(() => { const p = window.middle(); window.map.jumpTo({ center: [72.87, 19.07], zoom: 13 }); window.tiles.lookAhead(window.map, 'sat', []); return p; });
+    const first = await page.evaluate(() => { const p = window.middle(); window.map.jumpTo({ center: [72.87, 19.07], zoom: 13 }); window.tiles.lookAhead(window.map, 'sat', null); return p; });
     assert.ok(near(first, colour(14)), `first frame ${first}`);
     await page.waitForTimeout(300);
     const late = net.log.slice(before).filter((t) => list.includes(t));
@@ -198,6 +240,63 @@ for (const projection of ['mercator', 'globe']) {
     assert.deepEqual(background, []);
     await page.waitForTimeout(700);
     assert.equal(await drawn(), 0);
+  });
+}
+
+const inView = () => page.evaluate(() => { const tm = window.map.style.tileManagers.shapes; return { held: tm._inViewTiles.getAllTiles().map((t) => t.tileID.overscaledZ).sort((a, b) => a - b), drawn: [...new Set(tm.getRenderableIds().map((k) => tm.getTileByID(k).tileID.overscaledZ))] }; });
+const spots = () => page.evaluate(() => [...new Set(window.map.queryRenderedFeatures({ layers: ['spots'] }).map((f) => f.properties.z))].sort((a, b) => a - b));
+const allLoaded = () => page.evaluate(async () => { const { map, tiles } = window; const quiet = () => (map.loaded() && !map.isMoving() ? null : new Promise((r) => map.once('idle', r))); await quiet(); let n = 0; while (tiles.loadMore(map, 'shapes')) { n++; await quiet(); } return n; });
+for (const projection of ['mercator', 'globe']) {
+  console.log(`${projection}, shapes`);
+  await step('the hooks fit this engine', async () => assert.equal(await openShapes({ projection }, 14), true));
+  await step('one small coarse tile comes along and stands in, with its labels', async () => {
+    await openShapes({ projection }, 14); // sharp here is zoom 14
+    await becomes(colour(12), 'coarse tile');
+    await page.waitForTimeout(300);
+    const zooms = new Set(net.log.map((t) => +t.split('/')[0]));
+    assert.deepEqual([...zooms].sort((a, b) => a - b), [12, 14]);
+  });
+  await step('the sharp ones take over, and the coarse one is not drawn any more', async () => {
+    letGo(); await idle(); await becomes(colour(14), 'sharp tile'); await page.waitForTimeout(300);
+    assert.deepEqual((await inView()).drawn, [14]);
+  });
+  await step('in quiet moments the other levels are loaded, out of sight and out of reach of a tap', async () => {
+    assert.ok(await allLoaded() >= 2);
+    const { held, drawn } = await inView();
+    for (const z of CONFIG.streets.coarse) assert.ok(held.includes(z), `zoom ${z} among ${held}`);
+    assert.deepEqual(drawn, [14]);
+    assert.deepEqual(await page.evaluate(() => window.map.queryRenderedFeatures([200, 200], { layers: ['land'] }).map((f) => f.properties.z)), [14]);
+    assert.deepEqual(await spots(), [14]);
+    assert.ok(near(await middle(), colour(14)));
+  });
+  await step('a new place shows the best coarse tile from the first frame, labels too', async () => {
+    net.hold = 0; // nothing arrives any more
+    const seen = await page.evaluate(() => { const stop = window.watch(); window.map.panBy([1100, 0], { duration: 0 }); return new Promise((done) => setTimeout(() => done(stop()), 600)); });
+    assert.ok(seen.length > 0 && seen.every((c) => near(c, colour(12))), JSON.stringify(seen.slice(0, 4)));
+    await page.evaluate(() => window.map.panBy([0, 0], { duration: 0 })); await page.waitForTimeout(400);
+  });
+  await step('zooming out a long way always has something to draw', async () => {
+    const seen = await page.evaluate(() => new Promise((done) => { const stop = window.watch(); window.map.once('moveend', () => done(stop())); window.map.easeTo({ zoom: 5.5, duration: 1200 }); }));
+    assert.ok(seen.length > 3 && !seen.some((c) => near(c, NOTHING)), JSON.stringify(seen));
+    assert.ok((await spots()).length > 0, 'labels of the coarse tiles');
+  });
+  await step('afterwards everything is sharp again, with only the sharp labels', async () => {
+    letGo(); await idle(); await becomes(colour(5), 'sharp tile'); await page.waitForTimeout(400);
+    assert.deepEqual(await spots(), [5]);
+  });
+  await step('a flight only loads where it is going, and arrives at a sharp map', async () => {
+    await openShapes({ projection }); await allLoaded();
+    net.log.length = 0;
+    const { first, ahead } = await page.evaluate(async ({ levels }) => {
+      const { map, tiles } = window; const view = { center: [72.87, 19.07], zoom: 13.5, width: 400, height: 400 };
+      const ahead = tiles.tilesInView(view, { tileSize: 512, maxzoom: 14, levels, overscale: true }).map((t) => `${t.z}/${t.x}/${t.y}`);
+      const end = new Promise((r) => map.once('moveend', r));
+      map.flyTo({ center: view.center, zoom: view.zoom, duration: 2000 }); tiles.lookAhead(map, 'shapes', view);
+      await end; const first = window.middle(); tiles.lookAhead(map, 'shapes', null); return { first: await first, ahead };
+    }, { levels: CONFIG.streets.coarse });
+    assert.ok(near(first, colour(13)), `on arrival ${first}`);
+    const onTheWay = net.log.filter((t) => !ahead.includes(t) && +t.split('/')[0] > 0);
+    assert.ok(onTheWay.length <= 4, `on the way: ${onTheWay}`); // the first and last frame may still ask for a neighbour
   });
 }
 await step('no errors in the page', async () => assert.deepEqual(errors, []));

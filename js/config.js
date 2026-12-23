@@ -13,6 +13,12 @@ export const CONFIG = {
   // Vector basemap. OpenFreeMap serves OpenMapTiles-schema tiles and the "Liberty" style
   // with no key or sign-up. The app restyles it for its own light, dark and satellite looks.
   style: 'https://tiles.openfreemap.org/styles/liberty',
+  // Coarser tiles of the basemap, kept loaded behind the sharp ones (js/tiles.js). Up to two zoom
+  // levels coarser still looks like the same map, four does not. Average download sizes: zoom 0
+  // 36 KB, 6 237 KB, 8 172 KB, 10 83 KB, 12 80 KB, and 14 up to 350 KB in a city.
+  // light: loaded first when the map is quiet, also for one screen further around.
+  // quick: loaded together with the sharp tiles, because next to those of zoom 14 it is nothing.
+  streets: { source: 'openmaptiles', coarse: [0, 6, 8, 10, 12], light: [0, 10, 12], quick: [0, 12] },
 
   // Satellite imagery (Esri World Imagery) and terrain (AWS Terrain Tiles, Terrarium encoding).
   imagery: {

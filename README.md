@@ -11,7 +11,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Map**
 - Vector map (OpenFreeMap / OpenMapTiles) with light and dark themes, automatic or manual
 - Satellite imagery, terrain shading, 3D terrain, 3D buildings, railway lines, globe view
-- Satellite and the globe go from coarse to sharp, so moving into a new place shows a blurred picture first and never empty squares. A small picture of the world comes with the app, so the globe also shows with no connection, once the app has been opened twice
+- The map, satellite and the globe go from coarse to sharp, so moving into a new place shows a simpler or blurred map first and never empty squares. The end of a long flight loads while it is in the air. A small picture of the world comes with the app, so the globe also shows with no connection, once the app has been opened twice
 - Tilt, rotate, compass, scale bar, zoom buttons on desktop
 - "My location" with four modes: off, free, follow, follow with heading. It opens where you are: with location allowed the map starts at your position; on a first visit a card asks once, and nothing is requested until you tap it
 - Temperature and air-quality (US AQI) chips for the middle of the map, with a details card; turn them off in Settings
@@ -117,7 +117,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 
 | Purpose | Default service | Notes |
 |---|---|---|
-| Map tiles and style | [OpenFreeMap](https://openfreemap.org) (OpenMapTiles schema) | Free, no key. Attribution is shown in the app. |
+| Map tiles and style | [OpenFreeMap](https://openfreemap.org) (OpenMapTiles schema) | Free, no key. Attribution is shown in the app. In quiet moments a few coarser tiles around the view are loaded too (`streets` in `js/config.js`), unless the phone is set to save data. |
 | Search as you type | [Photon](https://photon.komoot.io) (Komoot) | Public instance, fair use. |
 | Full search and reverse geocoding | [Nominatim](https://nominatim.openstreetmap.org) | Used only on an explicit search submit and for reverse lookups, never for autocomplete, at most one request per second, per the [usage policy](https://operations.osmfoundation.org/policies/nominatim/). |
 | Routing | Valhalla at `valhalla1.openstreetmap.de` (FOSSGIS), OSRM as fallback | Community servers for light use, about one request per second from this app. |
@@ -236,7 +236,7 @@ It drives the real UI through search, places, directions, navigation, shared roa
 node tests/engine/tiles.mjs  # the same needs, plus the engine: from the CDN, or MAPLIBRE_JS=path/to/maplibre-gl.js
 ```
 
-Run it first when changing the MapLibre version. It uses plain coloured tiles from no server, and checks what is drawn on the flat map and on the globe: coarse tiles while sharp ones load, sharp ones after, no blur over places already seen, the end of a flight loaded early, and recovery after a lost connection.
+Run it first when changing the MapLibre version. It uses plain coloured tiles from no server, and checks what is drawn on the flat map and on the globe, for pictures (satellite) and for shapes and labels (the normal map): coarse tiles while sharp ones load, only the sharp ones after, no blur over places already seen, no double labels, the end of a flight loaded early and nothing on the way, and recovery after a lost connection.
 
 ## Adding or fixing a language
 

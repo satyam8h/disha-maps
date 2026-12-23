@@ -90,3 +90,88 @@ test('sw.js VERSION is stamped for the current app files (run: node tools/stamp-
   const v = swSource.match(/const VERSION = '([^']*)'/)[1];
   assert.equal(v, `h${appHash(swSource)}`, 'app files changed: run node tools/stamp-sw.mjs and commit sw.js');
 });
+
+// ---- the service worker at work, with a made-up network and store ----
+function runWorker({ network }) {
+  const handlers = {};
+  const stores = {};
+  const open = async (name) => {
+    const data = stores[name] ||= new Map();
+    const key = (r) => (typeof r === 'string' ? r : r.url);
+    return { match: async (r) => data.get(key(r))?.clone(), put: async (r, res) => { data.set(key(r), res); }, keys: async () => [...data.keys()].map((url) => ({ url })), delete: async (r) => data.delete(key(r)) };
+  };
+  const self = { addEventListener: (type, fn) => { handlers[type] = fn; }, location: new URL('https://disha.test/sw.js') };
+  new Function('self', 'caches', 'fetch', swSource)(self, { open, keys: async () => Object.keys(stores) }, network);
+  return {
+    stores,
+    /** What the page gets for this address, and a promise for the work that goes on after it. */
+    ask(url) {
+      const kept = [];
+      let answer;
+      handlers.fetch({ request: new Request(url), respondWith: (p) => { answer = p; }, waitUntil: (p) => kept.push(p) });
+      return { answer, after: () => Promise.all(kept) };
+    },
+    saved: (url) => Object.values(stores).some((s) => s.has(url)),
+  };
+}
+const TILE = 'https://tiles.openfreemap.org/planet/20261216_001001_pt/14/11705/6832.pbf';
+/** A download in pieces that notices when it is stopped. */
+function download(pieces, { fail = false } = {}) {
+  const log = { sent: 0, stopped: false };
+  const network = async (request, { signal } = {}) => {
+    log.asked = (log.asked || 0) + 1;
+    signal?.addEventListener('abort', () => { log.stopped = true; });
+    return new Response(new ReadableStream({
+      pull(out) {
+        if (log.stopped) return out.error(new Error('stopped'));
+        if (log.sent === pieces) return fail ? out.error(new Error('connection lost')) : out.close();
+        log.sent++;
+        out.enqueue(new Uint8Array([log.sent]));
+      },
+    }, { highWaterMark: 0 }), { headers: { 'content-type': 'application/x-protobuf', 'content-encoding': 'gzip' } });
+  };
+  return { log, network };
+}
+
+test('service worker: a map tile is handed on whole and saved, and then needs no network', async () => {
+  const { log, network } = download(3);
+  const sw = runWorker({ network });
+  const first = sw.ask(TILE);
+  const res = await first.answer;
+  assert.deepEqual([...new Uint8Array(await res.arrayBuffer())], [1, 2, 3]);
+  assert.equal(res.headers.get('content-encoding'), null, 'it is unpacked already');
+  await first.after();
+  assert.ok(sw.saved(TILE));
+  const again = await sw.ask(TILE).answer;
+  assert.deepEqual([...new Uint8Array(await again.arrayBuffer())], [1, 2, 3]);
+  assert.equal(log.asked, 1);
+});
+
+test('service worker: when the map no longer wants a tile, its download stops and nothing is saved', async () => {
+  const { log, network } = download(1000);
+  const sw = runWorker({ network });
+  const { answer, after } = sw.ask(TILE);
+  const reader = (await answer).body.getReader();
+  await reader.read();
+  await reader.cancel();
+  await after();
+  assert.equal(log.stopped, true);
+  assert.ok(log.sent < 10, `${log.sent} of 1000 pieces`);
+  assert.equal(sw.saved(TILE), false);
+});
+
+test('service worker: a tile that breaks off is an error for the map, and is not saved', async () => {
+  const { network } = download(2, { fail: true });
+  const sw = runWorker({ network });
+  const { answer, after } = sw.ask(TILE);
+  await assert.rejects((await answer).arrayBuffer());
+  await after();
+  assert.equal(sw.saved(TILE), false);
+});
+
+test('service worker: an answer that is not a tile is passed on as it is', async () => {
+  const sw = runWorker({ network: async () => new Response('gone', { status: 404 }) });
+  const res = await sw.ask(TILE).answer;
+  assert.equal(res.status, 404);
+  assert.equal(sw.saved(TILE), false);
+});

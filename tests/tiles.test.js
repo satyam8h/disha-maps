@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coarseLevels, keepCoarse, drawInGaps, lookAhead, tilesInView, hasGap, retryFailed } from '../js/tiles.js';
+import { coarseLevels, keepCoarse, loadMore, drawInGaps, lookAhead, tilesInView, hasGap, isOnScreen, retryFailed } from '../js/tiles.js';
 
 // A tile manager with the same few functions as the engine's, and nothing else. tests/engine runs
 // the same code inside the real engine.
@@ -15,7 +15,7 @@ class Tile {
   hasData() { return this.state === 'loaded'; }
 }
 class Manager {
-  constructor() { this._source = { minzoom: 0 }; this.asked = []; this.transform = {}; const all = this.all = new Map(); this._inViewTiles = { getAllTiles: () => [...all.values()] }; }
+  constructor() { this._source = { type: 'raster', minzoom: 0, maxzoom: 19, tileSize: 256 }; this.asked = []; this.ideal = []; this.transform = {}; const all = this.all = new Map(); this._inViewTiles = { getAllTiles: () => [...all.values()] }; }
   getTileByID(key) { return this.all.get(key); }
   _addTile(id) { if (!this.all.has(id.key)) { this.all.set(id.key, new Tile(id)); this.asked.push(id.key); } return this.all.get(id.key); }
   _removeTile(key) { this.all.delete(key); }
@@ -30,17 +30,6 @@ test('coarse levels: only ones below the tile, coarsest first, never too far apa
   assert.deepEqual(coarseLevels(12, [5, 8, 11, 14]), [5, 8, 11]);
   assert.deepEqual(coarseLevels(5, [5, 8, 11, 14]), []);
   assert.deepEqual(coarseLevels(9, [0, 5, 8], 5), [5, 8]);
-});
-
-test('shapes may be any number of levels apart, so the one tile of the whole sea is always held', () => {
-  for (const [type, held] of [['vector', true], ['raster', false]]) {
-    const { tm, map } = withManager();
-    tm._source.type = type;
-    keepCoarse(map, 'sat', [0]);
-    tm.ideal = [at(13, 5800, 3300)];
-    tm.update();
-    assert.equal(!!tm.getTileByID('0:0/0/0'), held, type);
-  }
 });
 
 test('coarse tiles are asked for before the sharp ones and stay loaded with them', () => {
@@ -78,13 +67,176 @@ test('looking ahead loads the destination too, and stops when told to', () => {
   const { tm, map } = withManager();
   keepCoarse(map, 'sat', [5]);
   tm.ideal = [at(7, 90, 50)];
-  lookAhead(map, 'sat', [{ z: 5, x: 3, y: 4 }, { z: 9, x: 48, y: 64 }]);
+  lookAhead(map, 'sat', { center: [-157, 21], zoom: 8, width: 10, height: 10 }); // pictures of 256 px: tile zoom 9
   tm.update();
-  assert.ok(tm.getTileByID('0:5/3/4') && tm.getTileByID('0:9/48/64'));
-  assert.ok(tm.asked.indexOf('0:5/3/4') < tm.asked.indexOf('0:9/48/64'));
-  lookAhead(map, 'sat', []);
+  assert.deepEqual(tm.asked, ['0:5/22/12', '0:5/2/14', '0:9/32/225', '0:7/90/50']);
+  lookAhead(map, 'sat', null);
   tm.update();
-  assert.ok(!tm.getTileByID('0:5/3/4') && !tm.getTileByID('0:9/48/64'));
+  assert.deepEqual([...tm.all.keys()].sort(), ['0:5/22/12', '0:7/90/50']);
+});
+
+// The same for shapes and labels. Here the engine's own part matters: it picks what to show, and keeps
+// tiles that leave the screen in a cache, first letting their labels fade out.
+class ShapeManager extends Manager {
+  constructor() {
+    super();
+    Object.assign(this._source, { type: 'vector', maxzoom: 14, tileSize: 512, loadTile: async () => {} });
+    this.cache = new Map();
+    this._outOfViewCache = { has: (id) => this.cache.has(id.key) };
+    this.transform = { center: { lng: 77.2, lat: 28.6 }, zoom: 14, width: 10, height: 10 };
+  }
+  _addTile(id) {
+    if (!this.all.has(id.key) && this.cache.has(id.key)) { this.all.set(id.key, this.cache.get(id.key)); this.cache.delete(id.key); }
+    return super._addTile(id);
+  }
+  _removeTile(key) { const t = this.all.get(key); if (t.hasData()) this.cache.set(key, t); super._removeTile(key); }
+  _updateRetainedTiles(ideal) {
+    const keep = super._updateRetainedTiles(ideal);
+    for (const id of ideal) {
+      if (this.all.get(id.key).hasData()) continue;
+      const over = [...this.all.values()].filter((t) => t.hasData() && id.isChildOf(t.tileID)).sort((a, b) => b.tileID.overscaledZ - a.tileID.overscaledZ)[0];
+      if (over) keep[over.tileID.key] = over.tileID;
+    }
+    return keep;
+  }
+  update() {
+    const keep = this._updateRetainedTiles(this.ideal, 0);
+    for (const [key, t] of this.all) {
+      if (keep[key]) t.leaving = false;
+      else if (t.hasSymbolBuckets && !t.leaving) t.leaving = true; // its labels fade out first
+      else this._removeTile(key);
+    }
+  }
+  getRenderableIds() { return [...this.all.values()].filter((t) => t.hasData() && !t.leaving).map((t) => t.tileID.key).sort(); }
+  getIds() { return [...this.all.keys()].sort(); }
+}
+const CHAIN = ['0:14/11705/6832', '0:12/2926/1708', '0:10/731/427', '0:8/182/106', '0:6/45/26', '0:0/0/0']; // one place at every level
+const HERE = at(14, 11705, 6832);
+const withShapes = () => {
+  const { tm, map } = withManager(new ShapeManager());
+  assert.equal(keepCoarse(map, 'sat', [0, 6, 8, 10, 12], { light: [0, 10, 12], quick: [0, 12] }), true);
+  tm.ideal = [HERE];
+  return { tm, map };
+};
+
+test('shapes: one small coarse tile comes with the sharp ones, the heavy ones wait for a quiet moment', () => {
+  const { tm, map } = withShapes();
+  tm.update();
+  assert.deepEqual(tm.asked, ['0:12/2926/1708', '0:14/11705/6832']);
+  tm.load(); tm.asked = [];
+  tm.update();
+  assert.deepEqual(tm.asked, []);
+  assert.equal(loadMore(map, 'sat'), true);
+  assert.deepEqual(tm.asked.sort(), ['0:0/0/0', '0:10/731/427'], 'the small ones');
+  tm.load(); tm.asked = [];
+  assert.equal(loadMore(map, 'sat'), true);
+  assert.deepEqual(tm.asked, ['0:8/182/106'], 'then a heavy one, the nearest first');
+  tm.load(); tm.asked = [];
+  assert.equal(loadMore(map, 'sat'), true);
+  assert.deepEqual(tm.asked, ['0:6/45/26']);
+  tm.load();
+  assert.equal(loadMore(map, 'sat'), false, 'all there');
+});
+
+test('shapes: a coarse tile that is no lighter than the sharp ones does not get in their way', () => {
+  const { tm, map } = withShapes();
+  tm.ideal = [at(13, 5852, 3416)];
+  tm.update();
+  assert.deepEqual(tm.asked, ['0:0/0/0', '0:13/5852/3416'], 'only the tiny one of the whole world');
+  tm.load(); tm.asked = [];
+  loadMore(map, 'sat');
+  assert.deepEqual(tm.asked.sort(), ['0:10/731/427', '0:12/2926/1708'], 'they come in a quiet moment');
+});
+
+test('shapes: in quiet moments the small coarse tiles reach one screen further', () => {
+  const { tm, map } = withShapes();
+  tm.transform = { center: { lng: 77.2, lat: 28.6 }, zoom: 14, width: 390, height: 780 };
+  tm.update(); tm.load(); tm.asked = [];
+  loadMore(map, 'sat');
+  const around = tm.asked.filter((k) => k.startsWith('0:12/'));
+  assert.ok(around.length >= 1 && around.length <= 5, around.join(' '));
+  tm.load();
+  assert.equal(tm.getRenderableIds().length, 1, 'and nobody sees them');
+});
+
+test('shapes: coarse tiles are out of sight, and stand in where a sharp one is missing', () => {
+  const { tm, map } = withShapes();
+  tm.update(); tm.load();
+  while (loadMore(map, 'sat')) tm.load();
+  assert.deepEqual([...tm.all.keys()].sort(), [...CHAIN].sort());
+  assert.deepEqual(tm.getRenderableIds(), ['0:14/11705/6832'], 'drawn');
+  assert.deepEqual(tm.getIds(), ['0:14/11705/6832'], 'found by a tap');
+  tm.ideal = [at(14, 11706, 6832)]; // next to it, under the same coarse tile
+  tm.update();
+  assert.deepEqual(tm.getRenderableIds(), ['0:12/2926/1708']);
+  tm.load();
+  tm.update();
+  assert.deepEqual(tm.getRenderableIds(), ['0:14/11706/6832']);
+});
+
+test('shapes: a coarse tile that was visible fades out its labels, and comes back without a download', () => {
+  const { tm, map } = withShapes();
+  tm.update();
+  tm.load('0:12/2926/1708');
+  const coarse = tm.getTileByID('0:12/2926/1708'); coarse.hasSymbolBuckets = true;
+  tm.update();
+  assert.deepEqual(tm.getRenderableIds(), ['0:12/2926/1708'], 'stands in');
+  tm.load(); tm.asked = [];
+  tm.update();
+  assert.equal(coarse.leaving, true, 'left to the engine');
+  tm.update();
+  assert.equal(tm.getTileByID('0:12/2926/1708'), undefined, 'gone, into the cache');
+  tm.update();
+  assert.equal(tm.getTileByID('0:12/2926/1708'), coarse, 'held again');
+  assert.deepEqual(tm.getRenderableIds(), ['0:14/11705/6832'], 'out of sight');
+  assert.deepEqual(tm.asked, []);
+  void map;
+});
+
+test('shapes: the end of a flight comes in the order it is useful, and nothing on the way is asked for', () => {
+  const { tm, map } = withShapes();
+  tm.update(); tm.load();
+  while (loadMore(map, 'sat')) tm.load();
+  tm.asked = [];
+  lookAhead(map, 'sat', { center: [72.87, 19.07], zoom: 16, width: 10, height: 10 });
+  tm.ideal = [at(9, 361, 220)]; // somewhere on the way
+  tm.update();
+  assert.deepEqual(tm.asked, ['0:10/719/456', '0:12/2877/1826'], 'the small coarse ones');
+  assert.ok(tm.getRenderableIds().length > 0, 'made do with what there is');
+  tm.load(); tm.asked = [];
+  tm.update();
+  assert.deepEqual(tm.asked, ['0:16/11508/7307'], 'the sharp one, prepared for zoom 16');
+  tm.load(); tm.asked = [];
+  tm.update();
+  assert.deepEqual(tm.asked, ['0:6/44/28', '0:8/179/114'], 'the heavy ones');
+});
+
+test('shapes: a hidden tile gets its shapes ready to be drawn, but not its labels', () => {
+  const { tm } = withShapes();
+  const uploaded = [];
+  Tile.prototype.upload = function upload() { for (const b of Object.values(this.buckets)) if (b.uploadPending()) b.upload(); };
+  const bucket = (name, extra = {}) => ({ ...extra, uploadPending: () => !uploaded.includes(name), upload: () => uploaded.push(name) });
+  tm.update(); tm.load(); tm.update();
+  const hidden = tm.getTileByID('0:12/2926/1708'), sharp = tm.getTileByID('0:14/11705/6832');
+  hidden.buckets = { water: bucket('water'), names: bucket('names', { symbolInstances: [] }) };
+  sharp.buckets = { roads: bucket('roads'), shops: bucket('shops', { symbolInstances: [] }) };
+  hidden.upload(); sharp.upload();
+  assert.deepEqual(uploaded, ['water', 'roads', 'shops']);
+  tm.ideal = [at(14, 11706, 6832)]; // now it has to stand in
+  tm.update();
+  hidden.upload();
+  assert.deepEqual(uploaded, ['water', 'roads', 'shops', 'names']);
+  delete Tile.prototype.upload;
+});
+
+test('a tile that is only held is not one the screen is missing', () => {
+  const { tm, map } = withShapes();
+  tm.update();
+  assert.equal(isOnScreen(map, 'sat', '0:14/11705/6832'), true);
+  assert.equal(isOnScreen(map, 'sat', '0:12/2926/1708'), false);
+  assert.equal(isOnScreen({}, 'sat', 'x'), true, 'when nothing is held, everything counts');
+  tm.load('0:14/11705/6832');
+  assert.equal(hasGap(map, 'sat'), false, 'the coarse one is still on its way, and nobody sees a gap');
 });
 
 test('an engine that looks different is left alone', () => {
@@ -97,7 +249,9 @@ test('an engine that looks different is left alone', () => {
   assert.equal(keepCoarse(map, 'missing', [5]), false);
   assert.equal(drawInGaps(map, 'sat', 'other'), false);
   assert.equal(drawInGaps({}, 'sat', 'other'), false);
-  assert.doesNotThrow(() => { lookAhead({}, 'sat', []); retryFailed({}, new Set()); });
+  assert.doesNotThrow(() => { lookAhead({}, 'sat', null); loadMore({}, 'sat'); retryFailed({}, new Set()); });
+  const shapes = new ShapeManager(); shapes._outOfViewCache = undefined;
+  assert.equal(keepCoarse({ style: { tileManagers: { s: shapes } } }, 's', [5]), false, 'shapes need more of the engine');
   assert.equal(hasGap({ isSourceLoaded: () => false }, 'sat'), true, 'falls back to the public question');
   assert.equal(hasGap({ isSourceLoaded: () => true }, 'sat'), false);
 });
