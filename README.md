@@ -11,7 +11,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Map**
 - Vector map (OpenFreeMap / OpenMapTiles) with light and dark themes, automatic or manual
 - Satellite imagery, terrain shading, 3D terrain, 3D buildings, railway lines, globe view
-- Satellite and the globe go from coarse to sharp, so moving into a new place shows a blurred picture first and never empty squares. A small world that comes with the app is always there, even with no connection
+- Satellite and the globe go from coarse to sharp, so moving into a new place shows a blurred picture first and never empty squares. A small picture of the world comes with the app, so the globe also shows with no connection, once the app has been opened twice
 - Tilt, rotate, compass, scale bar, zoom buttons on desktop
 - "My location" with four modes: off, free, follow, follow with heading. It opens where you are: with location allowed the map starts at your position; on a first visit a card asks once, and nothing is requested until you tap it
 - Temperature and air-quality (US AQI) chips for the middle of the map, with a details card; turn them off in Settings

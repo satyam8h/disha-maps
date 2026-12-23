@@ -5,7 +5,7 @@
 //   (tools/stamp-sw.mjs writes it), so a changed app means a changed sw.js: the phone notices,
 //   saves the whole new set in the background, and uses it from the next open.
 // - The map library from the CDN is kept, since it never changes for a given version.
-// - The small picture of the world in world/ is saved for good, so there is always a map to see.
+// - The small picture of the world in world/ is saved for good, and app updates keep it.
 // - Map tiles, fonts and the style you have already looked at are kept (up to a limit), so
 //   places you viewed recently still draw offline. Areas you never opened will not.
 // - Satellite pictures are left to the browser. Esri allows only its normal, temporary caching. It
