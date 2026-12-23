@@ -62,7 +62,7 @@ Be clear-eyed about these before comparing it with Google Maps or Apple Maps:
 
 - **Live traffic is counted for driving only, and not always.** Two-wheeler, walking and cycling times are typical ones: jam times for cars are wrong for a scooter. A driving time is a typical one when TomTom has no answer, doesn't know the road, or the day's free questions are used up. Disha says so each time.
 - **No public-transit routing.** There is a railway-lines overlay, but no timetables or trip planning.
-- **No reviews, user photos, popular times, Street View, or indoor maps.**
+- **No reviews, user photos, popular times, or indoor maps, and no Street View of its own.** A place card has a button that opens the spot in Google Street View; Google has no photos of many roads, and Disha can't tell beforehand.
 - **Data is OpenStreetMap data.** Opening hours, phone numbers and so on appear only where mappers added them, and coverage varies a lot by region.
 - **A web page cannot navigate in the background.** Most mobile browsers pause GPS updates and speech when the screen locks or the tab is hidden. Disha asks the browser to keep the screen on during navigation; for long drives, keep the phone unlocked and Disha in front.
 - **Compass heading and voice quality depend on your browser and device.**
@@ -215,6 +215,7 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 - Your location is used on the device to draw the blue dot and compass. It leaves the device only inside the requests described above.
 - Disha Live: opening Live downloads the camera list for the area on screen from GitHub Pages; opening a camera loads its picture or video from that camera's owner (and a YouTube stream from YouTube's privacy-enhanced player), so they see your IP address. Saved and hidden cameras stay in `localStorage`. A report opens a prefilled GitHub form with the camera only.
 - The on-air list asks the relay one fixed question, the same for everyone. The relay runs on Cloudflare, which sees your IP address; YouTube does not. The relay's code keeps nothing about you.
+- The Google Street View button opens Google with the coordinates of that place. Nothing goes to Google until you tap it.
 - "Clear all data" in Settings removes everything Disha stored.
 
 ## Project layout

@@ -134,12 +134,16 @@ try {
       assert.equal(await view(page), 'place');
       const t = await text(page, '#panel-scroll');
       for (const w of ['Directions', 'Start', 'Save', 'Share', 'Reach']) assert.ok(t.includes(w), `place lacks ${w}`);
+      const sv = pill(page, 'Google Street View');
+      assert.match(await sv.getAttribute('href'), /map_action=pano&viewpoint=/);
+      assert.equal(await sv.getAttribute('target'), '_blank');
       assert.ok(/well-known green space/.test(t), 'wikipedia summary missing');
       assert.ok(/Open|Closed/.test(t), 'no open/closed status');
       assert.ok(/[0-9A-Z]{8}\+[0-9A-Z]{2,3}/.test(t), 'no plus code');
       assert.equal(await page.inputValue('#q'), 'Cubbon Park');
       assert.equal(await page.locator('.mk-pin:not(.sm)').count(), 1, 'selected-place pin');
       await shot(page, '03-place');
+      await sv.scrollIntoViewIfNeeded(); await shot(page, '03b-street-view');
     });
     await step('the camera moved to the place (fit with the UI padding, not double-padded)', async () => {
       const calls = await page.evaluate(() => window.__stub.log.filter((l) => l[0] === 'easeTo' || l[0] === 'flyTo').length);
@@ -621,6 +625,7 @@ try {
       await page.evaluate(() => window.__disha.router.back()); await settle(page, 400);
       await page.evaluate(() => window.__disha.openPlace({ id: 'p:12.98000,77.60000', name: 'Dropped pin', address: '', lat: 12.98, lon: 77.6, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' }, { fly: false, remember: false }));
       await settle(page, 500);
+      assert.match(await pill(page, 'Google Street View').getAttribute('href'), /viewpoint=12\.980000%2C77\.600000$/);
       await pill(page, 'Park here').click(); await settle(page, 200);
       const p = await park();
       assert.ok(Math.abs(p.lat - 12.98) < 1e-6 && Math.abs(p.lon - 77.6) < 1e-6, JSON.stringify(p));
@@ -1453,7 +1458,7 @@ try {
 
     // English that is data and not interface: names from the fixtures, the services' own names and
     // units. Any other Latin word on screen in Hindi is a sentence that was never translated.
-    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|TomTom|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
+    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|TomTom|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google(?: Maps)?|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
     const leftovers = (page, { skip = '' } = {}) => page.evaluate(([dataSrc, skipSel]) => {
       const data = new RegExp(dataSrc, 'gi');
       const out = new Set();

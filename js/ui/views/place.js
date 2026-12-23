@@ -2,7 +2,7 @@
 // website, facilities. Details load after the card appears so tapping a pin feels instant.
 
 import { h, ic, toast, copyText, shareLink } from '../dom.js';
-import { fetchDetails, placeLink } from '../../places.js';
+import { fetchDetails, placeLink, streetViewLink } from '../../places.js';
 import { reverseGeocode } from '../../search.js';
 import { fetchIsochrone, MODES } from '../../routing.js';
 import { openStatus, weeklyTable } from '../../openinghours.js';
@@ -91,6 +91,10 @@ export default function placeView(ctx, params) {
       }
     } }));
     pills.append(pill({ icon: 'share', label: t('Share'), onClick: () => shareLink({ title: place.name || t('Place on Disha'), text: [place.name, place.address].filter(Boolean).join(', '), url: placeLink(place) }) }));
+    // The middle of a whole city or state is no street to look at.
+    if (place.isPin || !PLACE_GROUPS.has(kindInfo(place.kind).group)) {
+      pills.append(h('a', { class: 'pill', href: streetViewLink(place), target: '_blank', rel: 'noopener noreferrer', title: t('See this spot in Google Street View, where Google has photos') }, ic('pano', { size: 19 }), h('span', null, t('Google Street View'))));
+    }
     if (place.isPin) pills.append(pill({ icon: 'parking', label: t('Park here'), title: t('Remember that the car is parked here'), onClick: () => ctx.parkHere(place) }));
     if (info?.phone) pills.append(h('a', { class: 'pill', href: `tel:${info.phone.replace(/[^\d+]/g, '')}` }, ic('phone', { size: 19 }), h('span', null, t('Call'))));
     if (info?.website) pills.append(h('a', { class: 'pill', href: info.website, target: '_blank', rel: 'noopener noreferrer' }, ic('globe', { size: 19 }), h('span', null, t('Website'))));

@@ -6,7 +6,7 @@ import {
 } from '../js/search.js';
 import { categoryById } from '../js/kinds.js';
 import {
-  qlRegex, tagQuery, pickElement, describeTags, commonsImage, placeLink, routeLink, parseLinkParams, linkStops,
+  qlRegex, tagQuery, pickElement, describeTags, commonsImage, placeLink, streetViewLink, routeLink, parseLinkParams, linkStops,
 } from '../js/places.js';
 
 test('coordinates are understood in the usual notations', () => {
@@ -234,4 +234,10 @@ test('the stops in a link are written to six places, the same numbers the road i
   const url = routeLink(wps, 'drive', 'https://x/');
   const back = parseLinkParams(new URL(url).search).route.waypoints.map((w) => ({ lat: w.lat, lon: w.lon }));
   assert.deepEqual(back, linkStops(wps));
+});
+
+test('streetViewLink opens the exact spot in Google Street View, and carries nothing else', () => {
+  const u = new URL(streetViewLink({ lat: '12.9716', lon: 77.5946, name: 'My home' }));
+  assert.equal(u.origin + u.pathname, 'https://www.google.com/maps/@');
+  assert.deepEqual(Object.fromEntries(u.searchParams), { api: '1', map_action: 'pano', viewpoint: '12.971600,77.594600' });
 });

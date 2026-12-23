@@ -256,6 +256,15 @@ export function placeLink(place, base = (typeof location !== 'undefined' ? locat
 }
 
 /**
+ * Google Street View at this spot, opened on Google's side. Google's terms do not allow its photos
+ * beside another map, so Disha links to them and never shows them itself. Needs no key.
+ */
+export function streetViewLink({ lat, lon }) {
+  const q = new URLSearchParams({ api: '1', map_action: 'pano', viewpoint: `${(+lat).toFixed(6)},${(+lon).toFixed(6)}` });
+  return `https://www.google.com/maps/@?${q}`;
+}
+
+/**
  * A link that opens directions. A waypoint { here: true } (first only) means "from wherever the
  * person opening the link is", so a sender's own position never has to be in it. `road` is a kept
  * road from routelock.js (the "rr" value), which makes the link reopen on the chosen road.
