@@ -276,7 +276,8 @@ export async function initApp() {
       showMe(fix);
     }
     const replace = ctx.router.viewName === 'results';
-    const inst = { category: cat, title: cat.label, center };
+    // around a place on the way (parking at the end of a trip), far away is no use
+    const inst = { category: cat, title: cat.label, center, reach: at ? 10000 : undefined };
     ctx.router.open('results', inst, { replace });
   };
 
@@ -369,6 +370,7 @@ export async function initApp() {
     map.ease({ pitch: 0, bearing: 0, duration: 600 });
     if (ctx.loc.state === 'on') ctx.loc.watch({ high: false });
     ctx.router.refresh();
+    if (ctx.updateWaits) setTimeout(() => ctx.offerUpdate(), 1500);
   };
 
   // ---- choosing a point on the map (for directions and Home/Work) ----
@@ -651,7 +653,13 @@ export async function initApp() {
   boot.classList.add('done');
   setTimeout(() => boot.remove(), 600);
 
-  ctx.pwa = (await import('./pwa.js')).setupPWA(ctx.map?.map);
+  // A newer version is saved on this phone. Offer it, but never on the way somewhere.
+  ctx.offerUpdate = () => {
+    if (ctx.navActive) { ctx.updateWaits = true; return; }
+    ctx.updateWaits = false;
+    toast(t('A new version of Disha is ready.'), { ms: 20000, action: { label: t('Update'), onClick: () => location.reload() } });
+  };
+  ctx.pwa = (await import('./pwa.js')).setupPWA(ctx.map?.map, { onUpdate: ctx.offerUpdate });
   // A handle for the browser tests and for poking around in the console while developing.
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__disha = ctx;
   return ctx;

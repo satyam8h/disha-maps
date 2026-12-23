@@ -1886,6 +1886,13 @@ try {
       await page.locator('#chips .chip', { hasText: 'Coffee' }).click();
       await page.locator('#panel .item', { hasText: 'Our Own Cafe' }).waitFor({ timeout: 6000 });
       assert.deepEqual(state.requests.slice(before).filter((r) => /overpass|photon/.test(r)), []);
+      // nothing within 10 km: the nearest one further away is shown, with the place it was looked for from
+      state.ownPlaces = (p) => (p === 'index.json'
+        ? { v: 1, grid: { base: 2, levels: 6 }, cover: { west: 60, south: 5, east: 100, north: 40, step: 0.1, cols: 400, rows: 350, bits }, leaves: { cafes: '0_128_51', fuel: '0_128_51' } }
+        : p === 'fuel/0_128_51.json' ? { p: [['n78', 12.75, 77.5950, { amenity: 'fuel', name: 'Far Fuel' }]] } : null);
+      await page.evaluate(async () => { (await import('/js/ownplaces.js')).forgetOwnPlaces(); });
+      await page.locator('#chips .chip', { hasText: 'Fuel' }).click();
+      await page.locator('#panel .item', { hasText: 'Far Fuel' }).waitFor({ timeout: 6000 });
       state.ownPlaces = null;
       await page.evaluate(async () => { (await import('/js/ownplaces.js')).forgetOwnPlaces(); });
     });
@@ -1900,6 +1907,7 @@ try {
       await page.locator('#chips .chip', { hasText: 'Fuel' }).click();
       await page.waitForFunction(() => !document.querySelector('#panel .skel') && /Couldn't load places/.test(document.querySelector('#panel-scroll')?.innerText), null, { timeout: 15000 });
       await shot(page, '15-results-error');
+      assert.match(await text(page, '#panel-scroll'), /Your internet works, but the places service is not answering/);
       state.fail.overpass = 0; state.fail.photon = 0;
       await page.locator('#panel button', { hasText: 'Try again' }).click();
       await page.locator('#panel .item', { hasText: 'Indian Oil' }).waitFor({ timeout: 9000 });

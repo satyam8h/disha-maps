@@ -2,6 +2,7 @@
 
 import { CONFIG } from './config.js';
 import { tileAddresses } from './tiles.js';
+import { Updates } from './updates.js';
 
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -29,12 +30,15 @@ async function forgetMap() {
   await Promise.all(names.filter((n) => /^disha-(tiles|extra)-/.test(n)).map((n) => caches.delete(n)));
 }
 
-export function setupPWA(map) {
+/** `onUpdate` is called when a newer version is ready to start, and again each time the app comes back. */
+export function setupPWA(map, { onUpdate } = {}) {
   // Only on https: the worker would otherwise serve stale files while developing on localhost.
   // A preview copy (<meta name="disha-no-sw">) shares the installed app's web address, so it must
   // not install its own worker: the two would clear each other's saved files.
   const preview = !!document.querySelector('meta[name="disha-no-sw"]');
+  let updates = null;
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !preview) {
+    updates = new Updates(navigator.serviceWorker, { onReady: onUpdate, atStart: window.__servedBy });
     const first = !navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(() => (first && map ? keepFirstVisit(map) : null)).catch((e) => console.warn('Offline mode unavailable', e));
   }
@@ -42,6 +46,7 @@ export function setupPWA(map) {
     standalone: isStandalone(),
     ios: isIOS() && !isStandalone(),
     forgetMap,
+    updates, // null where the app is not saved on the phone
     canInstall: () => !!window.__installPrompt && !isStandalone(),
     async install() {
       const e = window.__installPrompt;

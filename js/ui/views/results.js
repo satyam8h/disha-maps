@@ -81,7 +81,9 @@ export default function results(ctx, params) {
 
   function fail(e, retry) {
     body.replaceChildren(emptyState('warn', t("Couldn't load places"),
-      t('The map data service is busy or offline. Check your connection and try again.'),
+      e?.why === 'offline' ? t('Disha could not get through. Check your internet connection and try again.')
+        : e?.why === 'busy' ? t('Your internet works, but the places service is not answering. Try again in a few minutes.')
+          : t('The map data service is busy or offline. Check your connection and try again.'),
       h('button', { type: 'button', class: 'btn primary', onClick: retry }, t('Try again'))));
     subEl.textContent = '';
     if (e) console.warn(e);
@@ -97,7 +99,7 @@ export default function results(ctx, params) {
       if (cat) {
         center = center || v.center;
         anchor = params.anchor = null;
-        ({ places, radius: params.radius } = await searchCategory(cat, { center, signal: ctl.signal }));
+        ({ places, radius: params.radius } = await searchCategory(cat, { center, reach: params.reach, signal: ctl.signal }));
       } else {
         const at = userPos() ? [userPos().lon, userPos().lat] : v.center;
         center = at;
@@ -112,6 +114,7 @@ export default function results(ctx, params) {
       const inView = places.some((p) => p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= n);
       if (places.length && !(params.noFit && inView)) {
         const pts = places.slice(0, 25).map((p) => [p.lon, p.lat]);
+        if (params.radius > 10000) pts.push(center); // far away: show from where
         settling = true;
         ctx.map.fitCoords(pts, { maxZoom: 16, padding: ctx.map.padding({ top: 20, bottom: 20, left: 24, right: 24 }) });
       }

@@ -7,7 +7,7 @@
 // A file is { p: [[id, lat, lon, tags], ...] }.
 
 import { CONFIG } from './config.js';
-import { getJSON, Cache } from './net.js';
+import { getJSON, Cache, isAbort, sleep } from './net.js';
 
 const KM_PER_DEG = 111.32;
 const HOUR = 3600 * 1000;
@@ -44,9 +44,10 @@ export function isCovered([lon, lat], cover) {
   return !!(cover.bytes[i >> 3] & (1 << (i & 7)));
 }
 
-async function loadIndex(signal) {
-  if (index && Date.now() - index.at < HOUR) return index.data;
-  const data = await getJSON(`${CONFIG.places.data}index.json`, { signal, timeout: 12000 });
+/** `fresh` goes past the browser's own short-term copy, which can be from before a new build. */
+async function loadIndex(signal, fresh) {
+  if (!fresh && index && Date.now() - index.at < HOUR) return index.data;
+  const data = await getJSON(`${CONFIG.places.data}index.json`, { signal, timeout: 15000, init: fresh ? { cache: 'reload' } : {} });
   if (data?.v !== 1 || !data.leaves || !data.cover || !data.grid) throw new Error('Places: unknown index');
   data.cover.bytes = Uint8Array.from(atob(data.cover.bits), (c) => c.charCodeAt(0));
   data.have = new Map();
@@ -67,25 +68,29 @@ export async function openOwnPlaces(cat, center, { signal } = {}) {
   // Most of the world needs no download to know that it is not India.
   const [w, s, e, n] = CONFIG.places.area;
   if (center[0] < w || center[0] > e || center[1] < s || center[1] > n) throw new NotCovered();
-  const data = await loadIndex(signal);
-  if (!isCovered(center, data.cover) || data.leaves[cat.id] === undefined) throw new NotCovered();
-  if (!data.have.has(cat.id)) data.have.set(cat.id, new Set(data.leaves[cat.id].split(' ')));
-  return async (radius) => {
+  const look = async (radius, fresh) => {
+    const data = await loadIndex(signal, fresh);
+    if (!isCovered(center, data.cover) || data.leaves[cat.id] === undefined) throw new NotCovered();
+    if (!data.have.has(cat.id)) data.have.set(cat.id, new Set(data.leaves[cat.id].split(' ')));
     const keys = keysFor(boxAround(center, radius), data.have.get(cat.id), data.grid);
     const lists = await Promise.all(keys.map(async (key) => {
       const path = `${cat.id}/${key}.json`;
       const hit = files.get(path);
       if (hit) return hit;
-      try {
-        const file = await getJSON(CONFIG.places.data + path, { signal, timeout: 12000 });
-        if (!Array.isArray(file?.p)) throw new Error('Places: unknown file');
-        return files.set(path, file.p);
-      } catch (err) {
-        index = null; // a new build cuts the squares differently: read the index again next time
-        throw err;
-      }
+      const file = await getJSON(CONFIG.places.data + path, { signal, timeout: 15000 });
+      if (!Array.isArray(file?.p)) throw new Error('Places: unknown file');
+      return files.set(path, file.p);
     }));
     return lists.flat().map(([id, lat, lon, tags]) => ({ type: { n: 'node', w: 'way', r: 'relation' }[id[0]], id: +id.slice(1), lat, lon, tags }));
+  };
+  return async (radius) => {
+    try { return await look(radius); } catch (err) {
+      if (signal?.aborted || isAbort(err) || err.elsewhere) throw err;
+      // Once more, with a new index: a phone on the move loses a request now and then, and a new
+      // build cuts the squares differently.
+      await sleep(700, signal);
+      return look(radius, true);
+    }
   };
 }
 

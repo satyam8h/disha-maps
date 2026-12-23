@@ -18,16 +18,19 @@ import { openOwnPlaces } from './ownplaces.js';
 
 // How far to look, one step after the other until there are `enough` places. One Overpass answer
 // holds up to `fetch` places; if that is full, `crowded` metres are searched on their own as well.
-export const NEARBY = { radii: [2000, 5000, 10000], enough: 5, fetch: 600, crowded: 600 };
+// `far`: our own files cost no server anything, so where there is nothing at all they look further.
+export const NEARBY = { radii: [2000, 5000, 10000], far: [25000, 50000], enough: 5, fetch: 600, crowded: 600 };
 
 // Our own files hold every place of a square, so nothing is cut off and `crowded` is not needed.
 const ownProvider = {
   complete: true,
-  async search(cat, { center, signal, limit, nameLang }) {
+  first: true, // also after a failure: it is the quickest, and the only one that knows all of India
+  async search(cat, { center, signal, limit, nameLang, reach = Infinity }) {
     const look = await openOwnPlaces(cat, center, { signal });
     let places = [], radius = 0;
-    for (radius of NEARBY.radii) {
-      const r = radius;
+    for (const r of [...NEARBY.radii, ...NEARBY.far].filter((m) => m <= reach)) {
+      if (r > 10000 && places.length) break;
+      radius = r;
       const near = (await look(r)).filter((el) => haversine(center[1], center[0], el.lat, el.lon) <= r);
       places = overpassToPlaces({ elements: near }, center, { limit, nameLang });
       if (places.length >= NEARBY.enough) break;
@@ -103,39 +106,54 @@ export const PROVIDERS = { disha: ownProvider, overpass: overpassProvider, photo
 const failedAt = new Map(); // provider id -> when it last failed
 
 /**
+ * One error for the screen. `why` is 'offline' when this phone could not get through, 'busy' when a
+ * service answered but could not help, or missing when that cannot be told.
+ */
+function whatWentWrong(errors) {
+  const err = new Error(errors.map(({ id, e }) => `${id}: ${e.message}`).join('; ') || 'No service could tell what is nearby');
+  // Browsers do not tell a lost connection from a refusal, except for our own files: those come from
+  // where the app itself comes from, so there it is the connection.
+  const noAnswer = (e) => e instanceof TypeError || e.name === 'TimeoutError';
+  if (globalThis.navigator?.onLine === false || errors.some(({ id, e }) => id === 'disha' && noAnswer(e))) err.why = 'offline';
+  else if (errors.some(({ e }) => e.status || e instanceof SyntaxError)) err.why = 'busy';
+  return err;
+}
+
+/**
  * Category search around `center` ([lon, lat]), whatever the map shows -> { places, radius, provider }.
  * Asks the first provider; the next one joins when that fails or takes longer than `patience`. The
  * first to find something wins. An empty list means that a provider that knows really answered
  * "nothing here"; when none could, this throws.
  */
-export async function searchCategory(cat, { center, signal, limit = 40, nameLang = 'en', ids = CONFIG.nearby.providers, providers = PROVIDERS, patience = CONFIG.nearby.patienceMs, retryAfter = CONFIG.nearby.retryAfterMs } = {}) {
+export async function searchCategory(cat, { center, signal, limit = 40, nameLang = 'en', reach, ids = CONFIG.nearby.providers, providers = PROVIDERS, patience = CONFIG.nearby.patienceMs, retryAfter = CONFIG.nearby.retryAfterMs } = {}) {
   if (signal?.aborted) throw abortError(signal);
   // One that failed a moment ago goes last, so that not every tap has to wait for it.
-  const resting = (id) => Date.now() - (failedAt.get(id) ?? -Infinity) < retryAfter;
+  const resting = (id) => !providers[id].first && Date.now() - (failedAt.get(id) ?? -Infinity) < retryAfter;
   const queue = [...ids.filter((id) => !resting(id)), ...ids.filter(resting)];
   const ctl = new AbortController(); // stops the others once there is an answer
   let timer, onAbort;
   try {
     return await new Promise((resolve, reject) => {
-      let running = 0, firstError = null;
+      let running = 0;
+      const errors = [];
       onAbort = () => reject(abortError(signal));
       signal?.addEventListener('abort', onAbort, { once: true });
       const next = () => {
         clearTimeout(timer);
         const id = queue.shift();
         if (!id) {
-          if (!running) reject(firstError || new Error('No service could tell what is nearby'));
+          if (!running) reject(whatWentWrong(errors));
           return;
         }
         running++;
         if (queue.length) timer = setTimeout(next, patience);
-        providers[id].search(cat, { center, signal: ctl.signal, limit, nameLang }).then((r) => {
+        providers[id].search(cat, { center, signal: ctl.signal, limit, nameLang, reach }).then((r) => {
           failedAt.delete(id);
           if (r.places.length || providers[id].complete) resolve({ ...r, provider: id });
           else { running--; next(); }
         }, (e) => {
           if (ctl.signal.aborted) return;
-          if (!e.elsewhere) { failedAt.set(id, Date.now()); firstError ||= e; }
+          if (!e.elsewhere) { failedAt.set(id, Date.now()); errors.push({ id, e }); }
           running--;
           next();
         });

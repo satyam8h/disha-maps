@@ -3,6 +3,9 @@
 
 window.__dishaStarted = true;
 
+// The saved copy of the app that this page came from, before a newer one can take over (js/updates.js).
+window.__servedBy = navigator.serviceWorker?.controller || null;
+
 // Chrome fires this once, early, when the app can be installed. Keep it for the Settings button.
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installPrompt = e; });
 

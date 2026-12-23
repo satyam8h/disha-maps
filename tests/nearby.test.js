@@ -119,11 +119,11 @@ test('"nothing here" is only believed from a provider that knows', async () => {
   let r = await race({ a: [1, 0, true], b: [1, 3, false] });
   assert.deepEqual([r.provider, r.places], ['a', []]);
   r = await race({ a: [1, down, true], b: [1, 0, false] });
-  assert.equal(r.error, down);
+  assert.equal(r.error.message, 'a: down');
   r = await race({ a: [80, 0, true], b: [1, 0, false] }); // b is quicker, but does not know
   assert.deepEqual([r.provider, r.places], ['a', []]);
   r = await race({ a: [1, down, true], b: [1, down, false] });
-  assert.equal(r.error, down);
+  assert.equal(r.error.message, 'a: down; b: down');
 });
 
 test('leaving the screen stops the search and is not a failure', async () => {
@@ -137,11 +137,11 @@ test('leaving the screen stops the search and is not a failure', async () => {
 // ---- our own places for India (js/ownplaces.js) ----
 
 /** A made-up set of files for ATMs: `leaves` is { key: places }, covering the squares of the places. */
-async function own(leaves, center, { index = {}, radii } = {}) {
+async function own(leaves, center, { index = {}, reach, known = false, ids = ['disha'], break: broken = () => null } = {}) {
   forgetFailures(); forgetOwnPlaces();
   const cover = { west: 60, south: 5, east: 100, north: 40, step: 0.1, cols: 400, rows: 350 };
   const bits = new Uint8Array(17500);
-  for (const [, lat, lon] of Object.values(leaves).flat()) { const i = Math.floor((lat - 5) / 0.1 + 1e-9) * 400 + Math.floor((lon - 60) / 0.1 + 1e-9); bits[i >> 3] |= 1 << (i & 7); }
+  for (const [, lat, lon] of [...Object.values(leaves).flat(), ...(known ? [['', center[1], center[0]]] : [])]) { const i = Math.floor((lat - 5) / 0.1 + 1e-9) * 400 + Math.floor((lon - 60) / 0.1 + 1e-9); bits[i >> 3] |= 1 << (i & 7); }
   const files = { 'index.json': { v: 1, grid: { base: 2, levels: 6 }, cover: { ...cover, bits: Buffer.from(bits).toString('base64') }, leaves: { atm: Object.keys(leaves).join(' ') }, ...index } };
   for (const [k, p] of Object.entries(leaves)) files[`atm/${k}.json`] = { p };
   const real = globalThis.fetch;
@@ -149,9 +149,12 @@ async function own(leaves, center, { index = {}, radii } = {}) {
   globalThis.fetch = async (url) => {
     const path = String(url).replace(CONFIG.places.data, '');
     asked.push(path);
+    const bad = broken(path, asked.length);
+    if (bad instanceof Error) throw bad;
+    if (bad) return bad;
     return files[path] ? new Response(JSON.stringify(files[path])) : new Response('', { status: 404 });
   };
-  try { return { asked, ...(await searchCategory(categoryById('atm'), { center, ids: ['disha'] })) }; }
+  try { return { asked, ...(await searchCategory(categoryById('atm'), { center, reach, ids })) }; }
   catch (error) { return { asked, error }; } finally { globalThis.fetch = real; }
 }
 const at = (id, metres, tags = { amenity: 'atm' }) => [id, 28.6 + metres / 111195, 77.25, tags];
@@ -184,4 +187,39 @@ test('own places: outside India nothing is downloaded, and where nothing is know
 test('own places: files that are missing or not understood are errors, never "nothing here"', async () => {
   assert.ok((await own({ '0_128_59': [at('n1', 100)] }, [77.25, 28.6], { index: { leaves: { atm: '1_257_118' } } })).error);
   assert.ok((await own({ '0_128_59': [at('n1', 100)] }, [77.25, 28.6], { index: { v: 2 } })).error);
+});
+
+test('own places: with nothing near it looks 25 and then 50 km around, but not around a place on the way', async () => {
+  const r = await own({ '0_128_59': [at('n1', 40000), at('n2', 45000), at('n3', 80000)] }, [77.25, 28.6], { known: true });
+  assert.deepEqual([r.places.map((p) => p.id), r.radius], [['n1', 'n2'], 50000]);
+  // a few within 10 km are better than more at 25 km
+  const few = await own({ '0_128_59': [at('n1', 8000), at('n2', 20000)] }, [77.25, 28.6]);
+  assert.deepEqual([few.places.length, few.radius], [1, 10000]);
+  const parking = await own({ '0_128_59': [at('n1', 40000)] }, [77.25, 28.6], { reach: 10000, known: true });
+  assert.deepEqual([parking.places.length, parking.radius, parking.error], [0, 10000, undefined]);
+});
+
+test('own places: one lost request is tried again, with a new index', async () => {
+  const leaves = { '0_128_59': [1, 2, 3, 4, 5].map((i) => at(`n${i}`, i * 100)) };
+  const lost = new TypeError('Failed to fetch');
+  for (const nr of [1, 2]) {
+    const r = await own(leaves, [77.25, 28.6], { break: (path, n) => (n === nr ? lost : null) });
+    assert.equal(r.places?.length, 5, `request ${nr} lost`);
+  }
+});
+
+test('the error says whether it is the phone or the service, and our own files are always asked first', async () => {
+  const leaves = { '0_128_59': [at('n1', 100)] };
+  const here = [77.25, 28.6];
+  const lost = await own(leaves, here, { break: () => new TypeError('Failed to fetch') });
+  assert.equal(lost.error.why, 'offline');
+  const down = await own(leaves, here, { break: () => new Response('', { status: 503 }) });
+  assert.equal(down.error.why, 'busy');
+  assert.match(down.error.message, /disha: HTTP 503/);
+  // ours failed a moment ago: still first the next time, unlike the others
+  const providers = { disha: { ...PROVIDERS.disha, search: async () => { asked.push('disha'); throw new Error('x'); } }, b: { complete: true, search: async () => { asked.push('b'); return { places: [{}], radius: 1 }; } } };
+  const asked = [];
+  forgetFailures();
+  for (let i = 0; i < 2; i++) await searchCategory({}, { center: here, ids: ['disha', 'b'], providers });
+  assert.deepEqual(asked, ['disha', 'b', 'disha', 'b']);
 });

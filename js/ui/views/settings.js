@@ -87,6 +87,26 @@ export default function settingsView(ctx) {
       ? h('div', { class: 'setting' }, ic('share', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Add Disha to your Home Screen')), h('div', { class: 's-sub' }, t('In Safari tap Share, then “Add to Home Screen”'))))
       : null);
 
+  // Which version is running, and a way to get the newest one without waiting for it.
+  const updates = ctx.pwa?.updates;
+  const versionRow = updates ? (() => {
+    const title = h('div', { class: 's-title' }, t('Version'));
+    const sub = h('div', { class: 's-sub' }, t('Tap to look for a new version'));
+    updates.known.then((v) => { const name = v || updates.version; if (name) title.textContent = `${t('Version')} ${name.replace(/^h/, '')}`; });
+    if (updates.ready) sub.textContent = t('A new version is ready. Tap to update.');
+    let busy = false;
+    return h('button', { type: 'button', class: 'setting', id: 'version-row', onClick: async () => {
+      if (updates.ready) { location.reload(); return; }
+      if (busy) return;
+      busy = true;
+      sub.textContent = t('Looking for a new version…');
+      let found;
+      try { found = await updates.check(); } catch { found = 'offline'; }
+      busy = false;
+      sub.textContent = { ready: t('A new version is ready. Tap to update.'), newest: t('You have the newest version.'), failed: t('The new version could not be downloaded. Try again with a better connection.'), offline: t('Could not check. Look at your internet connection.') }[found];
+    } }, ic('refresh', { size: 22 }), h('span', { class: 's-main' }, title, sub));
+  })() : null;
+
   el.append(
     viewHead({ title: t('Settings'), onBack: () => ctx.router.back() }),
     block(t('Appearance'),
@@ -139,6 +159,7 @@ export default function settingsView(ctx) {
       } }, ic('trash', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title', style: { color: 'var(--danger)' } }, t('Clear all data'))))),
     block(t('About'),
       installRow,
+      versionRow,
       h('div', { class: 's-block about-block', style: { fontSize: '13.5px', color: 'var(--text-2)', lineHeight: '1.55' } },
         h('p', { style: { margin: '0 0 8px', color: 'var(--text)' } }, h('b', null, 'Disha'), t(' · Maps for everyone')),
         h('p', { style: { margin: '0 0 8px' } }, t('Disha is open-source and runs entirely in your browser. When you search or plan a route, your query goes to the free public services below. Nothing is sent to us, because there is no “us”.')),
