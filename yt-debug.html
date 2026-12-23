@@ -1,0 +1,11 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>one camera</title>
+<iframe id="f" width="400" height="225" allow="autoplay; encrypted-media"></iframe><pre id="o" style="white-space:pre-wrap"></pre>
+<script type="module">
+import { youtubeSrc, YT_ORIGIN } from './js/live/youtube.js';
+const c=new URLSearchParams(location.search).get('c'), f=document.getElementById('f'), o=document.getElementById('o');
+f.src=youtubeSrc({c},location.origin); let done=0;
+const h=setInterval(()=>f.contentWindow.postMessage(JSON.stringify({id:'disha',channel:'widget',event:'listening'}),YT_ORIGIN),250);
+addEventListener('message',(e)=>{ let m; try{m=JSON.parse(e.data)}catch{return} const i=m.info; if(!i) return; clearInterval(h);
+ if(!done&&i.playlist){done=1;o.textContent+='list '+i.playlist.slice(0,6).join(' ')+'\n';}
+ if(i.videoData) o.textContent+=[i.videoData.video_id,'live='+i.videoData.isLive,'feed='+i.videoData.isManifestless,'len='+i.duration,'err='+i.videoData.errorCode].join(' ')+'\n'; });
+</script>
