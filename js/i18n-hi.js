@@ -709,6 +709,7 @@ export default {
   "Not checked yet. YouTube shows whether it is live.": "अभी जाँचा नहीं गया। लाइव है या नहीं, यह YouTube दिखाता है।",
   "Looking for the live video…": "लाइव वीडियो ढूँढा जा रहा है…",
   "Live now": "अभी लाइव है",
+  "Not live yet. The next stream is scheduled.": "अभी लाइव शुरू नहीं हुआ है। अगला लाइव तय समय पर आएगा।",
   "Not live right now. This is the latest recording.": "अभी लाइव नहीं है। यह सबसे नई रिकॉर्डिंग है।",
   "YouTube couldn’t show this stream here.": "YouTube यह स्ट्रीम यहाँ नहीं दिखा सका।",
   "Open in YouTube": "YouTube में खोलें",

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   cellKey, cellsForBBox, worldPx, cluster, shortCount, kindLabel, kindWord, checkStatus, cadenceText,
   nearest, cameraLink, agoText, spanText, feedOf, isVideo, staleAfter, DETAIL_ZOOM, lookingText, streamDown, effectiveKind,
+  youtubeStatus,
 } from '../js/live/data.js';
 import { Catalog, cleanCamera } from '../js/live/catalog.js';
 import { savedCameras, toggleSaved, isSaved, removeSaved, hiddenIds, hideCamera, unhideAll } from '../js/live/keep.js';
@@ -242,7 +243,7 @@ test('YouTube plays muted in the privacy-enhanced player', () => {
   assert.match(youtubeSrc({ c: 'UCdMj2twWfMHXrWgX5oVdoyA' }, 'https://a.example'), /embed\/videoseries\?list=UULVdMj2twWfMHXrWgX5oVdoyA&.*&origin=https%3A%2F%2Fa\.example$/);
 });
 
-// A made-up player: videos are { id: 'live' | 'rec' | 'error' }, in the order of the channel's list.
+// A made-up player: videos are { id: 'live' | 'sched' | 'rec' | 'error' }, in the order of the channel's list.
 function finderOn(videos, { list = true } = {}) {
   const ids = Object.keys(videos);
   const seen = [], played = [];
@@ -251,7 +252,11 @@ function finderOn(videos, { list = true } = {}) {
     const id = ids[i], what = videos[id];
     f.message({ event: 'infoDelivery', info: { playlist: list ? ids : null, videoData: { video_id: id, isLive: false }, duration: 0 } }); // not loaded yet: says nothing
     if (what === 'error') f.message({ event: 'onError', info: 150 });
-    else f.message({ event: 'infoDelivery', info: { videoData: { video_id: id, isLive: what === 'live' }, duration: 5000 } });
+    else if (what === 'sched') { // what YouTube says about a stream that has not started
+      f.message({ event: 'infoDelivery', info: { playerState: -1, videoData: { video_id: id, isLive: true, isManifestless: false, allowLiveDvr: false }, duration: 0 } });
+      assert.equal(f.doubtful, id);
+      f.settle(id);
+    } else f.message({ event: 'infoDelivery', info: { videoData: { video_id: id, isLive: what === 'live', isManifestless: what === 'live' }, duration: 5000 } });
   };
   const queue = [];
   f = new LiveFinder({ list, onStatus: (s) => seen.push(s), command: (func, args) => { if (func === 'playVideoAt') { played.push(ids[args[0]]); queue.push(args[0]); } } });
@@ -273,6 +278,26 @@ test('a channel with nothing live plays its newest recording and never calls it 
   assert.deepEqual(r.played, ['b', 'c', 'a']);
   const many = finderOn(Object.fromEntries('abcdefghij'.split('').map((x) => [x, 'rec'])));
   assert.deepEqual(many.played, ['b', 'c', 'd', 'e', 'a'], 'only the newest few are looked at');
+});
+
+test('a stream that is only scheduled is never called live, and does not use up the looks', () => {
+  assert.deepEqual(finderOn({ a: 'rec', b: 'sched', c: 'rec' }).seen, ['looking', 'recording']);
+  assert.deepEqual(finderOn({ a: 'rec', b: 'sched', c: 'live' }).seen, ['looking', 'live']);
+  assert.deepEqual(finderOn({ a: 'sched' }).seen, ['looking', 'scheduled']);
+  assert.equal(finderOn({ a: 'sched' }, { list: false }).status, 'scheduled');
+  assert.equal(finderOn({ a: 'sched', b: 'error' }).status, 'scheduled');
+  const day = { done: 'rec', s1: 'sched', s2: 'sched', s3: 'sched', s4: 'sched', s5: 'sched', s6: 'sched', s7: 'sched', now: 'live' };
+  assert.equal(finderOn(day).status, 'live', 'a whole day of scheduled streams in front of the live one');
+  assert.ok(finderOn(Object.fromEntries('abcdefghijklmnopqrstuvwxyz'.split('').map((x) => [x, 'sched']))).played.length < 16);
+  // It starts while the page is open; and playing is proof enough without the marks.
+  const { f } = finderOn({ a: 'sched' });
+  f.message({ event: 'infoDelivery', info: { playerState: 1 } });
+  assert.equal(f.status, 'live');
+  // One that YouTube blocks here is still known to be live, as long as it showed the marks.
+  const g = finderOn({ a: 'live', b: 'rec' }).f;
+  g.message({ event: 'infoDelivery', info: { videoData: { video_id: 'a', isLive: true, isManifestless: false, allowLiveDvr: true, errorCode: 'auth' } } });
+  assert.equal(g.status, 'blocked');
+  assert.equal(youtubeStatus('scheduled').tone, 'warn');
 });
 
 test('videos YouTube will not play here are passed over; if none plays, it says so', () => {
