@@ -16,6 +16,7 @@ import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
 import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed } from './tiles.js';
+import { TrafficFeed, TrafficClock, TRAFFIC_SCHEME } from './traffic.js';
 import { loadPerf, savePerf, pixelRatioFor, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
@@ -61,7 +62,7 @@ export class MapView extends Emitter {
     this.ml = ml;
     this.version = ml.getVersion();
     this.container = container;
-    this.opts = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, terrain3d: false, rail: false, globe: false, ...(opts.style || {}) };
+    this.opts = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, terrain3d: false, rail: false, traffic: false, globe: false, ...(opts.style || {}) };
     this.getInsets = opts.getInsets || (() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
     this.start = { center: opts.center || [78.96, 22.59], zoom: opts.zoom ?? 4.4 };
     this.units = opts.units || 'metric';
@@ -82,6 +83,8 @@ export class MapView extends Emitter {
     this.noPhoto = new Set(); // close satellite photos that were refused before, by the same name
     this.retryMs = RETRY_MS;
     this.retryTimer = 0;
+    this.traffic = new TrafficFeed({ tiles: CONFIG.traffic.tiles, onStop: (limit) => this.emit('trafficstop', { limit }) });
+    this.trafficClock = new TrafficClock(() => this._freshTraffic(), CONFIG.traffic.refreshMs);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -140,6 +143,7 @@ export class MapView extends Emitter {
     else {
       try {
         if (webgl === 1) { this.ml = await window.__mlOld(); this.version = this.ml.getVersion(); }
+        this.ml.addProtocol?.(TRAFFIC_SCHEME, this.traffic.load);
         map = new this.ml.Map(options);
       } catch (e) { console.warn(e); map = await this._plain(options); }
     }
@@ -167,6 +171,7 @@ export class MapView extends Emitter {
     map.on('sourcedata', (e) => this._onTile(e));
     // A quiet moment: load some of the coarser map around here, unless the phone is told to save data.
     map.on('idle', () => { if (!navigator.connection?.saveData) loadMore(map, CONFIG.streets.source); });
+    document.addEventListener('visibilitychange', () => this.trafficClock.check());
     window.addEventListener('online', () => { this.noPhoto.clear(); this._retryNow(); });
     map.on('mousemove', frameThrottle((e) => this._hover(e)));
     this._bindLongPress();
@@ -221,6 +226,11 @@ export class MapView extends Emitter {
       const key = `${e.sourceId}/${e.tile.tileID.key}`;
       const known = this.failing.has(key);
       const status = e.error?.status || 0;
+      // Traffic is an extra: without it the map is still whole, so this is no trouble with the map.
+      if (e.sourceId === 'disha-traffic') {
+        if (!this.traffic.paused) { this.failing.add(key); this._retrySoon(); }
+        return;
+      }
       // A close satellite photo that does not exist. The refusal looks just like a lost connection to a
       // web page, so ask once more, and then leave it: a coarser photo is in its place.
       if (e.sourceId === 'disha-imagery' && e.tile.tileID.canonical.z > CONFIG.imagery.everywhere) {
@@ -257,6 +267,12 @@ export class MapView extends Emitter {
 
   _retryNow() { if (this.failing.size) this.failing = new Set(retryFailed(this.map, this.failing)); }
 
+  /** Load the traffic on screen afresh. What is drawn stays until the new picture is there. */
+  _freshTraffic() {
+    if (this.traffic.paused || this.plain || !this.map?.getSource('disha-traffic')) return;
+    try { this.map.refreshTiles?.('disha-traffic'); } catch (e) { console.warn(e); }
+  }
+
   // ---------------------------------------------------------------------------------------------
   // style, images and overlays
 
@@ -276,6 +292,7 @@ export class MapView extends Emitter {
     restHidden(this.map);
     this._applyTerrain();
     this._renderAll();
+    this.trafficClock.set(this.opts.traffic);
     this.emit('style');
   }
 
@@ -389,6 +406,7 @@ export class MapView extends Emitter {
     changeLayers(this.map, this._overlays(prev), this._overlays());
     if (changed('globe')) this.map.setProjection(this.look.projection || { type: 'mercator' });
     if (changed('terrain3d')) this._applyTerrain();
+    this.trafficClock.set(next.traffic);
     this._applyPerfLayers();
   }
 

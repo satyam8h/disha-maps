@@ -6,6 +6,7 @@
 // recognised are left exactly as the style defines them.
 
 import { CONFIG } from './config.js';
+import { TRAFFIC_TILES } from './traffic.js';
 import { OMT_CLASS_TO_KIND, poiImages } from './kinds.js';
 
 const LIGHT = {
@@ -271,7 +272,7 @@ function appUrl(path) {
 
 /** Everything is derived from the base style JSON, which is never modified. */
 export function buildStyle(base, options = {}) {
-  const o = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, rail: false, globe: false, ...options };
+  const o = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, rail: false, traffic: false, globe: false, ...options };
   const style = JSON.parse(JSON.stringify(base));
   const P = o.theme === 'dark' ? DARK : LIGHT;
   const sat = o.basemap === 'satellite';
@@ -283,6 +284,7 @@ export function buildStyle(base, options = {}) {
   style.sources['disha-imagery'] = { type: 'raster', tiles: CONFIG.imagery.tiles, tileSize: 256, maxzoom: CONFIG.imagery.maxzoom, attribution: CONFIG.imagery.attribution };
   style.sources['disha-dem'] = { type: 'raster-dem', tiles: CONFIG.terrain.tiles, tileSize: 256, maxzoom: CONFIG.terrain.maxzoom, encoding: CONFIG.terrain.encoding, attribution: CONFIG.terrain.attribution };
   style.sources['disha-rail'] = { type: 'raster', tiles: CONFIG.rail.tiles, tileSize: 256, maxzoom: CONFIG.rail.maxzoom, attribution: CONFIG.rail.attribution };
+  style.sources['disha-traffic'] = { type: 'raster', tiles: [TRAFFIC_TILES], tileSize: 256, maxzoom: CONFIG.traffic.maxzoom, attribution: CONFIG.traffic.attribution };
 
   for (const layer of style.layers) restyleLayer(layer, P, o, sat);
 
@@ -317,12 +319,16 @@ export function buildStyle(base, options = {}) {
   const poiAt = indexOf('poi_r20');
   poiLayers(P, o, sat).forEach((l, i) => insertAt(poiAt < 0 ? -1 : poiAt + i, l));
 
-  // railway overlay just under the labels
+  // railway overlay just under the labels, and live traffic above it
   let firstLabel = layers.length;
   while (firstLabel > 0 && layers[firstLabel - 1].type === 'symbol') firstLabel--;
   insertAt(firstLabel, {
     id: 'disha-rail', type: 'raster', source: 'disha-rail',
     layout: { visibility: o.rail ? 'visible' : 'none' }, paint: { 'raster-opacity': 0.85 },
+  });
+  insertAt(firstLabel + 1, {
+    id: 'disha-traffic', type: 'raster', source: 'disha-traffic', minzoom: CONFIG.traffic.minzoom,
+    layout: { visibility: o.traffic ? 'visible' : 'none' }, paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0 },
   });
 
   // Not part of any look of ours. (The two street casings are for a kind of road the map data lacks.)
