@@ -57,6 +57,12 @@ test('an app update keeps the saved world', () => {
   assert.match(swSource, /const keep = new Set\(\[[^\]]*\bWORLD\b[^\]]*\]\)/);
 });
 
+test('the pictures of the globe are saved when they are first used, and an app update keeps them', () => {
+  assert.match(swSource, /const GLOBE = 'disha-globe-\d+';/, 'its own number, not VERSION');
+  assert.match(swSource, /const keep = new Set\(\[[^\]]*\bGLOBE\b[^\]]*\]\)/);
+  assert.match(swSource, /pathname\.includes\('\/globe\/'\) \? cacheFirst\(request, GLOBE\)/);
+});
+
 test('satellite pictures go straight to the browser: not stored by the app, and cancelled when swiped past', async () => {
   const { CONFIG } = await import('../js/config.js');
   const hosts = vm.runInNewContext(swSource.match(/const TILE_HOSTS = (new Set\(\[[\s\S]*?\]\));/)[1]);

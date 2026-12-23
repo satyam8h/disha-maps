@@ -74,6 +74,7 @@ export class MapView extends Emitter {
     this.styleReady = false;
     this.degraded = false;
     this.plain = false;     // the simple map: see plainmap.js
+    this.planet = null;     // the globe's planet and sky, while the globe is on: see planet.js
     this.markers = { place: null, results: new Map(), wps: [], bubbles: [], me: null, measure: [], splits: [] };
     this.user = null;          // last position fix shown
     this.userHeading = null;
@@ -154,6 +155,11 @@ export class MapView extends Emitter {
     // every frame, which costs time and shows nothing.
     const paint = map.painter?.drawFunctions;
     if (typeof paint?.sky === 'function') paint.sky = () => {};
+    // Zoomed far out in satellite, the planet covers the pictures under it. No need to draw those too.
+    for (const type of ['background', 'raster']) {
+      const draw = paint?.[type];
+      if (typeof draw === 'function') paint[type] = (...args) => { if (!this.planet?.covers) draw(...args); };
+    }
 
     map.on('style.load', () => this._onStyleLoad());
     this._watchSmoothness(map);
@@ -201,6 +207,7 @@ export class MapView extends Emitter {
   _watchSmoothness(map) {
     this.sampler = new FrameSampler((deltas) => {
       if (!shouldDegrade(deltas, this.perf.level)) return;
+      if (this.planet?.ease()) return; // slow because of the globe: that steps down first, not the whole map
       this.perf = { ...this.perf, level: this.perf.level + 1 };
       savePerf(this.perf);
       if (typeof map.setPixelRatio === 'function') map.setPixelRatio(pixelRatioFor(window.devicePixelRatio, this.perf.level));
@@ -290,6 +297,7 @@ export class MapView extends Emitter {
     this._applyPerfLayers();
     this._ensureImages();
     this._addOverlays();
+    this._applyPlanet();
     restHidden(this.map);
     this._applyTerrain();
     this._renderAll();
@@ -377,6 +385,27 @@ export class MapView extends Emitter {
     }
   }
 
+  /** The planet and the sky around it, while the globe is on. Its code and pictures are loaded the first
+   *  time. Whatever goes wrong with them, the map itself stays as it is, on a dark background. */
+  async _applyPlanet() {
+    const wanted = () => this.opts.globe && !this.plain && !this.degraded && this.styleReady;
+    this.container.classList.toggle('in-space', !!this.opts.globe && !this.plain && !this.degraded);
+    if (!wanted()) {
+      if (this.map.getLayer?.('disha-planet')) this.map.removeLayer('disha-planet');
+      this.planet = null;
+      return;
+    }
+    try {
+      const { PlanetLayer, PLANET_ID } = await import('./planet.js');
+      if (!wanted()) return;
+      const earth = this.opts.basemap === 'satellite';
+      if (this.planet && this.map.getLayer(PLANET_ID)) { this.planet.setEarth(earth); return; }
+      this.planet?.letGo(); // one from before the map started afresh
+      this.planet = new PlanetLayer({ earth });
+      this.map.addLayer(this.planet, 'd-acc-fill'); // under everything Disha draws on the map, and the names
+    } catch (e) { console.warn(e); this.planet = null; }
+  }
+
   _applyTerrain() {
     if (!this.styleReady || this.degraded) return;
     try {
@@ -406,6 +435,7 @@ export class MapView extends Emitter {
     }
     changeLayers(this.map, this._overlays(prev), this._overlays());
     if (changed('globe')) this.map.setProjection(this.look.projection || { type: 'mercator' });
+    if (changed('globe', 'basemap')) this._applyPlanet();
     if (changed('terrain3d')) this._applyTerrain();
     this.trafficClock.set(next.traffic);
     this._applyPerfLayers();

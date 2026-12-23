@@ -1,0 +1,147 @@
+// Runs js/planet.js, the planet of the globe view, inside the real map engine. Run it when the engine
+// version changes, or the planet:
+//
+//   node tests/engine/planet.mjs
+//
+// Needs the same as tests/engine/tiles.mjs: Playwright, Chrome, and the engine from the address in
+// index.html or from the folder named in MAPLIBRE_DIR. Both versions that Disha uses are tested.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { serve, ROOT } from '../ui/harness.mjs';
+import { CONFIG } from '../../js/config.js';
+
+let pw;
+try { pw = await import('playwright'); } catch { pw = createRequire('/opt/npm-tools/')('playwright'); }
+const chromium = pw.chromium || pw.default.chromium;
+const { url: base, close } = await serve();
+const cdn = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/'(https:\/\/cdn[^']+maplibre-gl@)'/)[1];
+const engineFile = async (version, name) => (process.env.MAPLIBRE_DIR ? fs.readFileSync(path.join(process.env.MAPLIBRE_DIR, name), 'utf8') : (await fetch(`${cdn}${version}/dist/${name}`)).text());
+const ENGINES = {
+  [CONFIG.maplibreVersion]: { files: ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs'], html: '<script type="module">import * as ml from "/engine/maplibre-gl.mjs"; window.maplibregl = ml;</script>' },
+  [CONFIG.maplibreOld]: { files: ['maplibre-gl.js'], html: '<script src="/engine/maplibre-gl.js"></script>' },
+};
+const code = {};
+for (const [version, { files }] of Object.entries(ENGINES)) for (const f of files) code[f] = await engineFile(version, f);
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+
+let failed = 0;
+async function step(name, does) {
+  try { await does(); console.log(`ok    ${name}`); } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${e.message}`); }
+}
+
+for (const [engine, { html }] of Object.entries(ENGINES)) {
+  const context = await browser.newContext({ viewport: { width: 300, height: 500 }, deviceScaleFactor: 1 });
+  await context.route('**/engine-page', (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html><style>html,body,#m{margin:0;height:100%}</style><div id="m"></div>${html}` }));
+  await context.route(/\/engine\/[\w.-]+(\?.*)?$/, (r) => r.fulfill({ contentType: 'text/javascript', body: code[new URL(r.request().url()).pathname.split('/').pop()] }));
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${base}/engine-page`);
+  await page.waitForFunction(() => window.maplibregl);
+  await page.evaluate(async () => {
+    window.P = await import('/js/planet.js');
+    const line = { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[60, 20], [100, 20]] } } };
+    window.map = new maplibregl.Map({
+      container: 'm', center: [79, 20], zoom: 0.6, fadeDuration: 0, attributionControl: false, maxPitch: 80, canvasContextAttributes: { preserveDrawingBuffer: true },
+      style: { version: 8, projection: { type: 'globe' }, sources: { line }, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#ff00ff' } }, { id: 'route', type: 'line', source: 'line', paint: { 'line-color': '#00ff00', 'line-width': 8 } }] },
+    });
+    await new Promise((r) => map.once('idle', r));
+    window.pixels = () => { const c = map.getCanvas(), gl = c.getContext('webgl2'), out = new Uint8Array(c.width * c.height * 4); map.redraw(); gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+    window.pixel = (lon, lat) => { const p = map.project([lon, lat]); const c = map.getCanvas(), all = pixels(), i = ((c.height - 1 - Math.round(p.y)) * c.width + Math.round(p.x)) * 4; return [...all.slice(i, i + 4)]; };
+    window.add = async (options) => { window.planet = new P.PlanetLayer({ base: '/globe/', ...options }); map.addLayer(planet, 'route'); for (let i = 0; i < 200 && !planet.ready && !planet.failed; i++) await new Promise((r) => setTimeout(r, 50)); };
+    window.quiet = async () => { for (let i = 0; i < 300; i++) { let drew = false; const on = () => { drew = true; }; map.on('render', on); await new Promise((r) => setTimeout(r, 300)); map.off('render', on); if (!drew && !planet.waiting.length) return true; } return false; };
+    window.before = pixels();
+  });
+
+  await step(`${engine}: Earth in space`, async () => {
+    await page.evaluate(() => add({ earth: true }));
+    assert.equal(await page.evaluate(() => quiet()), true, 'the map goes quiet once the pictures are there');
+    const got = await page.evaluate(() => ({ failed: planet.failed, covers: planet.covers, corner: [...pixels().slice(0, 4)], desert: pixel(20, 22), sea: pixel(65, 12), route: pixel(80, 20) }));
+    assert.equal(got.failed, false);
+    assert.equal(got.covers, true, 'the map under it need not be drawn');
+    assert.ok(Math.max(...got.corner.slice(0, 3)) < 40 && got.corner[3] === 255, `space is dark and solid: ${got.corner}`);
+    assert.ok(got.desert[0] > got.desert[2] + 20, `the Sahara is sandy: ${got.desert}`);
+    assert.ok(got.sea[2] > got.sea[0] + 20, `the Arabian Sea is blue: ${got.sea}`);
+    assert.ok(got.route[1] > 200 && got.route[0] < 60, `routes are drawn on top: ${got.route}`);
+  });
+
+  await step(`${engine}: lies exactly on the map, from any side`, async () => {
+    const worst = await page.evaluate(() => {
+      let most = 0;
+      for (const view of [{ center: [79, 20], zoom: 1 }, { center: [-60, -35], zoom: 2.4, bearing: 140 }, { center: [77, 28], zoom: 4, pitch: 70, bearing: 30 }, { center: [77, 28], zoom: 8.5, pitch: 78 }, { center: [10, 60], zoom: 1.5, padding: { top: 90, bottom: 200, left: 30, right: 0 } }]) {
+        map.jumpTo({ pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, ...view }); map.redraw();
+        const { now } = planet, c = map.getCenter(), far = 20 / 2 ** map.getZoom();
+        if (!now) throw new Error(`nothing drawn at ${JSON.stringify(view)}`);
+        for (const [x, y] of [[0, 0], [far, 0], [0, far / 2], [-far, -far / 2]]) {
+          const at = [c.lng + x, c.lat + y], w = P.axes(at[1], at[0], 0)[2], axis = (i) => now.turn.slice(i * 3, i * 3 + 3).reduce((s, v, k) => s + v * w[k], -now.at[i]);
+          const p = map.project(at), z = -axis(2);
+          most = Math.max(most, Math.hypot(now.middle[0] + axis(0) / z * now.f - p.x, map.getCanvas().height - now.middle[1] - axis(1) / z * now.f - p.y));
+        }
+      }
+      map.jumpTo({ center: [79, 20], zoom: 0.6, pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+      return most;
+    });
+    assert.ok(worst < 0.1, `off by up to ${worst.toFixed(3)} pixels`);
+  });
+
+  await step(`${engine}: on a slow phone it is drawn coarser while it moves, in the same place, and sharp at rest`, async () => {
+    const got = await page.evaluate(() => {
+      const { isMoving } = map, sharp = pixels(), steps = [planet.ease(), planet.ease(), planet.ease()];
+      map.isMoving = () => true;
+      const coarse = pixels(), small = planet.now.small;
+      map.isMoving = isMoving; planet.detail = 1;
+      const again = pixels();
+      planet.step = 0;
+      const off = (a) => sharp.reduce((n, v, i) => n + Math.abs(v - a[i]), 0) / sharp.length;
+      return { steps, small, coarse: off(coarse), again: off(again) };
+    });
+    assert.deepEqual(got.steps, [true, true, false], 'after that the whole map steps down');
+    assert.equal(got.small, 0.5);
+    assert.ok(got.coarse > 0 && got.coarse < 4, `looks the same: ${got.coarse}`);
+    assert.ok(got.again < 0.5, `sharp again: ${got.again}`);
+  });
+
+  await step(`${engine}: fades into the map on the way in, and rests when only the map is seen`, async () => {
+    const got = await page.evaluate(() => [1, 3, 6].map((zoom) => { map.jumpTo({ zoom }); const p = pixel(79, 21); return { earth: planet.now?.earth ?? null, covers: planet.covers, p }; }));
+    assert.equal(got[0].earth, 1);
+    assert.ok(got[1].earth > 0 && got[1].earth < 1 && !got[1].covers, `half way: ${JSON.stringify(got[1])}`);
+    assert.deepEqual([got[2].earth, got[2].covers, got[2].p], [null, false, [255, 0, 255, 255]], 'only the map');
+  });
+
+  await step(`${engine}: the drawn map keeps its colours, with space around it`, async () => {
+    const got = await page.evaluate(() => { map.jumpTo({ zoom: 0.6 }); planet.setEarth(false); return { middle: pixel(79, 26), corner: [...pixels().slice(0, 4)], covers: planet.covers }; });
+    assert.equal(got.covers, false);
+    assert.ok(got.middle[0] > 245 && got.middle[2] > 245, `the map in the middle: ${got.middle}`);
+    assert.ok(Math.max(...got.corner.slice(0, 3)) < 40 && got.corner[3] === 255, `space: ${got.corner}`);
+  });
+
+  await step(`${engine}: comes back after the phone threw the drawing away`, async () => {
+    const ok = await page.evaluate(async () => {
+      map.once('style.load', () => add({ earth: true })); // as MapView does
+      const lose = map.getCanvas().getContext('webgl2').getExtension('WEBGL_lose_context');
+      lose.loseContext(); await new Promise((r) => setTimeout(r, 200)); lose.restoreContext();
+      for (let i = 0; i < 200 && !(planet.ready && planet.covers); i++) await new Promise((r) => setTimeout(r, 50));
+      return planet.ready && planet.covers && !planet.failed && pixels()[3] === 255 && pixel(20, 22)[0] > pixel(20, 22)[2];
+    });
+    assert.equal(ok, true);
+  });
+
+  await step(`${engine}: taken away, the map is drawn exactly as before`, async () => {
+    const differs = await page.evaluate(async () => { map.removeLayer(P.PLANET_ID); await new Promise((r) => map.once('idle', r)); const now = pixels(); return before.reduce((n, v, i) => n + (Math.abs(v - now[i]) > 1), 0); });
+    assert.equal(differs, 0, `${differs} values differ`);
+  });
+
+  await step(`${engine}: without its pictures there is no planet, and the map stays`, async () => {
+    const differs = await page.evaluate(async () => { await Promise.race([add({ earth: true, base: '/not-there/' }), new Promise((r) => setTimeout(r, 1500))]); const now = pixels(); return before.reduce((n, v, i) => n + (Math.abs(v - now[i]) > 1), 0); });
+    assert.equal(differs, 0, `${differs} values differ`);
+  });
+  await step(`${engine}: no errors on the page`, async () => assert.deepEqual(errors, []));
+  await context.close();
+}
+await browser.close();
+close();
+console.log(failed ? `\n${failed} failed` : '\nall passed');
+process.exit(failed ? 1 : 0);

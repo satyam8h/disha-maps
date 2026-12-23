@@ -1,0 +1,457 @@
+// The planet of the globe view: dark space with the real stars, a thin edge of air, and, zoomed far
+// out in the satellite look, Earth itself in natural light. It is one custom layer under the names and
+// routes. Zooming in, Earth fades into the satellite map; the sky and the air stay for as long as the
+// edge of the globe is on screen.
+//
+// It looks natural because nothing in it is painted on: every effect is a formula for light, and the
+// colours were matched to photographs of Earth by NASA. Keep it that way: no glowing rings, no coloured
+// band between day and night.
+//
+// The layer is loaded when the globe is first switched on, and so are its pictures (globe/README.md).
+// Lengths are in Earth radii. The world's axes are the map engine's: y is the North Pole, z is 0° 0°.
+
+export const PLANET_ID = 'disha-planet';
+
+/** Earth is drawn whole up to the first zoom and gone at the second (zoom levels as at the equator). */
+export const EARTH_FADE = [2.75, 3.45];
+/** Space fades out here. A little further in, the engine makes the globe flat. */
+export const SPACE_FADE = [9.5, 10.5];
+const CLOUD_FADE = [1.9, 3.0]; // clouds thin out on the way in, to make room for the map
+/** Where the light comes from, as seen on screen: right, up, towards you. The eye expects upper left. */
+const LIGHT = [-0.64, 0.46, 0.62];
+
+const AIR = 0.0020; // how fast the air thins out: 1.6 times thicker than life, so it shows on a phone
+const SHARP = ['relief', 'day', 'clouds', 'lights'];
+/** On a slow phone Earth is drawn with fewer pixels while the map moves, a step at a time. At rest it is sharp. */
+const STEPS = [1, 0.7, 0.5];
+const WAIT_MS = 2500; // a sharp picture waits this long for the map to stop moving
+
+// ---- shaders ----
+
+const COMMON = `#version 300 es
+precision highp float;
+uniform vec2 uC;uniform vec3 uO;uniform float uF;
+float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));} // fine noise: no rings in dark gradients
+// how close the line of sight through this pixel passes to the middle of Earth, and how much of the pixel Earth fills
+float missBy(vec3 rd,out float b,out vec3 pc){b=dot(uO,rd);pc=uO-b*rd;float r=length(pc);return b>0.?2.*length(uO)-r:r;}
+float inside(float rho){float px=length(uO)/uF;return smoothstep(1.+px*.8,1.-px*.8,rho);}
+`;
+
+const VS_FULL = `#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=vec4(p,0,1);}`;
+
+const FS_SPACE = `#version 300 es
+precision highp float;uniform vec2 uC,uV;uniform float uFs;uniform mat3 uSky;uniform sampler2D tMilky;out vec4 o;
+float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+1.,vec2(127.1,311.7))))*43758.5453);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}
+void main(){vec3 d=normalize(vec3((gl_FragCoord.xy-uC)/uFs,-1.))*uSky;
+ vec2 uv=vec2(fract(atan(d.y,d.x)/6.2831853),.5-asin(clamp(d.z,-1.,1.))/3.14159265);
+ float m=textureLod(tMilky,uv,0.).r;vec2 q=uv*vec2(90.,45.);m*=.55+.9*(n2(q)*.55+n2(q*2.3)*.3+n2(q*5.1)*.15);
+ vec3 c=mix(vec3(.013,.018,.036),vec3(.020,.026,.052),gl_FragCoord.y/uV.y);
+ c+=mix(vec3(.10,.15,.30),vec3(.27,.25,.31),smoothstep(.15,.85,m))*m*.78;
+ o=vec4(c+(ign(gl_FragCoord.xy)-.5)/1023.,1);}`;
+
+const FS_COPY = `${COMMON}
+uniform sampler2D tSpace;uniform vec2 uV;uniform float uShow;out vec4 o;
+void main(){float b;vec3 pc;float k=uShow*(1.-inside(missBy(normalize(vec3((gl_FragCoord.xy-uC)/uF,-1.)),b,pc)));
+ o=vec4((texture(tSpace,gl_FragCoord.xy/uV).rgb+(ign(gl_FragCoord.xy)-.5)/255.)*k,k);}`;
+
+const FS_PASTE = `#version 300 es
+precision highp float;uniform sampler2D tEarth;uniform vec2 uV;out vec4 o;
+void main(){o=texture(tEarth,gl_FragCoord.xy/uV);}`;
+
+const VS_STAR = `${COMMON}
+layout(location=0)in vec4 a;uniform mat3 uSky;uniform vec2 uV;uniform float uFs,uDpr;out vec2 q;out float rr;out vec3 col;
+void main(){float ra=a.x*6.2831853,de=(a.y-.5)*3.14159265,m=a.z*255./28.-1.5,bv=a.w*2.55-.4;vec3 v=uSky*vec3(cos(de)*cos(ra),cos(de)*sin(ra),sin(de));
+ gl_Position=vec4(2,2,2,1);q=vec2(0);rr=1.;col=vec3(0);if(v.z>-.15)return;
+ vec2 p=uC+v.xy/-v.z*uFs;float b;vec3 pc;if(missBy(normalize(vec3((p-uC)/uF,-1.)),b,pc)<1.)return; // behind Earth
+ float f=pow(2.512,-m);rr=(.52+1.30*pow(f,.27))*uDpr;
+ q=(vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.)*rr*3.;gl_Position=vec4((p+q)/uV*2.-1.,0,1);
+ vec3 c=bv<.3?mix(vec3(.62,.76,1.),vec3(1.),clamp((bv+.3)/.6,0.,1.)):mix(vec3(1.),vec3(1.,.72,.46),clamp((bv-.3)/1.3,0.,1.));
+ col=c*clamp(.15+1.9*pow(f,.50),0.,2.);}`;
+const FS_STAR = `#version 300 es
+precision highp float;in vec2 q;in float rr;in vec3 col;uniform float uShow;out vec4 o;
+void main(){float d2=dot(q,q)/(rr*rr);o=vec4(col*(exp(-d2*1.9)+.10*exp(-d2*.42))*uShow,0);}`;
+
+const FS_EARTH = `${COMMON}
+uniform mat3 uR;uniform vec3 uS;uniform float uShow,uEarth,uClouds,uDetail;uniform vec4 uBias;
+uniform sampler2D tDay,tClouds,tLights,tRelief;out vec4 o;
+const float H=${AIR.toFixed(4)},K=${Math.sqrt(2 * AIR / Math.PI).toFixed(6)};               // K: 1 / (how much more air lies along the horizon than straight up)
+const vec3 TR=vec3(.046,.108,.265),OZ=vec3(.020,.044,.004);const float TM=.022;  // what clear air, ozone and dust take out of red, green and blue
+float chap(float m){return m>=0.?1./(m+K):2./K*exp(min(m*m/(2.*H),9.))-1./(K-m);} // amount of air on a slanting path
+vec3 sunAt(float m,float dens){return exp(-(TR*1.1+OZ+TM)*max(chap(m)*dens-.9,-.05));}
+vec2 toUv(vec3 w){return vec2(atan(w.x,w.z)/6.2831853+.5,.5-asin(clamp(w.y,-1.,1.))/3.14159265);}
+// a camera's neutral curve: colours keep their hue, only the brightest parts are rolled off
+vec3 film(vec3 x){x*=1.8748;float m=max(x.r,max(x.g,x.b)),s=.60;if(m>s){float n=s+(1.-s)*(1.-exp(-(m-s)/(1.-s)));x*=n/m;x=mix(x,vec3(n),clamp((m-n)*.30,0.,.6));}return pow(x,vec3(1./2.2));}
+void main(){
+ vec3 rd=normalize(vec3((gl_FragCoord.xy-uC)/uF,-1.)),pc;float b,rho=missBy(rd,b,pc),edge=inside(rho),cs=dot(rd,uS),ph=.75*(1.+cs*cs);
+ // where the line of sight meets the ground (worked out for every pixel, so the picture slopes are right)
+ float back=-b-sqrt(max(0.,1.-rho*rho));vec3 P=normalize(uO+rd*back),W=uR*P;vec2 uv=toUv(W),dx=dFdx(uv),dy=dFdy(uv);dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
+ vec4 sky=vec4(0),ground=vec4(0);
+ if(edge<1.){ // past the planet, through the air
+  float h=max(rho-1.,0.);vec3 c=vec3(0);
+  if(h<.085){float dn=exp(-h/H);vec3 acc=vec3(0);
+   for(int i=0;i<3;i++){vec3 p=pc+rd*(float(i)-1.)*${(0.10 * Math.sqrt(AIR / 0.0072)).toFixed(5)};float r=length(p);acc+=(i==1?.44:.28)*sunAt(dot(p,uS)/r,exp(-(r-1.)/H));}
+   c=(1.-exp(-TR*2./K*dn))*acc*ph*vec3(.205,.216,.234)+(1.-exp(-TM*2./K*exp(-h/H*2.4)))*acc*.027/pow(max(1.64-1.6*cs,.004),1.5)*vec3(1.,.93,.84);
+   c+=(vec3(.30,.46,.44)*.0018*exp(-pow((h-.0100)/.0050,2.))+vec3(.05,.10,.22)*.026*dn)*(1.-clamp(acc.g*1.6,0.,1.));}
+  float mt=dot(pc,uS)/length(pc);c*=mix(.60,1.,smoothstep(-.05,.45,mt));
+  c+=vec3(.45,.62,1.)*(exp(-h*80.)*.0080+exp(-h*16.)*.0016)*smoothstep(-.25,.55,mt); // the faint bloom any lens, or eye, adds to a bright edge
+  c=film(c);sky=vec4(c,clamp(max(c.r,max(c.g,c.b))*1.25,0.,1.));
+ }
+ if(edge>0.){
+  float nv=max(-dot(P,rd),0.),mu=dot(P,uS),up=max(mu,0.),rise=mix(.30,1.,smoothstep(-.06,.50,mu));
+  // air between the ground and the eye: sunlight scattered once, worked out exactly, so it fades by itself into dusk
+  float Cs=chap(mu),Cv=chap(nv),share=Cv/(Cs+Cv);
+  vec3 air=(1.-exp(-TR*(Cv+min(Cs,4.5))))*share*rise*mix(.44,1.,pow(1.-nv,1.4))*ph*vec3(.335,.345,.36)+(1.-exp(-.055*(Cs+Cv)))*share*rise*vec3(.056,.061,.072)
+   +vec3(.00030,.00072,.00220)*(.75+1.6*pow(1.-nv,2.))*(1.-smoothstep(-.12,.45,mu)); // the night is a deep blue, not a hole
+  float haze=.62*pow(1.-nv,3.);ground=vec4(film(air),1.)*haze;                        // over the ordinary map only the edge is hazy
+  if(uEarth>0.){
+   vec3 Sw=uR*uS,E=normalize(vec3(W.z,0.,-W.x)+1e-6),N=cross(W,E),al=pow(textureGrad(tDay,uv,dx*uBias.x,dy*uBias.x).rgb,vec3(2.2)),re=textureGrad(tRelief,uv,dx*uBias.w,dy*uBias.w).rgb;
+   // ground colours as cameras in space record them: muted land, and a dark sea that gets its blue from the air
+   float sea=re.b,lum=dot(al,vec3(.2126,.7152,.0722));
+   vec3 soil=max(mix(vec3(lum),al,mix(.86,.64,smoothstep(.12,.38,lum))),0.)*vec3(1.02,.985,1.02);soil=soil*1.28/(1.+lum*1.35)+.004;
+   al=mix(soil,mix(vec3(lum),al,.55)*.16+vec3(.0008,.0082,.0270),sea);
+   vec2 g=re.xy-.498;g=sign(g)*g*g*.48;float nl=max(dot(normalize(W-2.6*(g.x*E-g.y*N)),Sw),0.);
+   // direct sun, light from the sky, then a twilight that keeps fading long after sunset, and a little moonlight
+   vec3 T=sunAt(mu,1.),skyl=(1.-T)*up*.46*vec3(.86,.95,1.08)+vec3(.52,.80,1.22)*.024*exp(min(mu,0.)/.075),night=vec3(.60,.80,1.16)*.0075*(.45+.55*nv);
+   float cl=0.,sh=1.,cr=1.;
+   if(uClouds>0.){vec3 Wc=uR*normalize(uO+rd*(-b-sqrt(max(0.,1.0090-rho*rho))));cl=textureGrad(tClouds,toUv(Wc),dx*uBias.y,dy*uBias.y).r;
+    if(mu>-.12&&uDetail>.01){vec3 st=normalize(Sw-W*mu+1e-5);
+     cr=mix(1.,clamp(1.+(cl-textureGrad(tClouds,toUv(normalize(Wc+st*.0042)),dx*uBias.y*1.4,dy*uBias.y*1.4).r)*.55,.72,1.22),uDetail);
+     sh=1.-.42*smoothstep(.05,.85,textureGrad(tClouds,toUv(normalize(W+st*clamp(.0038/max(mu,.16),.004,.014))),dx*uBias.y*1.9,dy*uBias.y*1.9).r)*uClouds*uDetail;}}
+   vec3 c=al*((T*nl*sh+skyl)*rise+night);
+   // sunlight on rough water: a wide soft sheen, broken up by the wind, never a round spot
+   vec3 hv=normalize(uS-rd);float nh=max(dot(P,hv),.05),t2=(1.-nh*nh)/(nh*nh);
+   if(mu>-.05&&t2<.40){float s2=mix(.030,.085,clamp(textureLod(tClouds,uv*2.+.31,3.5).r*1.6,0.,1.)),fr=.02+.98*pow(1.-max(-dot(hv,rd),0.),5.);
+    c+=T*vec3(1.,.95,.87)*sea*sh*min(exp(-t2/s2)/s2*fr*.25/max(nv*nh*nh*nh*nh,.12),.35)*.55*smoothstep(-.02,.15,mu);}
+   // city lights come on little by little through twilight
+   if(mu<.06){float L0=textureGrad(tLights,uv,dx*uBias.z,dy*uBias.z).r,L1=textureLod(tLights,uv,3.6).r;
+    c+=(vec3(1.,.77,.46)*pow(L0,1.7)*1.45+vec3(1.,.56,.26)*(L1*L1*.95+L1*.070))*smoothstep(.05,-.17,mu)*(.35+.65*nv);}
+   // clouds stand above most of the dust, so only they catch the last warm light
+   vec3 Tc=sunAt(mu,.50);c=mix(c,vec3(.80,.805,.81)*mix(.70,1.06,smoothstep(.05,.95,cl))*((Tc*pow(up,.78)*cr+skyl)*mix(.62,1.,smoothstep(-.05,.35,mu))+night*1.25)+Tc*vec3(1.,.66,.48)*.016*exp(-mu*mu/.0070),(1.-exp(-2.6*cl*cl-.55*cl))*uClouds);
+   c=film(c*exp(-(TR*.42+OZ*.4+TM)*max(Cv-.5,0.))+air);
+   ground=mix(ground,vec4(c,1.),uEarth);
+  }
+ }
+ o=mix(sky,ground,edge);o.rgb+=(ign(gl_FragCoord.xy)-.5)/255.*o.a;o*=uShow;
+}`;
+
+// ---- where things are ----
+
+const DEG = Math.PI / 180;
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const smooth = ([from, to], x) => { const t = clamp01((x - from) / (to - from)); return t * t * (3 - 2 * t); };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The directions right, up and towards you on a map without tilt, as vectors in the world. */
+export function axes(lat, lon, bearing) {
+  const sl = Math.sin(lat * DEG), cl = Math.cos(lat * DEG), so = Math.sin(lon * DEG), co = Math.cos(lon * DEG), sb = Math.sin(bearing * DEG), cb = Math.cos(bearing * DEG);
+  const east = [co, 0, -so], north = [-sl * so, cl, -sl * co];
+  return [east.map((x, i) => cb * x - sb * north[i]), north.map((x, i) => cb * x + sb * east[i]), [cl * so, sl, cl * co]];
+}
+
+/**
+ * The camera, read back from the engine's matrix for the globe (Earth's radius 1 to clip space), so that
+ * the planet lies exactly on the map, also when it is tilted or moved aside by padding.
+ * @returns axes: right, up and back in the world; at: the camera's place along those; focal: the lens,
+ *   in widths of the picture; middle: the point of the picture it looks at, 0 to 1 from bottom left;
+ *   radius: Earth's, in CSS pixels at the depth of the map's centre
+ */
+export function cameraFrom(m) {
+  const row = (i) => [m[i], m[4 + i], m[8 + i]];
+  const w = row(3), radius = Math.hypot(...w), back = w.map((v) => -v / radius), depth = m[15] / radius;
+  const side = (i) => {
+    const r = row(i), off = dot(r, back) / radius, own = r.map((v, k) => v - off * radius * back[k]), size = Math.hypot(...own);
+    return { dir: own.map((v) => v / size), lens: size / radius, off, at: (-m[12 + i] - off * m[15]) / size };
+  };
+  const x = side(0), y = side(1);
+  return { axes: [x.dir, y.dir, back], at: [x.at, y.at, depth], focal: x.lens / 2, middle: [(1 - x.off) / 2, (1 - y.off) / 2], radius };
+}
+
+/** The zoom level at which Earth would have this radius if you looked at the equator. */
+export const zoomOf = (radius) => Math.log2(radius * 2 * Math.PI / 512);
+
+/** How far out from the middle of Earth the corners of the picture look, at most: over 1 is past its edge. */
+export function reach({ at, focal, middle }, width, height) {
+  const f = focal * width, D = Math.hypot(...at);
+  return Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => {
+    const ray = [(x - middle[0]) * width / f, (y - middle[1]) * height / f, -1], n = Math.hypot(...ray), b = dot(at, ray) / n, miss = Math.sqrt(Math.max(0, D * D - b * b));
+    return b > 0 ? 2 * D - miss : miss;
+  }));
+}
+
+/** From the sky (x: where the sun crosses the equator in March, z: the celestial pole) to the camera, for this
+ *  moment. Column by column, as WebGL wants it. */
+export function skyMatrix(cam, time) {
+  const turned = (280.46061837 + 360.98564736629 * (time / 864e5 + 2440587.5 - 2451545)) % 360 * DEG, c = Math.cos(turned), s = Math.sin(turned);
+  return [[-s, 0, c], [c, 0, s], [0, 1, 0]].flatMap((column) => cam.map((axis) => dot(axis, column)));
+}
+
+// ---- the layer ----
+
+export class PlanetLayer {
+  /** @param earth draw Earth itself too, not only the sky around the map (the satellite look) */
+  constructor({ earth = false, base = 'globe/' } = {}) {
+    Object.assign(this, { id: PLANET_ID, type: 'custom', renderingMode: '2d', earth, base, covers: false, step: 0 });
+    this.bias = { day: 1, clouds: 1, lights: 1, relief: 1 };
+  }
+
+  onAdd(map, gl) {
+    this.map = map;
+    // When the phone throws the drawing context away, the engine drops this layer without a word. Disha
+    // adds a new one with the rest of its layers, once the map is back: see MapView._onStyleLoad().
+    this.on = { moveend: () => map.triggerRepaint(), webglcontextlost: () => this.letGo() };
+    for (const [event, does] of Object.entries(this.on)) map.on(event, does);
+    this._begin(gl);
+  }
+
+  /** The map is slow. Can the planet do with less, before the whole map has to? */
+  ease() {
+    if (!this.now?.earth || this.step === STEPS.length - 1) return false;
+    this.step++;
+    return true;
+  }
+
+  /** Stop, without touching the drawing context: it may be gone. */
+  letGo() {
+    for (const [event, does] of Object.entries(this.on)) this.map?.off(event, does);
+    this.map = null;
+    this.covers = false;
+    for (const { image } of [...this.waiting, ...(this.first?.pictures || [])]) image.close?.();
+    this.waiting = []; this.first = null;
+  }
+
+  onRemove(map, gl) {
+    this.letGo();
+    for (const t of Object.values(this.tex)) gl.deleteTexture(t.texture);
+    for (const { program } of Object.values(this.programs)) gl.deleteProgram(program);
+    gl.deleteVertexArray(this.vao); gl.deleteBuffer(this.stars); for (const p of Object.values(this.plates)) { gl.deleteTexture(p.texture); gl.deleteFramebuffer(p.frame); }
+    this.tex = {}; this.programs = {}; this.plates = {};
+  }
+
+  setEarth(on) {
+    if (this.earth === on) return;
+    this.earth = on;
+    this._loadSharp();
+    this.map?.triggerRepaint();
+  }
+
+  _begin(gl) {
+    Object.assign(this, { gl, tex: {}, programs: {}, waiting: [], first: null, plates: {}, ready: false, failed: false, sharp: false, detail: 1, last: 0 });
+    if (!gl.texStorage2D) { this.failed = true; return; } // needs WebGL 2
+    this.compiled = gl.getExtension('KHR_parallel_shader_compile');
+    this.blur = gl.getExtension('EXT_texture_filter_anisotropic');
+    this.programs = { space: this._program(VS_FULL, FS_SPACE), copy: this._program(VS_FULL, FS_COPY), paste: this._program(VS_FULL, FS_PASTE), star: this._program(VS_STAR, FS_STAR), earth: this._program(VS_FULL, FS_EARTH) };
+    this.vao = gl.createVertexArray();
+    this.stars = gl.createBuffer();
+    this._loadFirst().catch((e) => { console.warn('No planet:', e); });
+  }
+
+  _program(vertex, fragment) {
+    const { gl } = this, program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader); gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    return { program };
+  }
+
+  /** Are the shaders there? The phone prepares them on the side, so the map does not stop for them. */
+  _linked() {
+    const { gl } = this, all = Object.values(this.programs);
+    if (this.compiled && !all.every((p) => gl.getProgramParameter(p.program, this.compiled.COMPLETION_STATUS_KHR))) return false;
+    for (const p of all) {
+      if (!gl.getProgramParameter(p.program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p.program) || 'shader');
+      p.at = {};
+      for (let i = 0; i < gl.getProgramParameter(p.program, gl.ACTIVE_UNIFORMS); i++) { const { name } = gl.getActiveUniform(p.program, i); p.at[name] = gl.getUniformLocation(p.program, name); }
+    }
+    return true;
+  }
+
+  // ---- pictures: small ones first, all at once; then the sharp ones, one by one ----
+
+  async _get(name) {
+    const res = await fetch(this.base + name);
+    if (!res.ok) throw new Error(`${name}: ${res.status}`);
+    return res;
+  }
+
+  async _picture(name, options) {
+    return createImageBitmap(await (await this._get(`${name}.webp`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...options });
+  }
+
+  async _loadFirst() {
+    const [stars, ...pictures] = await Promise.all([this._get('stars.bin').then((r) => r.arrayBuffer()), this._picture('milkyway'), ...SHARP.map((n) => this._picture(`${n}-small`))]);
+    if (!this.map) return;
+    this.first = { stars, pictures: ['milkyway', ...SHARP].map((name, i) => ({ name, image: pictures[i] })) };
+    this._loadSharp();
+    this.map.triggerRepaint();
+  }
+
+  /** The sharp pictures are only needed for Earth itself. */
+  async _loadSharp() {
+    if (this.sharp || !this.earth || !this.map || this.failed || (!this.first && !this.ready)) return;
+    this.sharp = true;
+    const { gl } = this;
+    // a phone with little memory gets them at half size
+    const options = (navigator.deviceMemory || 8) < 4 || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096 ? { resizeWidth: 2048, resizeHeight: 1024, resizeQuality: 'high' } : {};
+    for (const name of SHARP) {
+      try {
+        const image = await this._picture(name, options);
+        if (!this.map) { image.close?.(); return; }
+        this.waiting.push({ name, image, since: performance.now() });
+        this.map.triggerRepaint();
+      } catch { this.sharp = false; } // the small one stays; asked for again when the look changes
+    }
+  }
+
+  _upload({ name, image }) {
+    const { gl } = this, grey = name !== 'day' && name !== 'relief', before = this.tex[name], texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    while (gl.getError()); // eslint-disable-line no-empty
+    gl.texImage2D(gl.TEXTURE_2D, 0, grey ? gl.R8 : gl.RGB8, grey ? gl.RED : gl.RGB, gl.UNSIGNED_BYTE, image);
+    if (gl.getError()) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image); // a few phones refuse the smaller formats
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (this.blur && (name === 'day' || name === 'lights')) gl.texParameterf(gl.TEXTURE_2D, this.blur.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    // a sharper picture starts as blurred as the one it replaces, and comes into focus
+    if (before) { gl.deleteTexture(before.texture); this.bias[name] = Math.max(1, image.width / before.width); }
+    this.tex[name] = { texture, width: image.width };
+    image.close?.();
+  }
+
+  _start() {
+    const { gl } = this, { stars, pictures } = this.first;
+    this.first = null;
+    for (const p of pictures) this._upload(p);
+    // six bytes a star: right ascension, declination (two each), brightness, colour
+    const view = new DataView(stars), n = this.count = stars.byteLength / 6, values = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) values.set([view.getUint16(i * 6, true) / 65535, view.getUint16(i * 6 + 2, true) / 65535, view.getUint8(i * 6 + 4) / 255, view.getUint8(i * 6 + 5) / 255], i * 4);
+    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.stars); gl.bufferData(gl.ARRAY_BUFFER, values, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(0, 1); gl.bindVertexArray(null);
+    this.ready = true;
+  }
+
+  // ---- drawing ----
+
+  /** Before the map draws: work out what will be seen, and paint the soft background small. */
+  prerender(gl, args) {
+    this.now = null;
+    this.covers = false;
+    if (this.failed || !this.map || !(args.defaultProjectionData?.projectionTransition > 0)) return;
+    try {
+      if (!this.ready) { if (!this.first) return; if (!this._linked()) { this.map.triggerRepaint(); return; } this._start(); }
+      const moving = this.map.isMoving(), next = this.waiting[0];
+      if (next && (!moving || performance.now() - next.since > WAIT_MS)) { this.waiting.shift(); this._upload(next); if (this.waiting.length) this.map.triggerRepaint(); }
+      this._settle(moving);
+      this._look(gl, args.defaultProjectionData.mainMatrix);
+    } catch (e) { console.warn('No planet:', e); this.failed = true; this.now = null; this.covers = false; }
+  }
+
+  /** Cloud shadows rest while the map moves, and a new picture comes into focus. */
+  _settle(moving) {
+    const t = performance.now(), dt = Math.min(64, t - this.last || 16), to = moving ? 0 : 1;
+    this.last = t;
+    this.detail = Math.abs(to - this.detail) > 0.01 ? this.detail + (to - this.detail) * (1 - Math.exp(-dt / 90)) : to;
+    for (const k in this.bias) this.bias[k] = Math.max(1, this.bias[k] * Math.exp(-dt / 170) - 0.002);
+    if (this.detail !== to || Object.values(this.bias).some((b) => b > 1)) this.map.triggerRepaint();
+  }
+
+  _look(gl, matrix) {
+    const cam = cameraFrom(matrix), width = gl.drawingBufferWidth, height = gl.drawingBufferHeight, zoom = zoomOf(cam.radius);
+    const show = 1 - smooth(SPACE_FADE, zoom), earth = this.earth ? 1 - smooth(EARTH_FADE, zoom) : 0, far = reach(cam, width, height);
+    if (!show || (!earth && far < 0.75)) return; // only the map itself is on screen
+    const { lat, lng } = this.map.getCenter(), flat = axes(lat, lng, this.map.getBearing());
+    const sun = [0, 1, 2].map((i) => LIGHT.reduce((sum, v, k) => sum + v * flat[k][i], 0)), size = Math.hypot(...LIGHT);
+    const f = cam.focal * width;
+    this.covers = earth === 1;
+    this.now = {
+      width, height, show, earth, far, f, clouds: 1 - 0.62 * smooth(CLOUD_FADE, zoom),
+      middle: [cam.middle[0] * width, cam.middle[1] * height], at: cam.at, turn: cam.axes.flat(),
+      sun: cam.axes.map((axis) => dot(axis, sun) / size), sky: skyMatrix(cam.axes, Date.now()),
+      lens: f * 0.7, // the sky is drawn a little wider than life, so more of it fits
+      round: Math.hypot(cam.at[0], cam.at[1]) < 1e-3 ? f / Math.sqrt(Math.max(dot(cam.at, cam.at) - 1, 1e-6)) : 0, // radius of the disc, if you look straight down
+    };
+    if (far > 0.98) this._space(gl);
+    this.now.small = earth && this.map.isMoving() && this.step ? STEPS[this.step] : 0;
+    if (this.now.small) {
+      const { w, h } = this._plate(gl, 'earth', this.now.small, gl.RGBA8);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      this._earth(gl, w / width, [w, h]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+  }
+
+  _use(name, values) {
+    const { gl, now } = this, { program, at } = this.programs[name];
+    gl.useProgram(program);
+    const all = { uC: now.middle, uO: now.at, uF: now.f, uV: [now.width, now.height], uFs: now.lens, uSky: now.sky, uShow: now.show, ...values };
+    for (const [key, v] of Object.entries(all)) {
+      if (!at[key]) continue;
+      if (typeof v === 'number') gl.uniform1f(at[key], v);
+      else if (v.length === 9) gl.uniformMatrix3fv(at[key], false, v);
+      else gl[`uniform${v.length}fv`](at[key], v);
+    }
+  }
+
+  _texture(unit, uniform, texture, program) {
+    const { gl } = this;
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, texture); gl.uniform1i(this.programs[program].at[uniform], unit);
+  }
+
+  /** A smaller canvas of our own to draw on, at this share of the size of the screen. */
+  _plate(gl, name, share, format) {
+    const w = Math.ceil(this.now.width * share), h = Math.ceil(this.now.height * share), old = this.plates[name];
+    if (old?.w !== w || old?.h !== h) {
+      if (old) { gl.deleteTexture(old.texture); gl.deleteFramebuffer(old.frame); }
+      const texture = gl.createTexture(), frame = gl.createFramebuffer();
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
+      for (const [key, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, v);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      this.plates[name] = { texture, frame, w, h };
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.plates[name].frame); gl.viewport(0, 0, w, h);
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE); gl.colorMask(true, true, true, true);
+    gl.bindVertexArray(null);
+    return this.plates[name];
+  }
+
+  /** The dark of space and the Milky Way are soft, so a sixteenth of the pixels is enough for them. */
+  _space(gl) {
+    const { now } = this, { w, h } = this._plate(gl, 'space', 1 / 4, gl.RGB10_A2), k = w / now.width;
+    this._use('space', { uC: now.middle.map((v) => v * k), uV: [w, h], uFs: now.lens * k });
+    this._texture(0, 'tMilky', this.tex.milkyway.texture, 'space');
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** Earth and the air around it, at a share k of full size. */
+  _earth(gl, k, uV) {
+    const { now, tex, bias } = this;
+    this._use('earth', { uC: now.middle.map((v) => v * k), uF: now.f * k, uV, uR: now.turn, uS: now.sun, uEarth: now.earth, uClouds: now.clouds, uDetail: this.detail, uBias: [bias.day, bias.clouds * 1.5, bias.lights, bias.relief] });
+    ['tDay:day', 'tClouds:clouds', 'tLights:lights', 'tRelief:relief'].forEach((s, i) => { const [uniform, name] = s.split(':'); this._texture(i, uniform, tex[name].texture, 'earth'); });
+    // nothing is drawn far from the planet, so leave those pixels alone
+    const box = now.round * 1.36 * k;
+    if (box) { gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.floor(now.middle[0] * k - box), Math.floor(now.middle[1] * k - box), Math.ceil(box * 2), Math.ceil(box * 2)); }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  render(gl) {
+    const { now, plates } = this;
+    if (!now) return;
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD);
+    gl.bindVertexArray(null);
+    if (now.far > 0.98) {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this._use('copy'); this._texture(0, 'tSpace', plates.space.texture, 'copy'); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      this._use('star', { uDpr: now.width / this.map.getCanvas().clientWidth });
+      gl.bindVertexArray(this.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count); gl.bindVertexArray(null);
+    }
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (now.small) { this._use('paste'); this._texture(0, 'tEarth', plates.earth.texture, 'paste'); gl.drawArrays(gl.TRIANGLES, 0, 3); } else this._earth(gl, 1, [now.width, now.height]);
+  }
+}

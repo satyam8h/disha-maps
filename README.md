@@ -10,7 +10,8 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 
 **Map**
 - Vector map (OpenFreeMap / OpenMapTiles) with light and dark themes, automatic or manual
-- Satellite imagery, terrain shading, 3D terrain, 3D buildings, railway lines, globe view
+- Satellite imagery, terrain shading, 3D terrain, 3D buildings, railway lines
+- Globe view: Earth in space, with the real stars, a thin edge of air, clouds and city lights, in natural light. Zooming in, it fades into the satellite map
 - The map, satellite and the globe go from coarse to sharp, so moving into a new place shows a simpler or blurred map first and never empty squares. The end of a long flight loads while it is in the air. A small picture of the world comes with the app, so the globe also shows with no connection, once the app has been opened twice
 - Live traffic colours on the roads (TomTom), from Map layers: green is moving, orange is slow, red is jammed. Off until you turn it on, shown from city zoom, and loaded afresh every 2 minutes while Disha is on screen
 - Tilt, rotate, compass, scale bar, zoom buttons on desktop
@@ -227,6 +228,7 @@ js/
   main.js, app.js     start-up and wiring (map, panel, controls, links)
   config.js           services, limits, defaults
   map.js, mapstyle.js MapLibre wrapper, camera fitting, style patching
+  planet.js           the planet and the sky of the globe view, loaded when the globe is on
   tiles.js            loading tiles from coarse to sharp, ahead of a flight, and again after a failure
   livetimes.js        driving times with live traffic, and a faster way around a jam
   traffic.js          traffic colours: loading them, when to load it afresh, and stopping at the limit
@@ -245,6 +247,7 @@ js/
 android/              Android app (WebView wrapper) built by GitHub Actions
 android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
+globe/                the pictures and stars of the globe view, loaded when it is on
 world/                a small picture of the world and its seas, kept on the phone
 tests/                unit tests, a headless browser smoke test, and checks inside the real map engine
 tools/                stamp-sw.mjs: writes the app version into sw.js; world/: makes the files in world/; traffic/ and onair/: the relays for live traffic and for what is on air
@@ -283,6 +286,8 @@ node tests/engine/tiles.mjs  # the same needs, plus both engines: from the CDN, 
 ```
 
 Run it first when changing the MapLibre version. It uses plain coloured tiles from no server, and checks what is drawn on the flat map and on the globe, for pictures (satellite) and for shapes and labels (the normal map): coarse tiles while sharp ones load, only the sharp ones after, no blur over places already seen, no double labels, the end of a flight loaded early and nothing on the way, and recovery after a lost connection.
+
+`js/planet.js`, the planet of the globe view, is tested the same way (`node tests/engine/planet.mjs`): that it lies exactly on the map from any side, fades into it, leaves the map's own drawing untouched, comes back after the phone threw the drawing away, steps down on a slow phone, and that the map stays if its pictures can't be had.
 
 ## Adding or fixing a language
 
