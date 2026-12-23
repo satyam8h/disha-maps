@@ -58,6 +58,8 @@ export const CONFIG = {
   // turns it on, starts at city zoom, and is loaded afresh every 2 minutes, only while on screen.
   traffic: {
     tiles: 'https://disha-traffic.sellerscalpel.workers.dev/flow/{z}/{x}/{y}.png',
+    // How long a road takes now (js/livetimes.js). 2,500 questions a day, for everyone together.
+    times: 'https://disha-traffic.sellerscalpel.workers.dev/times',
     minzoom: 9,
     maxzoom: 18,
     refreshMs: 2 * 60 * 1000,
@@ -124,6 +126,8 @@ export const CONFIG = {
     arriveFixes: 2,           // readings in a row that must each look like arriving
     arriveMaxAccuracy: 50,    // a reading less precise than this (metres) cannot confirm arriving
     nearestRoadMeters: 40,    // a destination this far from where the route ends is "near", not reached
+    liveEveryMs: 5 * 60 * 1000, // ask for the traffic ahead this often while driving
+    liveSoonestMs: 90 * 1000,  // and after a reroute, but never sooner than this
     recenterAfterMs: 12000,   // go back to follow mode this long after the user stops panning
   },
 };

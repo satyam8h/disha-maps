@@ -135,13 +135,13 @@ export function differences(a, b, { tol = 15, step = 20, minLength = 60 } = {}) 
 }
 
 /** Seconds the router expects for part of a route, from its steps' times. An estimate. */
-export function timeBetween(route, from, to) {
+export function timeBetween(route, from, to, typical = false) {
   let s = 0;
   for (const st of route.steps) {
     const len = st.endAlong - st.startAlong;
     if (len <= 0) continue;
     const overlap = Math.min(st.endAlong, to) - Math.max(st.startAlong, from);
-    if (overlap > 0) s += (st.duration || 0) * (overlap / len);
+    if (overlap > 0) s += ((typical ? st.typical ?? st.duration : st.duration) || 0) * (overlap / len);
   }
   return s;
 }
@@ -163,8 +163,8 @@ export function mainStreet(route, from, to) {
   return best;
 }
 
-function part(route, from, to) {
-  return { from, to, length: to - from, time: timeBetween(route, from, to), turns: turnsBetween(route, from, to), street: mainStreet(route, from, to) };
+function part(route, from, to, typical) {
+  return { from, to, length: to - from, time: timeBetween(route, from, to, typical), turns: turnsBetween(route, from, to), street: mainStreet(route, from, to) };
 }
 
 /**
@@ -175,7 +175,8 @@ export function compareRoutes(a, b) {
   const diffs = differences(a, b);
   if (!diffs.length) return null;
   const d = diffs[0];
-  return { a: part(a, d.a.from, d.a.to), b: part(b, d.b.from, d.b.to), split: d.split, rejoin: d.rejoin, more: diffs.length - 1, diff: d };
+  const typical = !(a.live && b.live); // a live time and a usual one don't compare, two usual ones do
+  return { a: part(a, d.a.from, d.a.to, typical), b: part(b, d.b.from, d.b.to, typical), split: d.split, rejoin: d.rejoin, more: diffs.length - 1, diff: d };
 }
 
 // ---------------------------------------------------------------------------------------------

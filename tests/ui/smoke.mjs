@@ -1209,6 +1209,104 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · live traffic in driving times');
+  {
+    const planTo = async (page) => {
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+    };
+    const minutes = (s) => { const m = /(?:(\d+) ?h(?:r)? ?)?(\d+) ?min/.exec(s); return (+(m[1] || 0)) * 60 + +m[2]; };
+    {
+      const o = await fresh(browser, base);
+      const page = o.page;
+      await step('a relay that knows no times yet: usual times, said so, and everything else works', async () => {
+        await planTo(page);
+        await page.locator('#panel .live-note', { hasText: 'Usual times' }).waitFor({ timeout: 8000 });
+        assert.equal(await page.locator('#panel .route').count(), 2);
+        assert.ok(!/Traffic:/.test(await text(page, '#panel')));
+        const n = o.state.asked.length;
+        await page.locator('#panel .mode').nth(2).click();
+        await page.waitForFunction(() => document.querySelector('#panel .mode.on')?.getAttribute('title') === 'Walk' && document.querySelector('#panel .route .time') && !document.querySelector('#panel .route[aria-busy]'), null, { timeout: 8000 });
+        await settle(page, 400);
+        assert.equal(o.state.asked.length, n, 'walking has no traffic');
+        assert.equal(await page.locator('#panel .live-note').count(), 0);
+      });
+      await step('no console errors', async () => assert.deepEqual(o.errors, []));
+      await o.context.close();
+    }
+    {
+      const o = await fresh(browser, base);
+      const page = o.page;
+      o.state.traffic = { jam: true };
+      await step('a jam on the usual way: the faster way goes first, with live times', async () => {
+        await planTo(page);
+        await page.locator('#panel .live-note', { hasText: 'Times count the traffic' }).waitFor({ timeout: 12000 });
+        const cards = await page.locator('#panel .route').allInnerTexts();
+        assert.equal(cards.length, 3, cards.join('|'));
+        assert.match(cards[0], /No traffic delay/);
+        assert.match(cards[0], /Fastest/);
+        assert.match(cards[1], /Traffic: \+\d+ min/);
+        assert.ok(minutes(cards[0]) < minutes(cards[1]), cards.join('|'));
+        assert.match(await text(page, '#panel'), /The usual way is slower right now\. This one is about \d+ min faster\./);
+        assert.equal(await page.locator('#panel .route').first().getAttribute('aria-pressed'), 'true');
+        assert.equal(o.state.asked.length, 2, 'one question for each road');
+        await shot(page, '24a-traffic-route');
+      });
+      await step('a route picked by hand stays picked', async () => {
+        await page.locator('#panel .route').nth(1).click();
+        assert.equal(await page.locator('#panel .route').nth(1).getAttribute('aria-pressed'), 'true');
+        assert.ok(!/The usual way is slower/.test(await text(page, '#panel')));
+      });
+      await step('Settings can turn it off', async () => {
+        const n = o.state.asked.length;
+        await page.evaluate(() => { const s = window.__disha.settings(); return import('/js/storage.js').then((m) => m.setSetting('liveTimes', false)); });
+        await page.locator('#panel .mode').nth(2).click(); await settle(page, 1500);
+        await page.locator('#panel .mode').nth(0).click(); await settle(page, 2000);
+        await page.locator('#panel .route .time').first().waitFor({ timeout: 8000 });
+        assert.equal(await page.locator('#panel .live-note').count(), 0);
+        assert.equal(o.state.asked.length, n);
+      });
+      await step('no console errors', async () => assert.deepEqual(o.errors, []));
+      await o.context.close();
+    }
+    {
+      // The road was clear when the trip started; the jam comes during the drive.
+      const DEST = { lat: 12.9916, lon: 77.6346 }; // 4 km east, 2 km north
+      const o = await fresh(browser, base);
+      const page = o.page;
+      o.state.traffic = { jam: false };
+      await page.goto(`${base}/?route=me;${DEST.lat},${DEST.lon}`, { waitUntil: 'domcontentloaded' });
+      const nav = (f) => page.evaluate(f);
+      await step('while driving, a faster way is offered, and only used when tapped', async () => {
+        await page.evaluate(async () => { const { CONFIG } = await import('/js/config.js'); CONFIG.nav.liveEveryMs = 1500; CONFIG.nav.liveSoonestMs = 500; });
+        await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+        await page.locator('#panel .live-note', { hasText: 'Times count the traffic' }).waitFor({ timeout: 12000 });
+        await page.locator('#panel .btn', { hasText: 'Start' }).first().click();
+        await page.locator('#nav .nav-top').waitFor({ state: 'visible', timeout: 5000 });
+        const start = await nav(() => { const n = window.__disha.navigator; return { id: n.route.id, left: n.state ? n.state.remainingTime : n.route.duration, at: n.route.coords[0], len: n.route.distance }; });
+        o.state.traffic = { jam: true };
+        const lat = start.at[1];
+        const to = async (f) => { await o.context.setGeolocation({ latitude: lat, longitude: start.at[0] + (DEST.lon - start.at[0]) * f, accuracy: 5 }); await page.waitForTimeout(500); };
+        for (const f of [0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08]) { await to(f); if (await page.locator('#nav .nav-offer').isVisible()) break; }
+        await page.locator('#nav .nav-offer').waitFor({ state: 'visible', timeout: 8000 });
+        const st = await nav(() => { const n = window.__disha.navigator; return { id: n.route.id, left: n.route.steps.reduce((s, x) => s + x.duration, 0) }; });
+        assert.equal(st.id, start.id, 'nothing changes by itself');
+        assert.ok(st.left > start.left * 1.3, 'the arrival time counts the jam');
+        assert.match(await text(page, '#nav .nav-offer'), /Faster way: saves about \d+ min/);
+        await settle(page, 300);
+        await shot(page, '24b-faster-way');
+        await page.locator('#nav .nav-offer .yes').click();
+        const after = await nav(() => { const n = window.__disha.navigator; return { id: n.route.id, keeps: n.keeps.length, left: n.state.remainingTime, off: n.state.offRoute }; });
+        assert.notEqual(after.id, start.id);
+        assert.ok(after.keeps > 0 && !after.off && after.left < st.left, JSON.stringify(after));
+        assert.equal(await page.locator('#nav .nav-offer').isVisible(), false);
+      });
+      await step('no console errors', async () => assert.deepEqual(o.errors, []));
+      await o.context.close();
+    }
+  }
+
   console.log('\nPhone · trip extras (share arrival time, parking at the end)');
   {
     const BRIDGE = `window.__shared = []; window.DishaAndroid = { keepAwake() {}, setBars() {}, navActive() {}, share(title, text) { window.__shared.push([title, text]); } };`;

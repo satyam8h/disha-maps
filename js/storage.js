@@ -60,6 +60,7 @@ export function settingDefaults() {
     weather: true,              // show the weather and air quality chip on the map
     haptics: true,
     allModeTimes: false,
+    liveTimes: true,            // count live traffic in driving times
     liveLowData: false,         // Disha Live: load pictures and video only when tapped
   };
 }

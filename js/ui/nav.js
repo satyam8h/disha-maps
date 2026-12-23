@@ -8,10 +8,11 @@ import { h, ic, button, haptic, confirmDialog, toast, shareLink } from './dom.js
 import { icon } from './icons.js';
 import { NavSession, Simulator } from '../navigation.js';
 import { fetchRoutes, settingNames } from '../routing.js';
-import { stretchPins, stopAlongs, rerouteWithChoices } from '../roadchoice.js';
+import { stretchPins, stopAlongs, rerouteWithChoices, differences } from '../roadchoice.js';
 import { CONFIG } from '../config.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../format.js';
-import { lerpAngle, sliceLine, haversine } from '../geo.js';
+import { lerpAngle, sliceLine, haversine, snapToRoute, bearing } from '../geo.js';
+import { applyLive, asRoute, worthIt } from '../livetimes.js';
 import { setSetting } from '../storage.js';
 import { placeLink } from '../places.js';
 import { etaMessage, canPark } from '../trip.js';
@@ -54,8 +55,9 @@ export class Navigator {
     ui.street = h('div', { class: 'nav-street' });
     ui.then = h('div', { class: 'nav-then', hidden: true });
     ui.notice = h('div', { class: 'nav-notice', hidden: true, role: 'status' });
+    ui.offer = h('div', { class: 'nav-offer', hidden: true, role: 'status' });
     ui.top = h('div', { class: 'nav-top', 'aria-live': 'polite' },
-      h('div', { class: 'nav-main' }, ui.turn, h('div', { style: { minWidth: '0' } }, ui.dist, ui.street)), ui.then, ui.notice);
+      h('div', { class: 'nav-main' }, ui.turn, h('div', { style: { minWidth: '0' } }, ui.dist, ui.street)), ui.then, ui.notice, ui.offer);
 
     ui.eta = h('div', { class: 'nav-eta' });
     ui.rem = h('div', { class: 'nav-rem' });
@@ -82,7 +84,7 @@ export class Navigator {
   // ---------------------------------------------------------------------------------------------
   // lifecycle
 
-  start({ route, waypoints, mode, simulate = false, chosen = false, keeps = [], avoids = [] }) {
+  start({ route, waypoints, mode, simulate = false, chosen = false, keeps = [], avoids = [], byTraffic = false }) {
     if (this.active) this._teardown();
     const ctx = this.ctx;
     const s = ctx.settings();
@@ -110,6 +112,14 @@ export class Navigator {
     // roads to stay off: the line, and the points that keep the router off it
     this.avoids = avoids.filter((a) => a && a.coords && a.coords.length > 1)
       .map((a) => ({ coords: a.coords, pins: a.pins || stretchPins(a.coords, { spacing: 800, max: 3 }).map((p) => ({ lat: p.lat, lon: p.lon })) }));
+
+    // Offer a faster way only when nobody picked this road on purpose.
+    this.mayOffer = !this.avoids.length && (byTraffic || (!this.chosen && !this.keeps.length));
+    this.liveAt = route.live ? route.live.at : 0; // when the traffic ahead was last asked for
+    this.liveBusy = false;
+    this.liveDue = false;
+    this.quietUntil = 0;
+    this._dropOffer();
 
     const dest = waypoints[waypoints.length - 1];
     this.session = new NavSession(route, { mode, units: s.units, lang: s.voiceLang, dest: dest && Number.isFinite(+dest.lat) ? { lat: +dest.lat, lon: +dest.lon } : null });
@@ -190,6 +200,7 @@ export class Navigator {
     clearTimeout(this.gpsTimer);
     clearTimeout(this.noticeTimer);
     clearTimeout(this.settleTimer);
+    this._dropOffer();
     cancelAnimationFrame(this.raf);
     (this.unsubs || []).forEach((u) => u());
     this.unsubs = [];
@@ -225,6 +236,8 @@ export class Navigator {
     for (const p of st.prompts) this._say(p);
     if (st.offRoute && !this.simulate) this._reroute(fix);
     if (st.arrivedNow) this._arrive();
+    this._watchOffer(st);
+    this._countTraffic(st, fix);
   }
 
   _onGpsError(err) {
@@ -405,6 +418,96 @@ export class Navigator {
     return n;
   }
 
+  /** Show another route from here on, during a drive. `rest`: the stops still ahead. */
+  _switchTo(r, rest, fix) {
+    this._dropOffer();
+    this.route = r;
+    this.wps = [{ ...this.wps[0], lat: fix.lat, lon: fix.lon, isMe: true }, ...rest];
+    this.session.setRoute(r);
+    this.ctx.map.setRoutes([r], r.id, { bubbles: false });
+    this.ctx.map.setWaypoints(this.wps.map((w, i) => (i === 0 ? { ...w, isMe: true } : w)), { draggable: false });
+    if (this.ctx.dir) {
+      this.ctx.dir.routes = [r];
+      this.ctx.dir.selectedId = r.id;
+      if (this.ctx.dir.shared) this.ctx.dir.shared.status = 'dropped';
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // live traffic
+
+  /** Every few minutes: how long the road ahead takes now, and whether another way is clearly faster. */
+  async _countTraffic(st, fix) {
+    const { liveEveryMs, liveSoonestMs } = CONFIG.nav;
+    const since = Date.now() - this.liveAt;
+    if (this.liveBusy || since < liveSoonestMs || (since < liveEveryMs && !this.liveDue)) return;
+    const s = this.ctx.settings();
+    if (this.simulate || this.mode !== 'drive' || s.liveTimes === false || this.arrived || this.rerouting || st.offRoute || st.remaining < 1500) return;
+    this.liveBusy = true;
+    this.liveDue = false;
+    this.liveAt = Date.now();
+    const route = this.route, from = st.along;
+    const rest = this.wps.slice(1 + this._passedWaypoints());
+    const options = { avoidTolls: s.avoidTolls, avoidHighways: s.avoidHighways, avoidFerries: s.avoidFerries };
+    const still = () => this.active && this.route === route && !this.rerouting && !this.arrived;
+    try {
+      const coords = sliceLine(route.coords, route.cum, from, st.total);
+      // Leave time to hear the offer and answer it before the turn.
+      const after = Math.min(3000, Math.max(500, (Number.isFinite(fix.speed) ? fix.speed : 10) * 45));
+      const better = this.mayOffer && rest.length === 1 && !this.offer && Date.now() > this.quietUntil && st.remaining > after + 1500;
+      const res = await this.ctx.liveTimes.ask({ coords, better, after, options });
+      if (!res || !still()) return;
+      applyLive(route, res.road, { from });
+      const saves = res.better ? res.road.seconds - res.better.seconds : 0;
+      if (!worthIt(saves, res.road.seconds, 120)) return;
+      const [a, b] = coords;
+      const r = await asRoute({
+        road: res.better, mode: this.mode, options, lang: s.voiceLang, routeFn: fetchRoutes,
+        start: { lat: a[1], lon: a[0], heading: bearing(a[1], a[0], b[1], b[0]) }, end: { lat: rest[0].lat, lon: rest[0].lon },
+      });
+      if (!r || !still()) return;
+      // (r starts here, so the road already driven also counts as a difference: leave that out)
+      const parts = differences(route, r).filter((d) => d.a.to > from + 60);
+      const split = Math.min(...parts.map((d) => d.a.from));
+      if (!parts.length || this.state.along > split - 150) return;
+      applyLive(r, res.better);
+      this._offer({ route: r, split, saves, rest, keeps: parts.map((d) => sliceLine(r.coords, r.cum, d.b.from, d.b.to)) });
+    } catch (e) { console.info('Live times:', e.message); } finally { this.liveBusy = false; }
+  }
+
+  _offer(o) {
+    this.offer = o;
+    const min = Math.max(1, Math.round(o.saves / 60));
+    this.ui.offer.hidden = false;
+    this.ui.offer.replaceChildren(
+      h('span', { class: 'n-text' }, t('Faster way: saves about {min} min', { min })),
+      h('button', { type: 'button', class: 'yes', onClick: () => this._takeOffer() }, t('Use it')),
+      h('button', { type: 'button', onClick: () => { this.quietUntil = Date.now() + 15 * 60 * 1000; this._dropOffer(); } }, t('No thanks')));
+    if (this.session.english) this.voice.speak(`There is a faster way. It saves about ${min} minute${min === 1 ? '' : 's'}.`);
+  }
+
+  _dropOffer() {
+    this.offer = null;
+    if (this.ui.offer) { this.ui.offer.hidden = true; this.ui.offer.replaceChildren(); }
+  }
+
+  /** The offer goes away by itself once it is too late to take the turn. */
+  _watchOffer(st) { if (this.offer && (st.offRoute || st.arrived || st.along > this.offer.split - 40)) this._dropOffer(); }
+
+  _takeOffer() {
+    const o = this.offer;
+    if (!o || !this.fix) return;
+    if (snapToRoute(o.route.coords, o.route.cum, this.fix.lat, this.fix.lon).dist > CONFIG.nav.offRouteMeters) {
+      this._dropOffer();
+      this._notice(t('You’ve already passed the turn for that way.'));
+      return;
+    }
+    this._switchTo(o.route, o.rest, this.fix);
+    this.keeps = o.keeps; // a reroute comes back to this road, not to the jam
+    this._notice(t('Now on the faster way'), 3000);
+    this._onFix(this.fix);
+  }
+
   async _reroute(fix) {
     if (this.rerouting || Date.now() - this.lastReroute < CONFIG.nav.rerouteMinGapMs) return;
     this.rerouting = true;
@@ -436,16 +539,8 @@ export class Navigator {
       if (!this.active) return;
       // routing.js never returns a route for another way of travelling; this is the last line of defence.
       if (r.mode !== this.mode) throw new Error('mode changed');
-      this.route = r;
-      this.wps = [{ ...this.wps[0], lat: fix.lat, lon: fix.lon, isMe: true }, ...rest];
-      this.session.setRoute(r);
-      this.ctx.map.setRoutes([r], r.id, { bubbles: false });
-      this.ctx.map.setWaypoints(this.wps.map((w, i) => (i === 0 ? { ...w, isMe: true } : w)), { draggable: false });
-      if (this.ctx.dir) {
-        this.ctx.dir.routes = [r];
-        this.ctx.dir.selectedId = r.id;
-        if (this.ctx.dir.shared) this.ctx.dir.shared.status = 'dropped';
-      }
+      this._switchTo(r, rest, fix);
+      this.liveDue = true;
       // Never drop a setting or a chosen road without saying so.
       const english = this.session.english;
       if (r.dropped && r.dropped.length) {

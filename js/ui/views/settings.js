@@ -98,7 +98,7 @@ export default function settingsView(ctx) {
       switchRow({ icon: 'cube', title: t('3D buildings'), sub: t('Shown when you zoom in and tilt'), checked: s.buildings3d, onChange: (v) => setSetting('buildings3d', v) }),
       switchRow({ icon: 'layers', title: t('Terrain shading'), sub: t('Hills and valleys on the map'), checked: s.hillshade, onChange: (v) => setSetting('hillshade', v) }),
       switchRow({ icon: 'cube', title: t('3D terrain'), sub: t('Real relief when you tilt the map'), checked: s.terrain3d, onChange: (v) => setSetting('terrain3d', v) }),
-      ctx.map.plain || ctx.map.degraded ? null : switchRow({ icon: 'traffic', title: t('Live traffic'), sub: t('Colours on the roads, from TomTom. Travel times do not use it.'), checked: s.traffic, onChange: (v) => setSetting('traffic', v) }),
+      ctx.map.plain || ctx.map.degraded ? null : switchRow({ icon: 'traffic', title: t('Live traffic'), sub: t('Colours on the roads, from TomTom'), checked: s.traffic, onChange: (v) => setSetting('traffic', v) }),
       switchRow({ icon: 'train', title: t('Railway lines'), sub: t('Train, metro and tram tracks'), checked: s.rail, onChange: (v) => setSetting('rail', v) }),
       switchRow({ icon: 'globe', title: t('Globe view'), sub: t('Round Earth when zoomed far out'), checked: s.globe, onChange: (v) => setSetting('globe', v) }),
       switchRow({ icon: 'cloud-sun', title: t('Weather and air quality'), sub: t('Shows the temperature and AQI near the middle of the map. Sends that area, rounded to about 11 km, to Open-Meteo.'), checked: s.weather !== false, onChange: (v) => setSetting('weather', v) })),
@@ -107,6 +107,7 @@ export default function settingsView(ctx) {
       blk(t('Instruction language'), voiceSelect),
       switchRow({ icon: 'sun', title: t('Keep screen on'), sub: t('While navigating'), checked: s.keepAwake, onChange: (v) => setSetting('keepAwake', v) }),
       switchRow({ icon: 'clock', title: t('Exact times for every mode'), sub: t('Asks the routing server for walking, cycling and more. Uses more data.'), checked: s.allModeTimes, onChange: (v) => setSetting('allModeTimes', v) }),
+      switchRow({ icon: 'traffic', title: t('Traffic in driving times'), sub: t('Counts jams and looks for a faster way. Sends the route to TomTom through Disha’s relay.'), checked: s.liveTimes !== false, onChange: (v) => setSetting('liveTimes', v) }),
       switchRow({ icon: 'ticket', title: t('Avoid tolls'), checked: s.avoidTolls, onChange: (v) => setSetting('avoidTolls', v) }),
       switchRow({ icon: 'route', title: t('Avoid highways'), checked: s.avoidHighways, onChange: (v) => setSetting('avoidHighways', v) }),
       switchRow({ icon: 'ferry', title: t('Avoid ferries'), checked: s.avoidFerries, onChange: (v) => setSetting('avoidFerries', v) }),
@@ -142,7 +143,7 @@ export default function settingsView(ctx) {
         h('p', { style: { margin: '0 0 8px', color: 'var(--text)' } }, h('b', null, 'Disha'), t(' · Maps for everyone')),
         h('p', { style: { margin: '0 0 8px' } }, t('Disha is open-source and runs entirely in your browser. When you search or plan a route, your query goes to the free public services below. Nothing is sent to us, because there is no “us”.')),
         h('p', { style: { margin: '0 0 8px' }, onClick: makeDevTap() }, t('Map data © '), h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' }, 'OpenStreetMap contributors'), t(' · Tiles '), h('a', { href: 'https://openfreemap.org', target: '_blank', rel: 'noopener noreferrer' }, 'OpenFreeMap'), t(' · Search '), h('a', { href: 'https://photon.komoot.io', target: '_blank', rel: 'noopener noreferrer' }, 'Photon'), t(' · Routing '), h('a', { href: 'https://valhalla.github.io/valhalla/', target: '_blank', rel: 'noopener noreferrer' }, 'Valhalla'), ' (', h('a', { href: 'https://fossgis.de', target: '_blank', rel: 'noopener noreferrer' }, 'FOSSGIS'), t(') · Satellite © Esri, Maxar, NASA · Rendering '), h('a', { href: 'https://maplibre.org', target: '_blank', rel: 'noopener noreferrer' }, 'MapLibre'), '.'),
-        h('p', { style: { margin: '0 0 8px' } }, t('Travel times do not use live traffic, and there are no reviews, photos of businesses or Street View. Opening hours come from OpenStreetMap volunteers and can be out of date. Always follow real road signs.')),
+        h('p', { style: { margin: '0 0 8px' } }, t('Live traffic is counted for driving only. There are no reviews, photos of businesses or Street View. Opening hours come from OpenStreetMap volunteers and can be out of date. Always follow real road signs.')),
         h('p', { style: { margin: '0' } }, t('Missing a place or a road? '), h('a', { href: 'https://www.openstreetmap.org/', target: '_blank', rel: 'noopener noreferrer' }, t('Add it to OpenStreetMap')), t(' and everyone benefits.')))));
 
   return { el, snap: 'full', peek: 150 };
