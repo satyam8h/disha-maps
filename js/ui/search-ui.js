@@ -4,6 +4,7 @@
 
 import { h, ic, clear } from './dom.js';
 import { suggest, parseCoordinates, parsePlusCode, searchText } from '../search.js';
+import { decodeDigipin, formatDigipin } from '../digipin.js';
 import { matchCategory, CATEGORIES, GROUP_COLORS, isNearMeQuery } from '../kinds.js';
 import { getRecents, getHome, getWork, getSavedPlaces } from '../storage.js';
 import { fmtDistance } from '../format.js';
@@ -215,10 +216,11 @@ export class SearchUI {
       return items;
     }
 
-    // typed: coordinates, plus codes, categories, saved places
-    const coords = parseCoordinates(q) || parsePlusCode(q);
+    // typed: coordinates, plus codes, DIGIPINs, categories, saved places
+    const pin = decodeDigipin(q);
+    const coords = parseCoordinates(q) || parsePlusCode(q) || pin;
     if (coords) {
-      items.push({ key: 'coords', node: this.row({ badge: iconBadge('mappin'), title: formatCoord(coords.lat, coords.lon), sub: t('Go to these coordinates'), onClick: () => this.pickPlace({ id: pinId(coords.lat, coords.lon), name: 'Dropped pin', address: '', lat: coords.lat, lon: coords.lon, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' }) }) });
+      items.push({ key: 'coords', node: this.row({ badge: iconBadge('mappin'), title: coords === pin ? formatDigipin(pin.code) : formatCoord(coords.lat, coords.lon), sub: coords === pin ? t('Go to this DIGIPIN') : t('Go to these coordinates'), onClick: () => this.pickPlace({ id: pinId(coords.lat, coords.lon), name: 'Dropped pin', address: '', lat: coords.lat, lon: coords.lon, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' }) }) });
     }
     const cat = !mode ? matchCategory(q) : null;
     if (cat) {
@@ -257,7 +259,7 @@ export class SearchUI {
       }
       this.host.append(h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, t('Explore nearby'))), cats));
     } else if (!q && !all.length) {
-      this.host.append(h('div', { class: 'suggest-hint' }, t('Type a place or address, coordinates, or a Plus Code.')));
+      this.host.append(h('div', { class: 'suggest-hint' }, t('Type a place or address, coordinates, a Plus Code or a DIGIPIN.')));
     }
   }
 
@@ -319,7 +321,7 @@ export class SearchUI {
   async submit() {
     const q = this.input.value.trim();
     if (!q) return;
-    const coords = parseCoordinates(q) || parsePlusCode(q);
+    const coords = parseCoordinates(q) || parsePlusCode(q) || decodeDigipin(q);
     if (coords && this.quick[0]?.key === 'coords') { this.quick[0].node.click(); return; }
     const cat = !this.mode ? matchCategory(q) : null;
     if (cat) { this.runCategory(cat); return; }

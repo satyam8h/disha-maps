@@ -20,7 +20,8 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Long-press (or right-click) to drop a pin; measure distances along a path
 
 **Search and places**
-- Search as you type, plus coordinates (`12.97, 77.59`) and full Plus Codes
+- Search as you type, plus coordinates (`12.97, 77.59`), full Plus Codes and [DIGIPIN](https://github.com/INDIAPOST-gov/digipin), India Post's address code (`4P3 JK85 2C9`)
+- Places in India show their DIGIPIN, with a tap to copy it. It is worked out on the phone, so it needs no network
 - Voice search with the mic in the search bar. Say a place, or a kind of place ("coffee", "पेट्रोल पंप", "ATM near me")
 - "Explore nearby" categories (food, coffee, fuel, ATMs, pharmacies, hospitals, parking, EV charging, and more), an "Open now" filter, and "Search this area". It looks within 2 km, then 5 and 10 km if there is little (in India 25 and 50 km if there is nothing), whatever the zoom
 - Tap any point of interest on the map for details: address, opening hours with live open/closed status, phone, website, accessibility and amenity tags, and a Wikipedia photo and summary where one exists
@@ -235,7 +236,7 @@ js/
   roadchoice.js       comparing routes, roads to use or avoid, and keeping to them when rerouting
   roadtip.js          road tips and questions: the link format, the message, the Google Maps hand-off
   plainmap.js         the simple map for phones that can't draw the full one
-  geoloc.js, storage.js, pwa.js, net.js, format.js, geo.js, olc.js, openinghours.js, kinds.js
+  geoloc.js, storage.js, pwa.js, net.js, format.js, geo.js, olc.js, digipin.js, openinghours.js, kinds.js
   weather.js, parking.js, trip.js, startview.js, voicesearch.js  weather and air quality, parked car, arrival message, where to open, voice search
   i18n.js, i18n-hi.js  interface language: t() and the Hindi table
   live/               Disha Live, loaded when first opened: the camera catalogue, the map layer, the player, saved cameras

@@ -8,6 +8,8 @@ import { fetchIsochrone, MODES } from '../../routing.js';
 import { openStatus, weeklyTable } from '../../openinghours.js';
 import { kindInfo } from '../../kinds.js';
 import { encodeOLC } from '../../olc.js';
+import { digipinFor, formatDigipin } from '../../digipin.js';
+import { CONFIG } from '../../config.js';
 import { formatCoord, haversine, bboxOf } from '../../geo.js';
 import { fmtDistance } from '../../format.js';
 import { isSaved, savePlace, clearParking, on } from '../../storage.js';
@@ -160,7 +162,7 @@ export default function placeView(ctx, params) {
     return h('div', { class: 'kv' }, ...inner);
   }
 
-  const copyRow = (name, text, label, sub) => kv({ icon: name, main: text, sub, end: ic('copy', { size: 18 }), onClick: async () => { toast((await copyText(text)) ? t('{label} copied', { label }) : t('Could not copy')); } });
+  const copyRow = (name, text, label, sub, shown = text) => kv({ icon: name, main: shown, sub, end: ic('copy', { size: 18 }), onClick: async () => { toast((await copyText(text)) ? t('{label} copied', { label }) : t('Could not copy')); } });
 
   function hoursRow(info) {
     const parsed = info.hours;
@@ -221,6 +223,8 @@ export default function placeView(ctx, params) {
       if (info.email) rows.append(kv({ icon: 'mail', main: info.email, href: `mailto:${info.email}` }));
       if (info.operator && info.operator !== place.name) rows.append(kv({ icon: 'info', main: info.operator, sub: t('Operator') }));
     }
+    const digipin = digipinFor(place, CONFIG.places.area);
+    if (digipin) rows.append(copyRow('mail', digipin, t('DIGIPIN'), t("DIGIPIN, India Post's address code"), formatDigipin(digipin)));
     const olc = encodeOLC(place.lat, place.lon);
     rows.append(copyRow('crosshair', olc, t('Plus code'), t('Plus code')));
     rows.append(copyRow('mappin', formatCoord(place.lat, place.lon), t('Coordinates'), t('Latitude, longitude')));
@@ -271,6 +275,7 @@ export default function placeView(ctx, params) {
       const r = await reverseGeocode(place.lat, place.lon, { signal: ctl.signal });
       reversing = false;
       if (r.address) place = { ...place, address: r.address };
+      if (r.countryCode) place = { ...place, countryCode: r.countryCode };
       ctx.state.place = place;
     } catch (e) {
       reversing = false;

@@ -114,6 +114,28 @@ try {
       assert.ok(t.includes('Restaurants') && t.includes('Pharmacies'), t);
       assert.equal(await page.evaluate(() => document.getElementById('top').classList.contains('searching')), true);
     });
+    await step('a DIGIPIN opens its spot, on Enter too, and the card shows and copies the same code, with no network', async () => {
+      await context.grantPermissions(['geolocation', 'clipboard-read', 'clipboard-write']);
+      await page.route(/photon\.komoot|nominatim|overpass/, (r) => r.abort());
+      await page.fill('#q', 'digipin 4p3-jk8-c83m');
+      const row = page.locator('#suggest .item').first();
+      await row.waitFor();
+      assert.match(await row.innerText(), /4P3 JK8C 83M[\s\S]*Go to this DIGIPIN/);
+      await shot(page, '02a-digipin-search');
+      await page.press('#q', 'Enter');
+      const code = page.locator('#panel .kv', { hasText: 'DIGIPIN' });
+      await code.waitFor({ timeout: 5000 });
+      assert.match(await code.innerText(), /4P3 JK8C 83M/);
+      await page.evaluate(() => { document.getElementById('panel-scroll').scrollTop = 0; });
+      await code.click();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '4P3JK8C83M');
+      await shot(page, '02b-digipin-card');
+      await page.unroute(/photon\.komoot|nominatim|overpass/);
+      await page.goBack();
+      await settle(page, 400);
+      await page.click('#q');
+      await settle(page);
+    });
     await step('typing searches Photon near the map, results listed with distance', async () => {
       await page.fill('#q', 'cubbon');
       await page.locator('#suggest .item', { hasText: 'Cubbon Park' }).first().waitFor();
@@ -137,6 +159,7 @@ try {
       assert.ok(/well-known green space/.test(t), 'wikipedia summary missing');
       assert.ok(/Open|Closed/.test(t), 'no open/closed status');
       assert.ok(/[0-9A-Z]{8}\+[0-9A-Z]{2,3}/.test(t), 'no plus code');
+      assert.ok(/4P3 [2-9CFJKLMPT]{4} [2-9CFJKLMPT]{3}/.test(t), 'no DIGIPIN');
       assert.equal(await page.inputValue('#q'), 'Cubbon Park');
       assert.equal(await page.locator('.mk-pin:not(.sm)').count(), 1, 'selected-place pin');
       await shot(page, '03-place');
@@ -1453,7 +1476,7 @@ try {
 
     // English that is data and not interface: names from the fixtures, the services' own names and
     // units. Any other Latin word on screen in Hindi is a sentence that was never translated.
-    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|TomTom|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
+    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|TomTom|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b4P3 [2-9CFJKLMPT]{4} [2-9CFJKLMPT]{3}\b|\b\d+(?:st|nd|rd|th)\b/gi;
     const leftovers = (page, { skip = '' } = {}) => page.evaluate(([dataSrc, skipSel]) => {
       const data = new RegExp(dataSrc, 'gi');
       const out = new Set();
