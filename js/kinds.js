@@ -279,7 +279,7 @@ export const CATEGORIES = [
   { id: 'restaurants', label: 'Restaurants', icon: 'restaurant', group: 'food', sel: ['["amenity"~"^(restaurant|fast_food|food_court)$"]'], words: ['restaurant', 'restaurants', 'food', 'eat', 'dinner', 'lunch', 'dhaba', 'biryani', 'places to eat'] },
   { id: 'cafes', label: 'Coffee', icon: 'cafe', group: 'food', sel: ['["amenity"~"^(cafe|ice_cream)$"]', '["shop"="bakery"]'], words: ['cafe', 'cafes', 'coffee', 'coffee shop', 'tea', 'chai', 'bakery', 'bakeries'] },
   { id: 'fuel', label: 'Fuel', icon: 'fuel', group: 'auto', sel: ['["amenity"="fuel"]'], words: ['fuel', 'petrol', 'gas', 'diesel', 'pump', 'petrol pump', 'petrol station', 'gas station', 'cng'] },
-  { id: 'atm', label: 'ATMs', icon: 'card', group: 'service', sel: ['["amenity"="atm"]'], words: ['atm', 'atms', 'cash machine', 'cash'] },
+  { id: 'atm', label: 'ATMs', icon: 'card', group: 'service', sel: ['["amenity"="atm"]', '["amenity"="bank"]["atm"="yes"]'], words: ['atm', 'atms', 'cash machine', 'cash'] },
   { id: 'banks', label: 'Banks', icon: 'landmark', group: 'service', sel: ['["amenity"="bank"]'], words: ['bank', 'banks'] },
   { id: 'pharmacy', label: 'Pharmacies', icon: 'pill', group: 'medical', sel: ['["amenity"="pharmacy"]', '["shop"="chemist"]'], words: ['pharmacy', 'pharmacies', 'chemist', 'medical store', 'medicine', 'medicines'] },
   { id: 'hospital', label: 'Hospitals', icon: 'cross', group: 'medical', sel: ['["amenity"~"^(hospital|clinic)$"]'], words: ['hospital', 'hospitals', 'clinic', 'clinics', 'emergency', 'doctor', 'doctors'] },

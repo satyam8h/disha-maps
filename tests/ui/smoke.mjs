@@ -453,6 +453,18 @@ try {
       await page.goBack(); await settle(page, 400);
       assert.equal(await view(page), 'results');
     });
+    await step('zoomed in to one street, a category still looks 2 km around, and finding places does not offer "Search this area"', async () => {
+      const asked = [];
+      const note = (r) => { if (/overpass/.test(r.url())) asked.push(decodeURIComponent(r.postData() || '')); };
+      page.on('request', note);
+      await page.evaluate(() => { const m = window.__stub.maps[0]; m._zoom = 18.5; });
+      await page.locator('#chips .chip', { hasText: 'Coffee' }).click();
+      await page.locator('#panel .item').first().waitFor({ timeout: 9000 });
+      await settle(page, 1200);
+      page.off('request', note);
+      assert.match(asked[0], /around:2000,/);
+      assert.equal(await page.locator('.search-area').count(), 0);
+    });
     await step('moving the map offers "Search this area"', async () => {
       await page.evaluate(() => { const m = window.__stub.maps[0]; m._center = { lng: m._center.lng + 0.05, lat: m._center.lat + 0.03 }; m.fire('movestart', { originalEvent: {} }); m.fire('moveend', { originalEvent: {} }); });
       try { await page.locator('.search-area').waitFor({ state: 'visible', timeout: 3000 }); }
