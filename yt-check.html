@@ -1,0 +1,7 @@
+<!doctype html><meta name="referrer" content="strict-origin-when-cross-origin"><pre id="o" style="font:11px monospace;white-space:pre-wrap">working</pre><div id="p"></div>
+<script src="https://www.youtube.com/iframe_api"></script><script>
+const q=new URLSearchParams(location.search);const L=(q.get('v')||'').split(',').filter(Boolean).map(v=>({v})).concat((q.get('c')||'').split(',').filter(Boolean).map(c=>({c})));const out=[];
+function one(x){return new Promise(r=>{const d=document.createElement('iframe');d.width=240;d.height=135;d.allow='autoplay';d.id='f'+Math.random().toString(36).slice(2);d.src='https://www.youtube.com/embed/'+(x.v||('live_stream?channel='+x.c))+(x.v?'?':'&')+'enablejsapi=1&autoplay=1&mute=1&origin='+location.origin;document.getElementById('p').append(d);let err='',done=0;const fin=(p)=>{if(done)return;done=1;let g={},s,t,u;try{g=p.getVideoData()||{};s=p.getPlayerState();t=p.getCurrentTime();u=p.getDuration()}catch(e){}
+out.push([x.v||x.c,err?'ERROR '+err:'ok',g.isLive?'LIVE':'not live','state '+s,'t '+Math.round(t)+'/'+Math.round(u),g.video_id,g.author,g.title].join(' | '));document.getElementById('o').textContent=out.join('\n');d.remove();r()};
+const p=new YT.Player(d.id,{events:{onReady:()=>{try{p.mute();p.playVideo()}catch(e){}setTimeout(()=>fin(p),7000)},onError:e=>{err=e.data;setTimeout(()=>fin(p),500)}}});setTimeout(()=>fin(p),14000)})}
+window.onYouTubeIframeAPIReady=async()=>{for(let i=0;i<L.length;i+=5)await Promise.all(L.slice(i,i+5).map(one));document.getElementById('o').textContent+='\nALLDONE'}</script>

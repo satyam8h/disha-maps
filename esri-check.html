@@ -1,3 +1,0 @@
-<!doctype html><pre id="o">working</pre><script>
-const B='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
-(async()=>{const out=[];for(const t of ['19/222063/383094?blankTile=false','18/111031/191547?blankTile=false','19/218624/374617?blankTile=false','17/55515/95773?blankTile=false']){try{const r=await fetch(B+t);out.push(t+' -> '+r.status+' '+r.headers.get('content-type')+' '+(await r.blob()).size)}catch(e){out.push(t+' -> '+e)}}document.getElementById('o').textContent=out.join('\n')+'\ndone'})()</script>
