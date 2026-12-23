@@ -34,7 +34,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Share your arrival time while you drive (a message with the time and a link to where you are going), and at the end of a drive "I've parked here" or "Find parking nearby"
 - A simulated drive for trying navigation without moving
 
-**Disha Live: public cameras** (being tested on the `live` branch)
+**Disha Live: public cameras**
 - The Live button shows public cameras on the map: road and weather cameras that road agencies publish for everyone (Finland, London, California, Hong Kong, British Columbia) and official live streams picked by hand (such as temple darshan streams), from the catalogue at [disha-live-data](https://github.com/satyam8h/disha-live-data)
 - Zoomed out, a count per area; zoomed in, the cameras themselves, grouped where they crowd. Filter by video or photos
 - Each camera says what it gives (live video, a recent clip, or a photo that is replaced every few minutes) and when Disha last saw it working. A photo or a clip is never called live, and "LIVE" shows only once a stream plays as live
