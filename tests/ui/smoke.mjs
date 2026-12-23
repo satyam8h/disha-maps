@@ -1760,12 +1760,20 @@ try {
       await page.locator('#panel .notice.err button').click();
       await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
     });
-    await step('Overpass down: category search shows an error state, not an endless spinner', async () => {
+    await step('Overpass down: Photon finds the places', async () => {
       await page.goBack(); await settle(page, 300); await page.goBack(); await settle(page, 300);
-      state.fail.overpass = 10;
+      state.fail.overpass = 3;
+      await page.locator('#chips .chip', { hasText: 'Coffee' }).click();
+      await page.locator('#panel .item', { hasText: 'Third Wave Coffee' }).waitFor({ timeout: 15000 });
+    });
+    await step('Overpass and Photon down: an error with Try again, not "No matches"; Try again works', async () => {
+      state.fail.overpass = 10; state.fail.photon = 10;
       await page.locator('#chips .chip', { hasText: 'Fuel' }).click();
-      await page.waitForFunction(() => !document.querySelector('#panel .skel') && /No matches|Couldn|trouble|Try again|again/i.test(document.querySelector('#panel-scroll')?.innerText), null, { timeout: 15000 });
+      await page.waitForFunction(() => !document.querySelector('#panel .skel') && /Couldn't load places/.test(document.querySelector('#panel-scroll')?.innerText), null, { timeout: 15000 });
       await shot(page, '15-results-error');
+      state.fail.overpass = 0; state.fail.photon = 0;
+      await page.locator('#panel button', { hasText: 'Try again' }).click();
+      await page.locator('#panel .item', { hasText: 'Indian Oil' }).waitFor({ timeout: 9000 });
     });
     await step('map tiles failing: one message, and one tile failing over and over is not a new problem', async () => {
       const fail = (key) => page.evaluate((k) => window.__stub.maps[0].fire('error', { sourceId: 'openmaptiles', tile: { tileID: { key: k } }, error: new Error('Failed to fetch') }), key);

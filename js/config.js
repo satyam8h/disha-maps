@@ -73,6 +73,10 @@ export const CONFIG = {
     'https://overpass.kumi.systems/api/interpreter',
   ],
 
+  // Who answers "ATMs near me" (js/nearby.js), in this order. The next one is asked when the one before
+  // fails, or has not answered after `patienceMs`. One that failed goes last for `retryAfterMs`.
+  nearby: { providers: ['overpass', 'photon'], patienceMs: 8000, retryAfterMs: 2 * 60000 },
+
   // Photos and descriptions for landmarks.
   wikipedia: 'https://{lang}.wikipedia.org/api/rest_v1/page/summary/',
   wikidata: 'https://www.wikidata.org/w/api.php',
