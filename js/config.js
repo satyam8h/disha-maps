@@ -103,6 +103,9 @@ export const CONFIG = {
     // when such a stream is opened there.
     hlsjs: ['https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js', 'https://unpkg.com/hls.js@1/dist/hls.min.js'],
     report: 'https://github.com/satyam8h/disha-live-data/issues/new',
+    // Which Indian streams are on air now. Asking YouTube needs a key, so a small relay does it: see
+    // tools/onair/worker.js. Asked only while that list is on screen, at most every 3 minutes.
+    onair: { url: 'https://disha-onair.sellerscalpel.workers.dev/onair', refreshMs: 3 * 60 * 1000 },
   },
 
   // Politeness: minimum gap between requests to the same service, in milliseconds.

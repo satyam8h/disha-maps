@@ -172,6 +172,7 @@ export async function initApp() {
   };
   ctx.router.register('live', (c, p) => liveMod.liveView(c, p));
   ctx.router.register('camera', (c, p) => liveMod.cameraView(c, p));
+  ctx.router.register('onair', (c, p) => liveMod.onAirView(c, p));
   ctx.openLive = async () => {
     if (ctx.navActive) { toast(t('Camera views are off while you navigate.')); return; }
     try { await ensureLive(); } catch (e) { console.warn(e); toast(t('Couldn’t open live cameras. Check your connection.')); return; }
@@ -206,7 +207,7 @@ export async function initApp() {
     if (!['directions', 'tip', 'mark'].includes(name) && !ctx.navActive) ctx.setTopVisible(true);
     if (name !== 'place') ctx.state.place = null;
     liveMod?.onView(ctx, name);
-    $('#c-live').classList.toggle('on', name === 'live' || name === 'camera');
+    $('#c-live').classList.toggle('on', !!liveMod?.LIVE_VIEWS.has(name));
     ctx.panel.apply(true); // keep camera insets in step with the new snap
   };
 
@@ -484,7 +485,7 @@ export async function initApp() {
   // ---- controls ----
   $('#c-layers').addEventListener('click', () => openLayers(ctx));
   $('#c-live').addEventListener('click', () => {
-    if (ctx.router.viewName === 'live' || ctx.router.viewName === 'camera') ctx.router.home();
+    if (liveMod?.LIVE_VIEWS.has(ctx.router.viewName)) ctx.router.home();
     else ctx.openLive();
   });
   $('#c-zin').addEventListener('click', () => map.zoomBy(1));

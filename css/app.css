@@ -543,6 +543,13 @@ textarea.field { height: auto; min-height: 64px; padding: 10px 12px; font: inher
 
 .live-filter { margin: 2px 16px 8px; }
 .live-hint { margin: 6px 16px 12px; color: var(--text-2); font-size: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+/* On air now: the Indian streams that are live */
+.air-entry { margin-bottom: 6px; }
+.air-entry > .ico { color: var(--text-3); }
+.air-live { flex: none; padding: 3px 8px; border-radius: 6px; background: #d3343a; color: #fff; font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; }
+.air-row .item-sub { white-space: normal; }
+.air-row .air-place { color: var(--text-3); }
+.icon-btn.busy .ico { animation: spin 0.9s linear infinite; }
 .live-foot { margin-top: 6px; }
 .live-foot .notice .ico { color: var(--text-3); }
 .cam-badge.vid { background: #fbe3ec; color: #c2255c; }

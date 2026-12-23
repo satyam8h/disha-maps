@@ -39,6 +39,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - The Live button shows public cameras on the map: road and weather cameras that road agencies publish for everyone (Finland, London, California, Hong Kong, British Columbia) and official live streams picked by hand (such as temple darshan streams), from the catalogue at [disha-live-data](https://github.com/satyam8h/disha-live-data)
 - Zoomed out, a count per area; zoomed in, the cameras themselves, grouped where they crowd. Filter by video or photos
 - Each camera says what it gives (live video, a recent clip, or a photo that is replaced every few minutes) and when Disha last saw it working. A photo or a clip is never called live, and "LIVE" shows only once a stream plays as live. For a channel that starts a new video each day, Disha finds the one that is live now; if none is, it plays the latest recording and says so
+- "On air now in India" lists the Indian streams that are live at this moment, then those that start soon, then the rest with their usual hours. If Disha can't find out, it says so and calls nothing live
 - Video starts muted. Nothing plays while you navigate, and at driving speed a camera waits until you say you are not the one driving
 - Save cameras on this phone, share a link to one, get directions to it, report it or hide it. "Use less data" loads pictures and video only when you tap
 - Pictures and video load straight from each camera's owner. Disha copies, relays and records nothing
@@ -122,7 +123,7 @@ A phone can still stop a navigation app in extreme battery-saver modes. If guida
 
 ## Services and usage policies
 
-Everything the app talks to is listed in [`js/config.js`](js/config.js). Every request goes straight from your browser to the service, except live traffic, which goes through a small relay; Disha has no other server of its own. The app rate-limits itself per service.
+Everything the app talks to is listed in [`js/config.js`](js/config.js). Every request goes straight from your browser to the service, except live traffic and the on-air list, which go through small relays; Disha has no other server of its own. The app rate-limits itself per service.
 
 | Purpose | Default service | Notes |
 |---|---|---|
@@ -139,6 +140,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Live traffic | [TomTom](https://developer.tomtom.com/traffic-api) Traffic Flow, through a small relay (a Cloudflare Worker) | Only while someone has turned it on. The relay holds the key: see [Live traffic](#live-traffic). |
 | Weather and air quality | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, no key. The area is rounded to a 0.1 degree grid (about 11 km) before it is sent. Turn it off in Settings. |
 | Live camera list | [disha-live-data](https://github.com/satyam8h/disha-live-data) on GitHub Pages | Rebuilt every 3 hours from official camera lists. Only the 4° squares you look at are downloaded. |
+| What is on air now | [YouTube Data API](https://developers.google.com/youtube/v3), through a small relay (a Cloudflare Worker) | Only while the on-air list is open, at most every 3 minutes. The relay holds the key: the steps are at the top of [`tools/onair/worker.js`](tools/onair/worker.js). |
 | Camera pictures and video | Each camera's owner (road agencies, YouTube for official streams) | Loaded only when you open Live. Each source's licence and credit is shown with its cameras. hls.js (jsDelivr) is loaded only for a live stream on a browser that can't play it itself. |
 
 These are shared resources run by volunteers and small teams. If you expect real traffic, run your own tile, geocoding and routing servers, or use a commercial provider, and change the URLs in `js/config.js`. The routing code expects Valhalla's JSON API (with OSRM as the fallback shape); the search code expects Photon's GeoJSON.
@@ -207,6 +209,7 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 - Your language choice is a setting in `localStorage`; no language is requested from any server.
 - Your location is used on the device to draw the blue dot and compass. It leaves the device only inside the requests described above.
 - Disha Live: opening Live downloads the camera list for the area on screen from GitHub Pages; opening a camera loads its picture or video from that camera's owner (and a YouTube stream from YouTube's privacy-enhanced player), so they see your IP address. Saved and hidden cameras stay in `localStorage`. A report opens a prefilled GitHub form with the camera only.
+- The on-air list asks the relay one fixed question, the same for everyone. The relay runs on Cloudflare, which sees your IP address; YouTube does not. The relay's code keeps nothing about you.
 - "Clear all data" in Settings removes everything Disha stored.
 
 ## Project layout
@@ -237,7 +240,7 @@ android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
 world/                a small picture of the world and its seas, kept on the phone
 tests/                unit tests, a headless browser smoke test, and checks inside the real map engine
-tools/                stamp-sw.mjs: writes the app version into sw.js; world/: makes the files in world/; traffic/: the relay for live traffic
+tools/                stamp-sw.mjs: writes the app version into sw.js; world/: makes the files in world/; traffic/ and onair/: the relays for live traffic and for what is on air
 ```
 
 No framework, no bundler. Dynamic text is always inserted with `textContent`, because map data is untrusted.

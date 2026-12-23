@@ -54,6 +54,17 @@ export default function liveView(ctx) {
   const open = (rec) => live.open(rec);
   const openSaved = (c) => ctx.router.open('camera', { id: c.id, lat: c.lat, lon: c.lon });
 
+  // The way to the Indian streams that are on air. It shows how many are, once Disha has asked.
+  function onAirRow() {
+    const answer = live.onAir.current;
+    const n = answer ? [...answer.streams.values()].filter((s) => s.s === 'live').length : 0;
+    return h('button', { type: 'button', class: 'setting air-entry', onClick: () => ctx.router.open('onair', {}) },
+      h('span', { class: 'badge cam-badge vid' }, ic('live', { size: 18 })),
+      h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('On air now in India')),
+        h('div', { class: 's-sub' }, n ? tn(n, '{n} stream is live', '{n} streams are live') : t('See which temples are live'))),
+      ic('chev-right', { size: 20 }));
+  }
+
   function savedSection() {
     const saved = savedCameras();
     if (!saved.length) return null;
@@ -85,6 +96,7 @@ export default function liveView(ctx) {
     body.replaceChildren();
     const pick = pickSection();
     if (pick) body.append(pick);
+    if (state.mode !== 'error') body.append(onAirRow());
     if (state.mode === 'error') {
       sub.textContent = '';
       body.append(emptyState('warn', t('Couldn’t load the camera list'), t('Check your connection and try again.'),

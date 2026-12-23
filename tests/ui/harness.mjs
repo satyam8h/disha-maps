@@ -86,6 +86,7 @@ async function installMocks(context, state) {
       const cams = m && fx.liveCameras()[m[1]];
       return cams ? json({ build: 'test1', cell: m[1], cameras: cams }) : json({ error: 'not found' }, 404);
     }
+    if (host.startsWith('disha-onair.')) return state.onAirDown ? json({ error: 'limit' }, 503) : json(state.onAir || fx.onAir());
     if (host === 'cams.example' && url.pathname.endsWith('.mp4')) return route.fulfill({ status: 404, body: 'gone' });
     if (host === 'stream.example') return route.fulfill({ status: 404, headers: cors, body: '' });
     if (host === 'www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: fx.FAKE_YOUTUBE }); // answers like YouTube's player

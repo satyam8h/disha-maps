@@ -212,6 +212,17 @@ export function liveCameras() {
   };
 }
 
+// What the on-air relay answers for them (tools/onair/worker.js).
+export function onAir(now = Date.now()) {
+  const next = new Date(now); next.setHours(23, 59, 0, 0);
+  return { at: now - 60e3, streams: {
+    'yt:fx-temple': { s: 'live', v: 'Dr-7_xI1l8E', since: now - 9 * 3600e3 },
+    'yt:fx-chlive': { s: 'live', v: 'darshan-now', since: now - 1800e3 },
+    'yt:fx-chdone': { s: 'soon', next: next.getTime() },
+    'yt:fx-chshut': { s: 'off' },
+  } };
+}
+
 export function liveIndex() {
   const cells = {};
   for (const [key, cams] of Object.entries(liveCameras())) {

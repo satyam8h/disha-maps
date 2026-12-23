@@ -8,8 +8,10 @@ import { Catalog } from './catalog.js';
 import { LiveLayer } from './layer.js';
 import liveView from '../ui/views/live.js';
 import cameraView from '../ui/views/camera.js';
+import onAirView from '../ui/views/onair.js';
+import { OnAir } from './onair.js';
 
-export { liveView, cameraView };
+export { liveView, cameraView, onAirView };
 
 export function setupLive(ctx) {
   if (ctx.liveCtl) return ctx.liveCtl;
@@ -17,6 +19,7 @@ export function setupLive(ctx) {
   const catalog = new Catalog();
   const ctl = {
     catalog,
+    onAir: new OnAir(),
     layer: null,
     pick: null, // cameras sharing one spot, listed in the Live panel
     listen(fn) {
@@ -29,8 +32,10 @@ export function setupLive(ctx) {
     },
     openMany(recs) {
       ctl.pick = recs;
-      if (ctx.router.viewName === 'camera') ctx.router.back();
-      else for (const fn of listeners) fn(ctl.layer.lastState);
+      const { viewName, states } = ctx.router;
+      if (viewName === 'live') for (const fn of listeners) fn(ctl.layer.lastState);
+      else if (states[states.length - 2]?.name === 'live') ctx.router.back();
+      else ctx.router.open('live', {}, { replace: true });
     },
   };
   ctl.layer = new LiveLayer(ctx.map, catalog, {
@@ -42,11 +47,14 @@ export function setupLive(ctx) {
   return ctl;
 }
 
+/** The screens of Disha Live. */
+export const LIVE_VIEWS = new Set(['live', 'camera', 'onair']);
+
 /** Called for every view the app shows: the camera layer belongs to the Live screens only. */
 export function onView(ctx, name) {
   const ctl = ctx.liveCtl;
   if (!ctl) return;
-  if ((name === 'live' || name === 'camera') && !ctx.navActive) ctl.layer.enable();
+  if (LIVE_VIEWS.has(name) && !ctx.navActive) ctl.layer.enable();
   else {
     ctl.layer.disable();
     ctl.pick = null;

@@ -101,6 +101,19 @@ export class Catalog {
     return ok.flat();
   }
 
+  /**
+   * Every YouTube stream of one country. `box` [west, south, east, north] says which squares to look
+   * in. Rejects if none of them could be loaded.
+   */
+  async streamsOf(cc, [w, s, e, n]) {
+    await this.loadIndex();
+    const keys = Object.entries(this.index.cells).filter(([, c]) => c.v > 0 && c.lon >= w && c.lon <= e && c.lat >= s && c.lat <= n).map(([k]) => k);
+    const got = await Promise.allSettled(keys.map((k) => this.tile(k)));
+    const ok = got.filter((g) => g.status === 'fulfilled').flatMap((g) => g.value);
+    if (keys.length && !got.some((g) => g.status === 'fulfilled')) throw got[0].reason;
+    return ok.filter((c) => c.cc === cc && c.views[0]?.yt);
+  }
+
   /** One camera by id; the position says which square to look in. */
   async find(id, lat, lon) {
     if (this.byId.has(id)) return this.byId.get(id);
