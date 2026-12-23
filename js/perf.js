@@ -1,12 +1,15 @@
 // Keeps the map smooth on whatever phone it runs on. It watches how long frames take while the
 // map is moving; if they are consistently slow it lowers the drawing resolution and hides the 3D
 // buildings, one step at a time, and remembers the step for the next start. It never steps back
-// up by itself, so the map cannot flicker between settings.
+// up while in use, so the map cannot flicker between settings.
 import { getJSON, setJSON } from './storage.js';
 
 /** Highest pixel ratio the map draws at, per step. Phones often report 2.6 to 3.5. */
 export const PIXEL_CAPS = [2, 1.5, 1.25];
 export const MAX_LEVEL = PIXEL_CAPS.length - 1;
+/** Raise this when the map has become clearly faster: a phone that had to step down starts at full
+ *  quality once more, and steps down again only if it is still slow. */
+export const SPEED = 2;
 export const WINDOW = 90;      // frames judged together
 export const SLOW_MS = 28;     // average longer than this is under about 36 frames a second
 export const STALL_MS = 200;   // a longer gap is a pause (tab hidden, tiles stalled), not slowness
@@ -25,9 +28,9 @@ export function shouldDegrade(deltas, level) {
 
 export function loadPerf() {
   const p = getJSON('perf', {}) || {};
-  return { level: clampLevel(p.level), fps: !!p.fps };
+  return { level: p.speed === SPEED ? clampLevel(p.level) : 0, fps: !!p.fps };
 }
-export function savePerf(p) { setJSON('perf', { level: clampLevel(p.level), fps: !!p.fps }); }
+export function savePerf(p) { setJSON('perf', { level: clampLevel(p.level), fps: !!p.fps, speed: SPEED }); }
 
 /** Collects frame gaps while the map moves and hands over a full window at a time. */
 export class FrameSampler {

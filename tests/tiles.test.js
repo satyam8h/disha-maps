@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coarseLevels, keepCoarse, loadMore, drawInGaps, lookAhead, tilesInView, hasGap, isOnScreen, retryFailed } from '../js/tiles.js';
+import { coarseLevels, keepCoarse, loadMore, drawInGaps, lookAhead, tilesInView, hasGap, isOnScreen, isReady, retryFailed } from '../js/tiles.js';
 
 // A tile manager with the same few functions as the engine's, and nothing else. tests/engine runs
 // the same code inside the real engine.
@@ -237,6 +237,50 @@ test('a tile that is only held is not one the screen is missing', () => {
   assert.equal(isOnScreen({}, 'sat', 'x'), true, 'when nothing is held, everything counts');
   tm.load('0:14/11705/6832');
   assert.equal(hasGap(map, 'sat'), false, 'the coarse one is still on its way, and nobody sees a gap');
+});
+
+test('a new look: the tiles on screen are prepared first, and the held ones once those are done', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { tm, map } = withManager();
+  const prepared = [];
+  tm._inViewTiles.getAllIds = () => [...tm.all.keys()];
+  tm._inViewTiles.getTileById = (key) => tm.all.get(key);
+  tm._reloadTile = (key, state) => { tm.all.get(key).state = state; prepared.push(key); };
+  tm.reload = function reload() { for (const key of this._inViewTiles.getAllIds()) this._reloadTile(key, 'reloading'); };
+  Tile.prototype.hasData = function hasData() { return ['loaded', 'reloading'].includes(this.state); };
+  t.after(() => { Tile.prototype.hasData = function hasData() { return this.state === 'loaded'; }; });
+  keepCoarse(map, 'sat', [2, 5]);
+  tm.ideal = [at(7, 90, 50), at(7, 91, 50)];
+  tm.update();
+  assert.equal(isReady(map, 'sat'), false, 'nothing has arrived');
+  tm.load();
+  assert.equal(isReady(map, 'sat'), true);
+
+  tm.reload();
+  assert.deepEqual(prepared, ['0:7/90/50', '0:7/91/50']);
+  assert.equal(isReady(map, 'sat'), false, 'they still show the old look');
+  assert.equal(hasGap(map, 'sat'), false, 'but they are there');
+  t.mock.timers.tick(100);
+  tm.load('0:7/90/50');
+  t.mock.timers.tick(100);
+  assert.equal(prepared.length, 2, 'one is not ready yet');
+  tm.load('0:7/91/50');
+  assert.equal(isReady(map, 'sat'), true);
+  t.mock.timers.tick(100);
+  assert.deepEqual(prepared.slice(2), ['0:2/2/1', '0:5/22/12']);
+  assert.equal(isReady(map, 'sat'), true, 'nobody sees the held ones');
+
+  prepared.length = 0;
+  tm.load();
+  tm.reload(); tm.reload(); // two changes in a row
+  tm.load('0:7/90/50', '0:7/91/50');
+  t.mock.timers.tick(100);
+  assert.deepEqual(prepared.slice(4), ['0:2/2/1', '0:5/22/12'], 'the held ones once');
+  tm.load();
+  tm._removeTile('0:2/2/1');
+  prepared.length = 0;
+  tm.reload(true); // new data, not a new look: all at once, as the engine does it
+  assert.equal(prepared.length, 3);
 });
 
 test('an engine that looks different is left alone', () => {

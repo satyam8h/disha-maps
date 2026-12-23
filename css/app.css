@@ -87,6 +87,9 @@ a:hover { text-decoration: underline; }
 #app { position: fixed; inset: 0; overflow: hidden; --ph: 0px; }
 #map { position: absolute; inset: 0; background: var(--surface-2); }
 #map .maplibregl-canvas { outline: none; }
+/* The old look of the map, while the new one is prepared under it. */
+.map-before { position: absolute; left: 0; top: 0; pointer-events: none; transition: opacity 0.22s linear; }
+.map-before.out { opacity: 0; }
 
 /* ------------------------------------------------------------------ boot / fallback */
 #boot { position: absolute; inset: 0; z-index: 90; display: grid; place-items: center; background: var(--bg); transition: opacity 0.4s; }
@@ -185,7 +188,7 @@ a:hover { text-decoration: underline; }
 #app.sheet-drag #mapinfo { transition: none; }
 #app.navigating #mapinfo { left: calc(76px + var(--safe-l)); bottom: calc(var(--safe-b) + 90px); max-width: calc(100% - 146px); }
 #app.navigating #scale { display: none; }
-.attrib { font-size: 10px; color: var(--text-2); background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(6px); padding: 2px 8px; border-radius: 10px; line-height: 1.5; pointer-events: auto; }
+.attrib { font-size: 10px; color: var(--text-2); background: color-mix(in srgb, var(--surface) 88%, transparent); padding: 2px 8px; border-radius: 10px; line-height: 1.5; pointer-events: auto; }
 .attrib a { color: inherit; text-decoration: underline; text-decoration-color: transparent; }
 .attrib a:hover { text-decoration-color: currentColor; }
 .scale { font-size: 10.5px; font-weight: 600; color: var(--text); border: 2px solid var(--text); border-top: 0; padding: 0 5px 1px; background: color-mix(in srgb, var(--surface) 70%, transparent); border-radius: 0 0 3px 3px; line-height: 1.3; white-space: nowrap; }

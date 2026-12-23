@@ -133,6 +133,8 @@ These are shared resources run by volunteers and small teams. If you expect real
 
 MapLibre GL JS is loaded from jsDelivr (with an unpkg fallback): the current version, or version 5 for phones that cannot run it (no WebGL 2, or a browser from before 2022). To change a version, change it in `index.html`, `js/config.js` and `sw.js` (a test checks that they agree) and run `tests/engine` first. To remove the dependency, vendor the files into the repository and change the loader in `index.html`.
 
+The look of the map (theme, satellite, language, globe) is changed in place, never rebuilt, so the map does not go blank. For that, every look must have the same layers in the same order: `buildStyle()` in `js/mapstyle.js` may recolour or hide a layer, but not leave it out in one look only (a test checks this).
+
 ## Deep links
 
 | Link | Opens |

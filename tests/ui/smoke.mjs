@@ -295,9 +295,13 @@ try {
       await page.locator('#panel .segmented button', { hasText: 'Dark' }).click();
       await settle(page, 400);
       assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
-      assert.ok((await stubCalls(page, 'setStyle')) > before, 'map style not rebuilt');
+      assert.equal(await stubCalls(page, 'setStyle'), before, 'changed in place, not built again');
+      assert.equal(await page.evaluate(() => window.__stub.maps[0].getLayer('water').paint['fill-color']), '#122431');
+      assert.equal(await page.locator('.map-before').count(), 1, 'the old look stays on top while the new one is prepared');
+      await page.waitForFunction(() => !document.querySelector('.map-before'), null, { timeout: 3000 });
       assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), '#17181c');
-      // overlays must be back after the style swap
+      // overlays are still there, in their dark colours
+      assert.equal(await page.evaluate(() => window.__stub.maps[0].getLayer('d-route-casing').paint['line-color']), '#2a0f1b');
       await page.waitForFunction(() => window.__stub.maps[0].getLayer('d-route') && window.__stub.maps[0].hasImage('disha-route-arrow'), null, { timeout: 3000 });
       await shot(page, '08-settings-dark');
     });
@@ -340,7 +344,7 @@ try {
       await page.locator('#modal .layer-opt', { hasText: 'Satellite' }).click();
       await page.waitForFunction(() => document.getElementById('modal').hidden, null, { timeout: 3000 });
       await settle(page, 300);
-      assert.ok((await stubCalls(page, 'setStyle')) > before);
+      assert.equal(await stubCalls(page, 'setStyle'), before, 'changed in place');
       assert.ok(/Esri/.test(await text(page, '#attrib')));
       const vis = await page.evaluate(() => window.__stub.maps[0].getLayer('disha-imagery').layout.visibility);
       assert.equal(vis, 'visible');

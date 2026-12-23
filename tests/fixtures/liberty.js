@@ -114,6 +114,22 @@ label_country_3|symbol|place
 label_country_2|symbol|place
 label_country_1|symbol|place`;
 
+// The exact rules of a few layers that are drawn together (see TOGETHER in js/mapstyle.js).
+const onGround = ['match', ['get', 'brunnel'], ['bridge', 'tunnel'], false, true];
+const isClass = (c) => ['==', ['get', 'class'], c];
+const width = (...stops) => ({ 'line-width': ['interpolate', ['exponential', 1.2], ['zoom'], ...stops] });
+const round = { 'line-cap': 'round', 'line-join': 'round' };
+const RULES = {
+  road_motorway_link: () => ({ minzoom: 12, filter: ['all', onGround, isClass('motorway'), ['==', ['get', 'ramp'], 1]], layout: { ...round }, paint: width(12.5, 0, 13, 1.5, 14, 2.5, 20, 11.5) }),
+  road_link: () => ({ minzoom: 13, filter: ['all', onGround, ['==', ['get', 'ramp'], 1]], layout: { ...round }, paint: width(12.5, 0, 13, 1.5, 14, 2.5, 20, 11.5) }),
+  road_trunk_primary: () => ({ filter: ['all', onGround, isClass('primary')], layout: { 'line-join': 'round' }, paint: width(5, 0, 7, 1, 20, 18) }),
+  road_motorway: () => ({ minzoom: 5, filter: ['all', onGround, isClass('motorway')], layout: { ...round }, paint: width(5, 0, 7, 1, 20, 18) }),
+  ...Object.fromEntries(['rail', 'transit'].flatMap((c) => [['road', onGround], ['bridge', ['==', ['get', 'brunnel'], 'bridge']]].map(([where, there]) => [
+    `${where}_${c === 'rail' ? 'major' : 'transit'}_rail`, () => ({ filter: ['all', isClass(c), there], layout: {}, paint: width(14, 0.4, 15, 0.75, 20, 2) }),
+  ]))),
+  ...Object.fromEntries(['pitch', 'track', 'cemetery', 'hospital', 'school'].map((c) => [`landuse_${c}`, () => ({ filter: isClass(c), paint: { 'fill-color': c === 'hospital' ? '#fde' : '#dec' } })])),
+};
+
 export function libertyBase() {
   const layers = LIBERTY.split('\n').map((row) => {
     const [id, type, sl] = row.split('|');
@@ -124,6 +140,7 @@ export function libertyBase() {
     if (/shield/.test(id)) l.layout['text-field'] = ['to-string', ['get', 'ref']];
     if (id === 'water') l.paint['fill-color'] = 'rgb(158,189,255)';
     if (id === 'landuse_hospital') l.paint['fill-color'] = '#fde';
+    Object.assign(l, RULES[id]?.()); // where the exact rules matter to a test
     return l;
   });
   return {

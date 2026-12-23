@@ -283,6 +283,15 @@ for (engine of Object.keys(ENGINES)) for (const projection of ['mercator', 'glob
     assert.ok(seen.length > 0 && seen.every((c) => near(c, colour(12))), JSON.stringify(seen.slice(0, 4)));
     await page.evaluate(() => window.map.panBy([0, 0], { duration: 0 })); await page.waitForTimeout(400);
   });
+  await step('far away, where only the one tile of the whole world is there, that one stands in', async () => {
+    await openShapes({ projection }); await allLoaded(); await becomes(colour(14), 'sharp tile');
+    net.hold = 0;
+    for (const zoom of [14.5, 12.5, 11.2]) {
+      const seen = await page.evaluate((zoom) => { const stop = window.watch(); window.map.jumpTo({ center: [-60 - zoom, -10], zoom }); return new Promise((done) => setTimeout(() => done(stop()), 400)); }, zoom);
+      assert.ok(seen.length > 0 && seen.every((c) => near(c, colour(0))), `zoom ${zoom} ${JSON.stringify(seen.slice(0, 4))}`);
+    }
+    await openShapes({ projection }); await allLoaded(); net.hold = 0;
+  });
   await step('zooming out a long way always has something to draw', async () => {
     const seen = await page.evaluate(() => new Promise((done) => { const stop = window.watch(); window.map.once('moveend', () => done(stop())); window.map.easeTo({ zoom: 5.5, duration: 1200 }); }));
     assert.ok(seen.length > 3 && !seen.some((c) => near(c, NOTHING)), JSON.stringify(seen));
@@ -291,6 +300,60 @@ for (engine of Object.keys(ENGINES)) for (const projection of ['mercator', 'glob
   await step('afterwards everything is sharp again, with only the sharp labels', async () => {
     letGo(); await idle(); await becomes(colour(5), 'sharp tile'); await page.waitForTimeout(400);
     assert.deepEqual(await spots(), [5]);
+  });
+  const land = (paint) => [{ id: 'land', type: 'fill', source: 'shapes', 'source-layer': 'land', paint: { 'fill-antialias': false, 'fill-color': paint } }];
+  await step('a new look is changed in place: no download, never empty, first what is on screen', async () => {
+    await openShapes({ projection }); await allLoaded(); await becomes(colour(14), 'sharp tile');
+    net.log.length = 0;
+    const from = shapeStyle().layers, to = [...land(['rgb', 10, ['*', 10, ['get', 'z']], 200]), { ...from[1], layout: { ...from[1].layout, visibility: 'none' } }];
+    const { ok, seen, order, ready, all } = await page.evaluate(async ({ from, to }) => {
+      const { map, tiles } = window; const { changeLayers, restHidden } = await import('/js/mapstyle.js');
+      const tm = map.style.tileManagers.shapes, order = [];
+      restHidden(map);
+      map.on('sourcedata', (e) => { if (e.tile) order.push(tm.disha.onScreen.has(e.tile.tileID.key)); });
+      const stop = window.watch();
+      const ok = changeLayers(map, from, to); map.triggerRepaint();
+      await new Promise((r) => map.once('render', r));
+      const ready = [tiles.isReady(map, 'shapes')];
+      while (!tiles.isReady(map, 'shapes')) await new Promise((r) => setTimeout(r, 5));
+      ready.push(tiles.isReady(map, 'shapes'));
+      const all = tm._inViewTiles.getAllTiles().length;
+      const end = Date.now() + 8000; while (order.length < all && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+      map.triggerRepaint(); await new Promise((r) => map.once('render', r));
+      return { ok, seen: stop(), order, ready, all };
+    }, { from, to });
+    assert.equal(ok, true);
+    assert.deepEqual(ready, [false, true]);
+    assert.ok(seen.every((c) => near(c, colour(14)) || near(c, [10, 140, 200])), JSON.stringify(seen));
+    assert.ok(near(seen.at(-1), [10, 140, 200]));
+    assert.equal(order.length, all, 'each tile once');
+    assert.equal(order.lastIndexOf(true) < order.indexOf(false), true, `on screen first: ${order}`);
+    assert.deepEqual(net.log, []);
+    assert.deepEqual(await spots(), []);
+  });
+  await step('then the held tiles have the new look too, and hidden layers come back up to date', async () => {
+    const from = [...land(['rgb', 10, ['*', 10, ['get', 'z']], 200])];
+    net.hold = 0;
+    const seen = await page.evaluate(() => new Promise((done) => { const stop = window.watch(); window.map.once('moveend', () => done(stop())); window.map.easeTo({ zoom: 9.5, duration: 800 }); }));
+    assert.ok(seen.length > 3 && !seen.some((c) => near(c, NOTHING) || c[2] < 100), JSON.stringify(seen.slice(-4)));
+    letGo();
+    await page.evaluate(() => window.map.setLayoutProperty('land', 'visibility', 'none')); await becomes(NOTHING, 'hidden');
+    await page.evaluate(async (from) => { const { changeLayers } = await import('/js/mapstyle.js'); window.map.jumpTo({ zoom: 13.5 }); changeLayers(window.map, [{ ...from[0], layout: { visibility: 'none' } }], [{ ...from[0], paint: { 'fill-antialias': false, 'fill-color': '#0000fa' } }]); }, from);
+    await becomes([0, 0, 250], 'shown with a new colour');
+    // and the map comes to rest: a hidden layer must not keep it drawing for ever
+    await page.evaluate(() => window.map.setPaintProperty('spots', 'icon-opacity', 0.5));
+    await idle(); await page.waitForTimeout(700);
+    const frames = await page.evaluate(() => { let n = 0; window.map.on('render', () => { n++; }); return new Promise((r) => setTimeout(() => r(n), 500)); });
+    assert.ok(frames <= 1, `${frames} frames at rest`);
+  });
+  await step('the globe is switched on and off in place', async () => {
+    await openShapes({ projection }); await allLoaded(); await becomes(colour(14), 'sharp tile');
+    net.hold = 0; net.log.length = 0;
+    for (const type of ['globe', 'mercator', projection]) {
+      const seen = await page.evaluate(async (type) => { const stop = window.watch(); window.map.setProjection({ type }); await new Promise((r) => setTimeout(r, 700)); return stop(); }, type);
+      assert.ok(seen.every((c) => near(c, colour(14))), `${type} ${JSON.stringify(seen)}`);
+    }
+    letGo();
   });
   await step('no connection for a while: it all comes back, and nothing is left waiting that is not needed', async () => {
     await openShapes({ projection }); await idle();

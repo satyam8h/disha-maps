@@ -1,5 +1,5 @@
 // Builds the map style. It downloads OpenFreeMap's "Liberty" style (OpenMapTiles schema) and
-// restyles it in place: Disha's own light and dark palettes, a satellite hybrid, our coloured
+// restyles it: Disha's own light and dark palettes, a satellite hybrid, our coloured
 // POI badges, optional terrain shading, 3D buildings and a railway overlay.
 //
 // Everything keys off layer ids and source-layer names from Liberty. Layers that are not
@@ -106,8 +106,6 @@ function restyleLayer(layer, P, o, sat) {
   const paint = layer.paint;
   const hide = () => { layer.layout.visibility = 'none'; };
   const dark = o.theme === 'dark';
-
-  if (id === 'natural_earth' || id.startsWith('poi_') || id === 'park_outline') return hide();
 
   if (layer.type === 'background') { paint['background-color'] = sat ? '#08384f' : P.land; return; } // satellite: deep sea
 
@@ -216,6 +214,49 @@ function poiLayers(P, o, sat) {
   ];
 }
 
+// Layers that differ only in colour are drawn as one: every layer costs the phone time in every frame,
+// for each tile on screen. Within a line the order is the drawing order; it only matters where shapes
+// of one kind overlap (sorted: true), because roads come sorted by importance in the map data.
+const TOGETHER = [
+  { ids: ['landcover_wood', 'landcover_grass', 'landcover_ice'], sorted: true },
+  { ids: ['landuse_pitch', 'landuse_track', 'landuse_cemetery', 'landuse_hospital', 'landuse_school'], sorted: true },
+  { ids: ['road_motorway_link_casing', 'road_link_casing'] },
+  { ids: ['road_motorway_link', 'road_link'] },
+  { ids: ['bridge_motorway_link_casing', 'bridge_link_casing'] },
+  { ids: ['bridge_trunk_primary_casing', 'bridge_motorway_casing'] },
+  { ids: ['bridge_motorway_link', 'bridge_link'] },
+  { ids: ['bridge_trunk_primary', 'bridge_motorway'] },
+  { ids: ['tunnel_trunk_primary', 'tunnel_motorway'] },
+  ...['tunnel', 'road', 'bridge'].flatMap((where) => [
+    { ids: [`${where}_major_rail`, `${where}_transit_rail`] },
+    { ids: [`${where}_major_rail_hatching`, `${where}_transit_rail_hatching`] },
+  ]),
+];
+
+/** Draws each group of TOGETHER as one layer, in the place and with the id of its last one. A group
+ *  whose layers are not all there, or differ in more than colour, stays as it is. */
+function drawTogether(layers) {
+  for (const { ids, sorted } of TOGETHER) {
+    const group = ids.map((id) => layers.find((l) => l.id === id));
+    if (group.some((l) => !l)) continue;
+    const last = group.at(-1);
+    const own = [`${last.type}-color`, `${last.type}-opacity`];
+    const rest = (l) => JSON.stringify([l.type, l['source-layer'], l.maxzoom, Object.entries(l.layout).sort(), Object.entries(l.paint).filter(([k]) => !own.includes(k)).sort()]);
+    const plain = (l) => own.every((k) => !Array.isArray(l.paint[k])) && (own[0] in l.paint) === (own[0] in last.paint);
+    if (!group.every((l) => plain(l) && l.filter && rest(l) === rest(last))) continue;
+    const minzoom = Math.min(...group.map((l) => l.minzoom || 0));
+    const rules = group.map((l) => ((l.minzoom || 0) > minzoom ? ['all', ['>=', ['zoom'], l.minzoom], l.filter] : l.filter));
+    const pick = (values) => (values.every((v) => v === values[0]) ? values[0] : ['case', ...values.slice(0, -1).flatMap((v, i) => [group[i].filter, v]), values.at(-1)]);
+    last.filter = ['any', ...rules];
+    if (minzoom) last.minzoom = minzoom; else delete last.minzoom;
+    if (own[0] in last.paint) last.paint[own[0]] = pick(group.map((l) => l.paint[own[0]]));
+    const opacity = pick(group.map((l) => l.paint[own[1]] ?? 1));
+    if (opacity !== 1) last.paint[own[1]] = opacity;
+    if (sorted) last.layout[`${last.type}-sort-key`] = pick(group.map((l, i) => i));
+    for (const l of group) if (l !== last) layers.splice(layers.indexOf(l), 1);
+  }
+}
+
 /** The sea from the app shows below this zoom only: closer in, its coastline is too rough. The layer
  *  itself starts further in, so that it is loaded by the time the map is zoomed out this far. */
 export const SEA_MAXZOOM = 7;
@@ -284,8 +325,49 @@ export function buildStyle(base, options = {}) {
     layout: { visibility: o.rail ? 'visible' : 'none' }, paint: { 'raster-opacity': 0.85 },
   });
 
+  // Not part of any look of ours. (The two street casings are for a kind of road the map data lacks.)
+  const never = (id) => /^(natural_earth|park_outline|poi_.*|(tunnel|bridge)_street_casing)$/.test(id);
+  style.layers = layers.filter((l) => !never(l.id));
+  drawTogether(style.layers);
+
+  // Colours change at once. The map itself fades from one look to the next: see MapView._freeze().
+  style.transition = { duration: 0, delay: 0 };
   if (o.globe) style.projection = { type: 'globe' };
   return style;
+}
+
+/**
+ * Turn the layers of one look into those of another, on a map that shows the first.
+ * @returns false if they are not the same layers, and nothing was changed
+ */
+export function changeLayers(map, from, to) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const fixed = ({ paint, layout, ...rest }) => rest;
+  if (from.length !== to.length || !from.every((l, i) => same(fixed(l), fixed(to[i])))) return false;
+  from.forEach((old, i) => {
+    const { id, paint = {}, layout = {} } = to[i];
+    const set = (before = {}, after, change) => {
+      for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) if (!same(before[k], after[k])) change(k, after[k]);
+    };
+    set(old.paint, paint, (k, v) => map.setPaintProperty(id, k, v, { validate: false }));
+    set(old.layout, layout, (k, v) => map.setLayoutProperty(id, k, k === 'visibility' ? v || 'visible' : v, { validate: false }));
+  });
+  return true;
+}
+
+/** MapLibre works out the colours and sizes of every layer in every frame, also of hidden ones. Spare it
+ *  that: a hidden layer is brought up to date as soon as it is shown. */
+export function restHidden(map) {
+  for (const layer of Object.values(map.style?._layers || {})) {
+    const { recalculate } = layer;
+    if (['recalculate', 'isHidden', 'hasTransition'].some((m) => typeof layer[m] !== 'function')) continue;
+    let once = false;
+    layer.recalculate = function rested(now, ...rest) {
+      if (once && this.isHidden(now.zoom) && !this.hasTransition()) return;
+      once = true;
+      recalculate.call(this, now, ...rest);
+    };
+  }
 }
 
 /** Id of the first label layer, so custom overlays (routes, isochrones) can sit beneath labels. */

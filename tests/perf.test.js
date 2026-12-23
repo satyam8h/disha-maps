@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pixelRatioFor, shouldDegrade, meanFrameMs, FrameSampler, WINDOW, clampLevel, MAX_LEVEL } from '../js/perf.js';
+import { pixelRatioFor, shouldDegrade, meanFrameMs, FrameSampler, WINDOW, clampLevel, MAX_LEVEL, loadPerf, savePerf } from '../js/perf.js';
+import { setJSON } from '../js/storage.js';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
@@ -14,6 +15,13 @@ test('pixel ratio is capped by step and never below 1', () => {
   assert.equal(pixelRatioFor(3, 2), 1.25);
   assert.equal(pixelRatioFor(undefined, 0), 1);
   assert.equal(pixelRatioFor(0.5, 0), 1);
+});
+
+test('the step is remembered, but a map that became faster starts at full quality again', () => {
+  savePerf({ level: 2, fps: true });
+  assert.deepEqual(loadPerf(), { level: 2, fps: true });
+  setJSON('perf', { level: 2, fps: true }); // saved by a version before the map became faster
+  assert.deepEqual(loadPerf(), { level: 0, fps: true });
 });
 
 test('levels are clamped, including bad stored values', () => {

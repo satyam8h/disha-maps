@@ -61,8 +61,31 @@ export function keepCoarse(map, source, levels, { light = levels, quick = levels
   if (tm.disha) return true;
   const own = tm.disha = { levels: [...levels].sort((a, b) => a - b), light, quick, ahead: [], around: [], onScreen: new Set() };
   if (shapes) holdShapes(tm, own); else holdPictures(tm, own);
+  screenFirst(tm, own);
   refresh(tm); // the engine may have picked its tiles already
   return true;
+}
+
+/** After a change of the map's look all loaded tiles have to be prepared again. Asked for together, they
+ *  are also ready together. So first only the ones on screen, and then those that are only held. */
+function screenFirst(tm, own) {
+  const { reload, _inViewTiles: tiles } = tm;
+  if (typeof reload !== 'function' || typeof tm._reloadTile !== 'function' || typeof tiles?.getAllIds !== 'function') return;
+  let timer = 0;
+  tm.reload = function reloadScreenFirst(...args) {
+    const ids = tiles.getAllIds();
+    const first = ids.filter((id) => own.onScreen.has(id));
+    if (args[0] || args[1] || !first.length || first.length === ids.length) return reload.apply(this, args);
+    const rest = () => {
+      if (first.some((id) => tiles.getTileById(id)?.state === 'reloading')) { timer = setTimeout(rest, 30); return; }
+      for (const id of ids) if (!first.includes(id) && tiles.getTileById(id)?.state !== 'errored') tm._reloadTile(id, 'reloading');
+    };
+    clearTimeout(timer);
+    timer = setTimeout(rest, 30);
+    const { getAllIds } = tiles;
+    tiles.getAllIds = () => first;
+    try { return reload.apply(this, args); } finally { tiles.getAllIds = getAllIds; }
+  };
 }
 
 function holdPictures(tm, own) {
@@ -186,6 +209,14 @@ function holdShapes(tm, own) {
     // The engine picks the tiles to show: the sharp ones, and for each that is missing the best
     // loaded one around it.
     const keep = retain.call(this, view, zoom);
+    // It looks at most ten levels up for that, which can miss the only one there is: the whole world.
+    for (const id of view) {
+      if (here(id)?.hasData()) continue;
+      const shows = Object.values(keep).filter((k) => here(k)?.hasData());
+      const covered = shows.some((k) => id.isChildOf(k)) || shows.reduce((sum, k) => sum + (k.isChildOf(id) ? 4 ** (id.overscaledZ - k.overscaledZ) : 0), 0) >= 1;
+      const best = covered ? null : above(id).find((c) => here(c)?.hasData());
+      if (best) keep[best.key] = best;
+    }
     own.onScreen = new Set(view.map((id) => id.key));
     for (const tile of hidden.values()) delete tile.upload;
     hidden.clear();
@@ -291,6 +322,12 @@ export function hasGap(map, source) {
   if (!missing.length) return false;
   const loaded = tiles.filter((t) => t.hasData()).map((t) => t.tileID);
   return missing.some((t) => !loaded.some((id) => t.tileID.isChildOf(id)));
+}
+
+/** Is everything the screen shows of this source there, and prepared for the current look of the map? */
+export function isReady(map, source) {
+  const tiles = manager(map, source)?._inViewTiles?.getAllTiles?.() || [];
+  return !hasGap(map, source) && !tiles.some((t) => t.state === 'reloading' && isOnScreen(map, source, t.tileID.key));
 }
 
 /** Does the screen need this tile itself? Not so for one that is only held or loaded ahead. */

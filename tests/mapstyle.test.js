@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStyle, labelAnchor, SEA_MAXZOOM } from '../js/mapstyle.js';
+import { buildStyle, changeLayers, restHidden, labelAnchor, SEA_MAXZOOM } from '../js/mapstyle.js';
 import { CONFIG } from '../js/config.js';
 import { poiImages, OMT_CLASS_TO_KIND, KINDS } from '../js/kinds.js';
 import { libertyBase as base } from './fixtures/liberty.js';
@@ -15,6 +15,67 @@ test('every variant yields a coherent style', () => {
     for (const l of s.layers) if (l.source) assert.ok(s.sources[l.source], `${l.id} -> ${l.source}`);
     JSON.stringify(s);
   }
+});
+
+const LOOKS = [{}, { theme: 'dark' }, { basemap: 'satellite' }, { theme: 'dark', basemap: 'satellite' }, { lang: 'en' }, { lang: 'local', rail: true, hillshade: true, buildings3d: false }, { globe: true }];
+
+test('layers that differ only in colour are drawn as one, by the same rules', () => {
+  const b = base();
+  const m = byId(buildStyle(b, {}));
+  const of = (id) => b.layers.find((l) => l.id === id);
+  const link = m.road_link;
+  assert.equal(m.road_motorway_link, undefined);
+  assert.deepEqual(link.filter, ['any', of('road_motorway_link').filter, ['all', ['>=', ['zoom'], 13], of('road_link').filter]], 'each still from its own zoom on');
+  assert.equal(link.minzoom, 12);
+  assert.deepEqual(link.paint['line-color'], ['case', of('road_motorway_link').filter, '#f7e6c4', '#ffffff']);
+  assert.deepEqual(link.paint['line-width'], of('road_link').paint['line-width']);
+  assert.equal(m.road_major_rail, undefined);
+  assert.equal(m.road_transit_rail.paint['line-color'], '#b8b3a7', 'one colour needs no rule');
+  assert.equal(m.landuse_school.layout['fill-sort-key'].at(-1), 4, 'overlapping areas keep their order');
+  // different line ends show where lines are see-through, so these stay apart
+  assert.ok(m.road_trunk_primary && m.road_motorway);
+});
+
+test('a group stays apart if its layers differ in more than colour, or one is missing', () => {
+  const b = base();
+  b.layers.find((l) => l.id === 'road_link').paint['line-width'] = 3;
+  b.layers = b.layers.filter((l) => l.id !== 'bridge_major_rail');
+  const m = byId(buildStyle(b, {}));
+  assert.ok(m.road_link && m.road_motorway_link);
+  assert.ok(m.bridge_transit_rail);
+  assert.deepEqual(m.bridge_transit_rail.filter, b.layers.find((l) => l.id === 'bridge_transit_rail').filter);
+});
+
+test('every look has the same layers, so any can be turned into any other in place', () => {
+  for (const from of LOOKS) for (const to of LOOKS) {
+    const a = buildStyle(base(), from), b = buildStyle(base(), to);
+    const shown = Object.fromEntries(JSON.parse(JSON.stringify(a.layers)).map((l) => [l.id, l]));
+    const map = {
+      setPaintProperty: (id, k, v) => { if (v === undefined) delete shown[id].paint[k]; else shown[id].paint[k] = v; },
+      setLayoutProperty: (id, k, v) => { shown[id].layout ||= {}; if (v === undefined) delete shown[id].layout[k]; else shown[id].layout[k] = v; },
+    };
+    assert.equal(changeLayers(map, a.layers, b.layers), true);
+    const plain = (l) => ({ ...l, layout: { visibility: 'visible', ...l.layout } });
+    assert.deepEqual(Object.values(shown).map(plain), b.layers.map(plain), `${JSON.stringify(from)} to ${JSON.stringify(to)}`);
+  }
+});
+
+test('other layers cannot be changed in place, and then nothing is touched', () => {
+  const a = buildStyle(base(), {}).layers, b = buildStyle(base(), { theme: 'dark' }).layers;
+  const map = { setPaintProperty: assert.fail, setLayoutProperty: assert.fail };
+  assert.equal(changeLayers(map, a, b.slice(1)), false);
+  assert.equal(changeLayers(map, a, b.map((l) => (l.id === 'water' ? { ...l, filter: ['==', 1, 1] } : l))), false);
+});
+
+test('hidden layers are not worked out in every frame, but are up to date when shown', () => {
+  const layer = { hidden: true, fading: false, seen: [], recalculate(p) { this.seen.push(p.zoom); }, isHidden() { return this.hidden; }, hasTransition() { return this.fading; } };
+  restHidden({ style: { _layers: { layer, odd: {} } } });
+  for (const zoom of [1, 2, 3]) layer.recalculate({ zoom });
+  assert.deepEqual(layer.seen, [1], 'once, because the engine reads the result');
+  layer.fading = true; layer.recalculate({ zoom: 4 }); layer.fading = false; layer.recalculate({ zoom: 5 });
+  layer.hidden = false; layer.recalculate({ zoom: 6 }); layer.recalculate({ zoom: 7 });
+  assert.deepEqual(layer.seen, [1, 4, 6, 7]);
+  restHidden({}); // an engine that looks different inside
 });
 
 test('the base style is never mutated', () => {
@@ -34,13 +95,13 @@ test('light and dark use their own palettes', () => {
   assert.equal(l.road_motorway_casing.paint['line-color'], '#c4a46a');
   assert.equal(l.bridge_secondary_tertiary.paint['line-color'], '#ffffff');
   assert.equal(l.tunnel_minor.paint['line-opacity'], 0.55);
-  assert.notEqual(d.landuse_hospital.paint['fill-color'], '#fde'); // unknown colours get darkened
+  assert.ok(!JSON.stringify([l.landuse_school, d.landuse_school]).includes('#fde')); // the base style's own colours are gone
 });
 
-test('Liberty POIs and shaded relief are hidden, ours are added in their place', () => {
+test('Liberty POIs and shaded relief are gone, ours are added in their place', () => {
   const s = buildStyle(base(), { theme: 'light' });
   const m = byId(s);
-  for (const id of ['poi_r20', 'poi_r7', 'poi_r1', 'poi_transit', 'natural_earth']) assert.equal(m[id].layout.visibility, 'none', id);
+  for (const id of ['poi_r20', 'poi_r7', 'poi_r1', 'poi_transit', 'natural_earth', 'park_outline']) assert.equal(m[id], undefined, id);
   const ids = s.layers.map((l) => l.id);
   assert.deepEqual(ids.filter((i) => i.startsWith('disha-poi')), ['disha-poi-major', 'disha-poi', 'disha-poi-bus']);
   assert.ok(ids.indexOf('disha-poi-major') < ids.indexOf('highway-name-path'));

@@ -457,7 +457,11 @@ export async function initApp() {
   tiltBtn.addEventListener('click', () => map.toggleTilt());
   const needle = $('#c-compass .needle');
   const compassBtn = $('#c-compass');
+  let turned = '';
   map.on('rotate', ({ bearing, pitch }) => {
+    const now = `${bearing},${pitch > 3}`;
+    if (now === turned) return; // most moves neither turn nor tilt the map
+    turned = now;
     const tilted = pitch > 3;
     tiltBtn.firstElementChild.textContent = tilted ? '2D' : '3D';
     tiltBtn.classList.toggle('on', tilted);

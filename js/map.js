@@ -2,26 +2,27 @@
 // basemap, route lines, search-result pins, the selected-place pin, the "you are here" puck,
 // reachable-area polygons and the measuring tool.
 //
-// Overlays are GeoJSON sources plus layers that are re-created every time the style is rebuilt
-// (theme, satellite and so on), from state kept here. DOM markers are not part of the style, so
-// they survive a rebuild untouched.
+// Overlays are GeoJSON sources plus layers, drawn from state kept here. Changing the look of the map
+// (theme, satellite, language, globe) changes the layers in place: see setStyleOptions(). DOM markers
+// are not part of the style at all.
 
 import { CONFIG } from './config.js';
 import { getJSON } from './net.js';
-import { buildStyle, labelAnchor, FALLBACK_STYLE } from './mapstyle.js';
+import { buildStyle, changeLayers, restHidden, labelAnchor, FALLBACK_STYLE } from './mapstyle.js';
 import { GROUP_COLORS, KINDS, OMT_CLASS_TO_KIND, kindInfo, labelFor, poiImages } from './kinds.js';
 import { makeBadge, makeRouteArrow, icon } from './ui/icons.js';
 import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, snapToRoute, pointAlong, sliceLine, fitCamera } from './geo.js';
 import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
-import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, retryFailed } from './tiles.js';
+import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed } from './tiles.js';
 import { loadPerf, savePerf, pixelRatioFor, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const RETRY_MS = 2000; // first wait before asking again for a tile that failed; it doubles from there
 const RETRY_MAX_MS = 60000;
 const FLIGHT_MS = 1400; // a far flight takes at least this long: time to load where it is going
+const FROZEN_MS = 1500; // the longest the old look stays while the new one is prepared
 const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus'];
 const LABEL_LAYERS = ['label_city_capital', 'label_city', 'label_town', 'label_village', 'label_other', 'label_state', 'label_country_1', 'label_country_2', 'label_country_3', 'airport'];
 const LABEL_KIND = { label_city_capital: 'city', label_city: 'city', label_town: 'town', label_village: 'village', label_other: 'suburb', label_state: 'state', label_country_1: 'country', label_country_2: 'country', label_country_3: 'country', airport: 'airport' };
@@ -32,6 +33,9 @@ function routePalette(theme, satellite) {
   if (theme === 'dark') return { sel: '#ff5c9a', selCasing: '#2a0f1b', alt: '#85837e', altCasing: '#2a2927', done: '#6e6c68', ref: '#f2a93b' };
   return { sel: '#b4145a', selCasing: '#ffffff', alt: '#b5b0a6', altCasing: '#ffffff', done: '#c9a9b8', ref: '#a15c00' };
 }
+
+/** Is there nothing to draw in this overlay? */
+const isEmpty = (data) => !data || (data.type === 'FeatureCollection' && !data.features.length);
 
 const lineWidth = (a, b, c, d) => ['interpolate', ['linear'], ['zoom'], 5, a, 11, b, 15, c, 19, d];
 
@@ -102,6 +106,7 @@ export class MapView extends Emitter {
     let style;
     if (this.base) style = buildStyle(this.base, this.opts);
     else { style = FALLBACK_STYLE; this.degraded = true; }
+    this.look = style; // what the map is drawn with now
 
     const options = {
       container: this.container,
@@ -257,6 +262,7 @@ export class MapView extends Emitter {
     this._applyPerfLayers();
     this._ensureImages();
     this._addOverlays();
+    restHidden(this.map);
     this._applyTerrain();
     this._renderAll();
     this.emit('style');
@@ -281,8 +287,6 @@ export class MapView extends Emitter {
 
   _addOverlays() {
     const map = this.map;
-    const sat = this.opts.basemap === 'satellite';
-    const C = routePalette(this.opts.theme, sat);
     const sources = {
       'd-route-ref': { type: 'geojson', data: EMPTY },
       'd-route-alt': { type: 'geojson', data: EMPTY },
@@ -293,23 +297,32 @@ export class MapView extends Emitter {
     };
     for (const [id, def] of Object.entries(sources)) if (!map.getSource(id)) map.addSource(id, def);
     const before = this._before();
-    const add = (layer) => { if (!map.getLayer(layer.id)) map.addLayer(layer, before); };
+    for (const layer of this._overlays()) if (!map.getLayer(layer.id)) map.addLayer(layer, before);
+  }
+
+  /** The layers of all overlays, bottom to top. One with nothing in it is hidden: even an empty layer
+   *  costs time in every frame. */
+  _overlays({ theme, basemap } = this.opts) {
+    const C = routePalette(theme, basemap === 'satellite');
+    const layers = [];
     const round = { 'line-join': 'round', 'line-cap': 'round' };
 
-    add({ id: 'd-acc-fill', type: 'fill', source: 'd-acc', paint: { 'fill-color': '#1a6df0', 'fill-opacity': 0.12 } });
-    add({ id: 'd-iso-fill', type: 'fill', source: 'd-iso', paint: { 'fill-color': ['get', '_c'], 'fill-opacity': 0.2 } });
-    add({ id: 'd-iso-line', type: 'line', source: 'd-iso', layout: round, paint: { 'line-color': ['get', '_c'], 'line-width': 2.2, 'line-opacity': 0.95 } });
-    add({ id: 'd-route-ref', type: 'line', source: 'd-route-ref', layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': C.ref, 'line-width': lineWidth(2.5, 4, 6, 8), 'line-dasharray': [1.4, 1.1], 'line-opacity': 0.9 } });
-    add({ id: 'd-route-alt-casing', type: 'line', source: 'd-route-alt', layout: round, paint: { 'line-color': C.altCasing, 'line-width': lineWidth(3, 6, 10, 15) } });
-    add({ id: 'd-route-alt', type: 'line', source: 'd-route-alt', layout: round, paint: { 'line-color': C.alt, 'line-width': lineWidth(1.8, 3.6, 6.4, 10) } });
-    add({ id: 'd-route-casing', type: 'line', source: 'd-route', layout: round, paint: { 'line-color': C.selCasing, 'line-width': lineWidth(5, 8, 12, 18) } });
-    add({ id: 'd-route', type: 'line', source: 'd-route', layout: round, paint: { 'line-gradient': this._gradient(this.progress, C), 'line-width': lineWidth(3, 5.4, 8, 12) } });
-    add({
+    layers.push({ id: 'd-acc-fill', type: 'fill', source: 'd-acc', paint: { 'fill-color': '#1a6df0', 'fill-opacity': 0.12 } });
+    layers.push({ id: 'd-iso-fill', type: 'fill', source: 'd-iso', paint: { 'fill-color': ['get', '_c'], 'fill-opacity': 0.2 } });
+    layers.push({ id: 'd-iso-line', type: 'line', source: 'd-iso', layout: round, paint: { 'line-color': ['get', '_c'], 'line-width': 2.2, 'line-opacity': 0.95 } });
+    layers.push({ id: 'd-route-ref', type: 'line', source: 'd-route-ref', layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': C.ref, 'line-width': lineWidth(2.5, 4, 6, 8), 'line-dasharray': [1.4, 1.1], 'line-opacity': 0.9 } });
+    layers.push({ id: 'd-route-alt-casing', type: 'line', source: 'd-route-alt', layout: round, paint: { 'line-color': C.altCasing, 'line-width': lineWidth(3, 6, 10, 15) } });
+    layers.push({ id: 'd-route-alt', type: 'line', source: 'd-route-alt', layout: round, paint: { 'line-color': C.alt, 'line-width': lineWidth(1.8, 3.6, 6.4, 10) } });
+    layers.push({ id: 'd-route-casing', type: 'line', source: 'd-route', layout: round, paint: { 'line-color': C.selCasing, 'line-width': lineWidth(5, 8, 12, 18) } });
+    layers.push({ id: 'd-route', type: 'line', source: 'd-route', layout: round, paint: { 'line-gradient': this._gradient(this.progress, C), 'line-width': lineWidth(3, 5.4, 8, 12) } });
+    layers.push({
       id: 'd-route-arrows', type: 'symbol', source: 'd-route',
       layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'icon-image': 'disha-route-arrow', 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.4, 18, 0.7], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true },
       paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.95] },
     });
-    add({ id: 'd-measure-line', type: 'line', source: 'd-measure', layout: round, filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#e8590c', 'line-width': 3.5, 'line-dasharray': [1.5, 1.2] } });
+    layers.push({ id: 'd-measure-line', type: 'line', source: 'd-measure', layout: round, filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#e8590c', 'line-width': 3.5, 'line-dasharray': [1.5, 1.2] } });
+    for (const l of layers) l.layout = { ...l.layout, visibility: isEmpty(this.data[l.source]) ? 'none' : 'visible' };
+    return layers;
   }
 
   _gradient(p, C = routePalette(this.opts.theme, this.opts.basemap === 'satellite')) {
@@ -318,10 +331,14 @@ export class MapView extends Emitter {
   }
 
   _setData(id, fc) {
+    const shown = !isEmpty(this.data[id]);
     this.data[id] = fc;
     if (!this.styleReady) return;
     const src = this.map.getSource(id);
-    if (src) src.setData(fc);
+    if (!src) return;
+    src.setData(fc);
+    if (shown === !isEmpty(fc)) return;
+    for (const l of this._overlays()) if (l.source === id && this.map.getLayer(l.id)) this.map.setLayoutProperty(l.id, 'visibility', l.layout.visibility);
   }
 
   _renderAll() {
@@ -339,25 +356,59 @@ export class MapView extends Emitter {
     } catch { /* terrain source not ready yet */ }
   }
 
-  /** Change theme, basemap, language or layers. Cheap toggles are applied in place. */
+  /**
+   * Change theme, basemap, language or layers. The map keeps its tiles and is changed in place, so it
+   * never goes blank. The tiles have to be prepared again for a new look, though, one after another;
+   * meanwhile a picture of the old look stays on top.
+   */
   setStyleOptions(partial) {
     const prev = this.opts;
-    const next = { ...prev, ...partial };
-    this.opts = next;
-    if (this.degraded) return;
-    const rebuild = ['theme', 'basemap', 'lang', 'globe'].some((k) => prev[k] !== next[k]);
-    if (rebuild) {
-      this.styleReady = false;
-      this.map.setStyle(buildStyle(this.base, next), { diff: false });
+    const next = this.opts = { ...prev, ...partial };
+    const changed = (...keys) => keys.some((k) => prev[k] !== next[k]);
+    if (this.degraded || !changed(...Object.keys(next))) return;
+    if (changed('buildings3d')) this.buildingsForced = next.buildings3d;
+    const before = this.look;
+    this.look = buildStyle(this.base, next);
+    if (changed('theme', 'basemap', 'lang', 'globe')) this._freeze();
+    if (!this.styleReady || this.plain || !changeLayers(this.map, before.layers, this.look.layers)) {
+      this.styleReady = false; // the map is still starting, or a simple one: from the beginning
+      this.map.setStyle(this.look, { diff: false });
       return;
     }
+    changeLayers(this.map, this._overlays(prev), this._overlays());
+    if (changed('globe')) this.map.setProjection(this.look.projection || { type: 'mercator' });
+    if (changed('terrain3d')) this._applyTerrain();
+    this._applyPerfLayers();
+  }
+
+  /** Leave a picture of the map as it looks now on top of it, until the new look is ready or the map moves. */
+  _freeze() {
     const map = this.map;
-    const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
-    const sat = next.basemap === 'satellite';
-    if (prev.hillshade !== next.hillshade) vis('disha-hillshade', next.hillshade && !sat);
-    if (prev.rail !== next.rail) vis('disha-rail', next.rail);
-    if (prev.buildings3d !== next.buildings3d && !sat) { this.buildingsForced = next.buildings3d; vis('building-3d', next.buildings3d); }
-    if (prev.terrain3d !== next.terrain3d) this._applyTerrain();
+    if (this.frozen) { this.frozen.again(); return; }
+    if (!this.styleReady || this.plain || !map.redraw || map.isMoving() || document.hidden) return;
+    const canvas = map.getCanvas();
+    const picture = h('canvas', { class: 'map-before', width: canvas.width, height: canvas.height, style: { width: canvas.style.width, height: canvas.style.height } });
+    map.redraw(); // what is drawn can only be copied right after drawing it
+    picture.getContext('2d').drawImage(canvas, 0, 0);
+    canvas.after(picture);
+
+    let drawn = false, since = 0;
+    const lift = (fade) => {
+      clearInterval(timer);
+      for (const [event, does] of Object.entries(on)) map.off(event, does);
+      this.frozen = null;
+      if (fade) picture.classList.add('out');
+      setTimeout(() => { picture.width = 0; picture.remove(); }, fade ? 260 : 0);
+    };
+    const drop = () => lift(false); // it would no longer lie on the right spot
+    const on = { render: () => { drawn = true; }, movestart: drop, resize: drop };
+    for (const [event, does] of Object.entries(on)) map.on(event, does);
+    const timer = setInterval(() => {
+      const sources = [CONFIG.streets.source, ...(this.opts.basemap === 'satellite' ? ['disha-imagery'] : [])];
+      if ((drawn && sources.every((id) => isReady(map, id))) || performance.now() - since > FROZEN_MS) lift(true);
+    }, 50);
+    this.frozen = { again() { drawn = false; since = performance.now(); } };
+    this.frozen.again();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -771,7 +822,7 @@ export class MapView extends Emitter {
     if (!el || !this.map) return;
     const lat = this.map.getCenter().lat;
     const z = this.map.getZoom();
-    if (z < 2) { el.hidden = true; return; }
+    if (z < 2) { this.scale = ''; el.hidden = true; return; }
     const mpp = metersPerPixel(lat, z);
     const maxPx = 96;
     const maxM = mpp * maxPx;
@@ -785,8 +836,11 @@ export class MapView extends Emitter {
       meters = n;
       label = n >= 1000 ? t('{n} km', { n: n / 1000 }) : t('{n} m', { n });
     }
+    const width = `${Math.round(meters / mpp) + 12}px`;
+    if (this.scale === label + width) return; // this runs in every frame: leave the page alone
+    this.scale = label + width;
     el.hidden = false;
-    el.style.width = `${Math.round(meters / mpp) + 12}px`;
+    el.style.width = width;
     el.textContent = label;
   }
 

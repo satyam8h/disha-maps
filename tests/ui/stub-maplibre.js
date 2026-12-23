@@ -199,6 +199,9 @@
       this.fire('movestart', ev);
       setTimeout(() => { this._refresh(); this.fire('move', ev); this.fire('moveend', ev); }, 0);
     }
+    isMoving() { return false; }
+    redraw() { note('redraw'); return this; }
+    setProjection(p) { note('setProjection', p.type); }
     easeTo(o) { note('easeTo', o && o.duration); this._move(o); return this; }
     flyTo(o) { note('flyTo'); this._move(o); return this; }
     jumpTo(o) { note('jumpTo'); this._move(o); return this; }
@@ -244,6 +247,7 @@
       if (this._raf) return;
       this._raf = requestAnimationFrame(() => {
         this._raf = 0;
+        this.fire('render');
         const ctx = this._canvas.getContext('2d');
         if (!ctx) return;
         const dpr = window.devicePixelRatio || 1;
