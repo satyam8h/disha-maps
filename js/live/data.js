@@ -162,6 +162,7 @@ export function youtubeStatus(s) {
     case 'live':
     case 'blocked': return { tone: 'ok', text: t('Live now') };
     case 'recording': return { tone: 'warn', text: t('Not live right now. This is the latest recording.') };
+    case 'scheduled': return { tone: 'warn', text: t('Not live yet. The next stream is scheduled.') };
     case 'failed': return { tone: 'bad', text: t('YouTube couldn’t show this stream here.') };
     default: return null;
   }

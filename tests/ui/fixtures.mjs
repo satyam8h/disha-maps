@@ -176,15 +176,15 @@ export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 
 const LIVE_NOW = () => Math.round(Date.now() / 1000);
 // A stand-in for YouTube's player page: the same messages, with made-up videos. A channel's list
-// depends on its id: ...Live has its live video second, ...Done only recordings, ...Shut nothing playable.
+// depends on its id: ...Live has its live video third, after a scheduled one, ...Done recordings and a scheduled one, ...Shut nothing playable.
 export const FAKE_YOUTUBE = `<!doctype html><title>player</title><body style="background:#000;color:#fff">YouTube player <b id="v"></b><script>
 const list = new URLSearchParams(location.search).get('list') || '';
-const vids = !list ? [['fixed', true]] : /Live/.test(list) ? [['path', false], ['darshan', true], ['old', false]] : /Done/.test(list) ? [['last', false], ['older', false]] : [['x', null], ['y', null]];
+const vids = !list ? [['fixed', true]] : /Live/.test(list) ? [['path', false], ['soon1', 'soon'], ['darshan', true], ['old', false]] : /Done/.test(list) ? [['last', false], ['soon2', 'soon'], ['older', false]] : [['x', null], ['y', null]];
 let at = 0, parentOrigin = '*';
 const send = (event, info) => parent.postMessage(JSON.stringify({ event, info, id: 'disha', channel: 'widget' }), parentOrigin);
 const show = () => { const [id, live] = vids[at]; document.getElementById('v').textContent = id;
   send('infoDelivery', { playlist: list ? vids.map((v) => v[0]) : null, playlistIndex: at, videoData: { video_id: id, isLive: false }, duration: 0 });
-  setTimeout(() => live === null ? send('onError', 150) : send('infoDelivery', { videoData: { video_id: id, isLive: live }, duration: 100 }), 60); };
+  setTimeout(() => live === null ? send('onError', 150) : send('infoDelivery', { videoData: { video_id: id, isLive: !!live, isManifestless: live === true }, duration: live === 'soon' ? 0 : 100 }), 60); };
 let on = false;
 addEventListener('message', (e) => { let m; try { m = JSON.parse(e.data); } catch { return; }
   if (m.event === 'listening' && !on) { on = true; show(); }
