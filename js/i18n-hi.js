@@ -676,7 +676,7 @@ export default {
   " · Tiles ": " · टाइल ",
   " · Search ": " · खोज ",
   " · Routing ": " · रूटिंग ",
-  ") · Satellite © Esri, Maxar · Rendering ": ") · सैटेलाइट © Esri, Maxar · रेंडरिंग ",
+  ") · Satellite © Esri, Maxar, NASA · Rendering ": ") · सैटेलाइट © Esri, Maxar, NASA · रेंडरिंग ",
   "km/h": "किमी/घं",
   "mph": "मील/घं",
   "The map couldn't be loaded. Check your internet connection and try again.": "नक्शा लोड नहीं हो सका। अपना इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें।",

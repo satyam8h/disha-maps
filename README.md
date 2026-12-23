@@ -11,6 +11,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Map**
 - Vector map (OpenFreeMap / OpenMapTiles) with light and dark themes, automatic or manual
 - Satellite imagery, terrain shading, 3D terrain, 3D buildings, railway lines, globe view
+- Satellite and the globe go from coarse to sharp, so moving into a new place shows a blurred picture first and never empty squares. A small world that comes with the app is always there, even with no connection
 - Tilt, rotate, compass, scale bar, zoom buttons on desktop
 - "My location" with four modes: off, free, follow, follow with heading. It opens where you are: with location allowed the map starts at your position; on a first visit a card asks once, and nothing is requested until you tap it
 - Temperature and air-quality (US AQI) chips for the middle of the map, with a details card; turn them off in Settings
@@ -55,7 +56,7 @@ Be clear-eyed about these before comparing it with Google Maps or Apple Maps:
 - **A web page cannot navigate in the background.** Most mobile browsers pause GPS updates and speech when the screen locks or the tab is hidden. Disha asks the browser to keep the screen on during navigation; for long drives, keep the phone unlocked and Disha in front.
 - **Compass heading and voice quality depend on your browser and device.**
 - **A phone that can't draw the full map** (no WebGL) gets a simple one: routes, places and your position on a plain background, with no streets. Directions still lists every step.
-- **Not offline maps.** The service worker caches the app and recently seen tiles, not whole regions.
+- **Not offline maps.** The service worker keeps the app, a small picture of the whole world and recently seen map tiles, not whole regions. Satellite pictures are left to the browser's own short-term cache, as Esri's terms ask.
 - **Shared community servers.** The default search, routing and data services are free public servers with no uptime guarantee. See [Services and usage policies](#services-and-usage-policies).
 
 ## Run it locally
@@ -123,6 +124,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Points of interest and place details | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
 | Landmark photos and summaries | Wikipedia REST API and Wikidata | Read-only, light use. |
 | Satellite imagery | Esri World Imagery | **Esri's terms apply.** Fine for development and personal use; for a public or commercial site, check their terms or swap in a provider you are licensed to use. |
+| World picture and sea under the map | None: files in [`world/`](world/README.md) | From NASA's Blue Marble and Natural Earth, public domain. |
 | Terrain | AWS Terrain Tiles (Terrarium) | Public dataset. |
 | Railway overlay | [OpenRailwayMap](https://www.openrailwaymap.org) | Light use. |
 | Weather and air quality | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, no key. The area is rounded to a 0.1 degree grid (about 11 km) before it is sent. Turn it off in Settings. |
@@ -190,6 +192,7 @@ js/
   main.js, app.js     start-up and wiring (map, panel, controls, links)
   config.js           services, limits, defaults
   map.js, mapstyle.js MapLibre wrapper, camera fitting, style patching
+  tiles.js            loading tiles from coarse to sharp, ahead of a flight, and again after a failure
   search.js, places.js  geocoding, place details, link building
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine
   routelock.js        keeping a chosen road in a share link, and checking it when the link opens
@@ -204,8 +207,9 @@ js/
 android/              Android app (WebView wrapper) built by GitHub Actions
 android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
-tests/                unit tests and a headless browser smoke test
-tools/                stamp-sw.mjs: writes the app version into sw.js
+world/                a small picture of the world and its seas, kept on the phone
+tests/                unit tests, a headless browser smoke test, and checks inside the real map engine
+tools/                stamp-sw.mjs: writes the app version into sw.js; world/: makes the files in world/
 ```
 
 No framework, no bundler. Dynamic text is always inserted with `textContent`, because map data is untrusted.
@@ -226,6 +230,14 @@ node tests/ui/smoke.mjs      # needs Playwright and Chrome; set CHROME_PATH if C
 
 It drives the real UI through search, places, directions, navigation, shared roads, road choices, road tips (asking, marking, sending, opening and using one), saving, parking, weather, voice search, the Android hooks, settings, the Hindi interface (including a scan for any English left on each screen, and a 320 px wide phone) and layout checks on phone and desktop sizes. To stay deterministic it swaps MapLibre for a small stub and mocks every online service, so it verifies logic, flows and layout, not how the real map renders and not how the live services behave. Screenshots are written to `$SHOTS` (default `./screenshots`).
 
+`js/tiles.js` hooks into parts of MapLibre that are not public, so it has a test of its own inside the real engine:
+
+```bash
+node tests/engine/tiles.mjs  # the same needs, plus the engine: from the CDN, or MAPLIBRE_JS=path/to/maplibre-gl.js
+```
+
+Run it first when changing the MapLibre version. It uses plain coloured tiles from no server, and checks what is drawn on the flat map and on the globe: coarse tiles while sharp ones load, sharp ones after, no blur over places already seen, the end of a flight loaded early, and recovery after a lost connection.
+
 ## Adding or fixing a language
 
 Every sentence in the code is written in English and passed through `t()` (`js/i18n.js`), so English is the source and needs no table. `js/i18n-hi.js` maps each English sentence to Hindi; `{name}` marks a value filled in when the text is drawn and must appear in the translation too. A sentence with no entry shows in English.
@@ -244,4 +256,4 @@ Issues and pull requests are welcome. Please keep the app dependency-free and ke
 
 Disha's own code is released under the [MIT License](LICENSE).
 
-Built with [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Tiles and style by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema. Satellite imagery © Esri, Maxar, Earthstar Geographics. Terrain © Mapzen, Tilezen, SRTM, USGS. Railway overlay © OpenRailwayMap. Search by Photon (Komoot) and Nominatim; routing by Valhalla and OSRM on FOSSGIS servers. Place photos and summaries from Wikipedia and Wikidata.
+Built with [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Tiles and style by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema. Satellite imagery © Esri, Maxar, Earthstar Geographics. Terrain © Mapzen, Tilezen, SRTM, USGS. Railway overlay © OpenRailwayMap. World picture based on NASA's Blue Marble: Next Generation; coarse seas and lakes made with Natural Earth. Search by Photon (Komoot) and Nominatim; routing by Valhalla and OSRM on FOSSGIS servers. Place photos and summaries from Wikipedia and Wikidata.

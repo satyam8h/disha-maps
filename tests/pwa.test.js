@@ -36,6 +36,34 @@ test('every app module is in the precache list (otherwise it breaks offline)', (
   for (const f of ['index.html', 'manifest.webmanifest', 'css/app.css']) assert.ok(listed.has(f), `${f} missing`);
 });
 
+test('the world files in the list are exactly the ones in world/, and match the map settings', async () => {
+  const src = swSource.match(/const range = [\s\S]*?const WORLD_FILES = [\s\S]*?;\n/)[0];
+  const listed = [...vm.runInNewContext(`${src}; WORLD_FILES`)].sort();
+  const real = walk(path.join(root, 'world')).filter((f) => !f.endsWith('.md')).sort();
+  assert.deepEqual(listed, real);
+  const { CONFIG } = await import('../js/config.js');
+  for (const { path: p, maxzoom } of [CONFIG.world.satellite, CONFIG.world.sea]) {
+    const [, dir, ext] = p.match(/^world\/([a-z]+)\/\{z\}\/\{x\}\/\{y\}\.([a-z]+)$/);
+    const zooms = real.filter((f) => f.startsWith(`world/${dir}/`) && f.endsWith(`.${ext}`)).map((f) => +f.split('/')[2]);
+    assert.equal(Math.max(...zooms), maxzoom);
+    assert.equal(zooms.length, [...Array(maxzoom + 1).keys()].reduce((n, z) => n + 4 ** z, 0), 'no tile missing');
+  }
+  const bytes = real.reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0);
+  assert.ok(bytes < 400 * 1024, `the world is ${Math.round(bytes / 1024)} KB; every phone downloads all of it`);
+});
+
+test('an app update keeps the saved world', () => {
+  assert.match(swSource, /const WORLD = 'disha-world-\d+';/, 'its own number, not VERSION');
+  assert.match(swSource, /const keep = new Set\(\[[^\]]*\bWORLD\b[^\]]*\]\)/);
+});
+
+test('satellite pictures go straight to the browser: not stored by the app, and cancelled when swiped past', async () => {
+  const { CONFIG } = await import('../js/config.js');
+  const hosts = vm.runInNewContext(swSource.match(/const TILE_HOSTS = (new Set\(\[[\s\S]*?\]\));/)[1]);
+  assert.ok(hosts.has('tiles.openfreemap.org'));
+  for (const t of CONFIG.imagery.tiles) assert.ok(!hosts.has(new URL(t.replace(/[{}]/g, '')).hostname));
+});
+
 test('manifest is valid and its icons exist', () => {
   const man = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
   assert.equal(man.display, 'standalone');

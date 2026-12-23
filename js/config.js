@@ -19,6 +19,14 @@ export const CONFIG = {
     tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
     maxzoom: 19,
     attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+    // Coarser pictures of the same places, kept loaded behind the sharp ones (js/tiles.js).
+    coarse: [5, 8, 11, 14],
+  },
+  // The whole world in a few small files that come with the app (see world/README.md). They are the
+  // bottom of the map: what shows where nothing else has arrived yet.
+  world: {
+    satellite: { path: 'world/sat/{z}/{x}/{y}.webp', maxzoom: 2, attribution: 'World picture: NASA Blue Marble' },
+    sea: { path: 'world/sea/{z}/{x}/{y}.pbf', maxzoom: 1, attribution: 'Natural Earth' },
   },
   terrain: {
     tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],

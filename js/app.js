@@ -141,7 +141,7 @@ export async function initApp() {
   attrib.append(link('https://openfreemap.org', 'OpenFreeMap'), ' ', link('https://openmaptiles.org/', '© OpenMapTiles'), ' Data from ', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'));
   const refreshAttrib = () => {
     attrib.querySelectorAll('.extra').forEach((n) => n.remove());
-    if (getSettings().basemap === 'satellite') attrib.append(h('span', { class: 'extra' }, ' · Imagery © Esri, Maxar'));
+    if (getSettings().basemap === 'satellite') attrib.append(h('span', { class: 'extra' }, ' · Imagery © Esri, Maxar · NASA'));
     if (getSettings().hillshade || getSettings().terrain3d) attrib.append(h('span', { class: 'extra' }, ' · Terrain © Mapzen, USGS'));
     if (getSettings().rail) attrib.append(h('span', { class: 'extra' }, ' · © OpenRailwayMap'));
   };

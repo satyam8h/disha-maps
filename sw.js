@@ -5,23 +5,33 @@
 //   (tools/stamp-sw.mjs writes it), so a changed app means a changed sw.js: the phone notices,
 //   saves the whole new set in the background, and uses it from the next open.
 // - The map library from the CDN is kept, since it never changes for a given version.
+// - The small picture of the world in world/ is saved for good, so there is always a map to see.
 // - Map tiles, fonts and the style you have already looked at are kept (up to a limit), so
 //   places you viewed recently still draw offline. Areas you never opened will not.
+// - Satellite pictures are left to the browser. Esri allows only its normal, temporary caching. It
+//   also saves data: a tile that goes through here is downloaded to the end even when the map has
+//   already cancelled it, and a long flight over satellite cancels most of what it asks for.
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'hfb72397b3b';
+const VERSION = 'h0c4efb5599';
 const SHELL = `disha-shell-${VERSION}`;
 const MAPFILES = `disha-map-${VERSION}`;
 const TILES = `disha-tiles-${VERSION}`;
 const MAX_TILES = 700;
+// The world picture and sea shape from world/. They change so rarely that they have a number of
+// their own instead of VERSION: an app update keeps them. Raise it when the files change.
+const WORLD = 'disha-world-1';
+const range = (n) => [...Array(n).keys()];
+const WORLD_FILES = [['sat', 2, 'webp'], ['sea', 1, 'pbf']].flatMap(([dir, maxzoom, ext]) => range(maxzoom + 1).flatMap((z) => range(2 ** z)
+  .flatMap((x) => range(2 ** z).map((y) => `world/${dir}/${z}/${x}/${y}.${ext}`))));
 
 // Keep in step with the real files: tests/pwa.test.js fails if this list goes stale.
 const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'js/main.js', 'js/app.js', 'js/pwa.js', 'js/config.js', 'js/net.js', 'js/geo.js', 'js/format.js', 'js/olc.js',
-  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
+  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/tiles.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
   'js/search.js', 'js/places.js', 'js/parking.js', 'js/weather.js', 'js/startview.js',
   'js/perf.js', 'js/voicesearch.js', 'js/trip.js', 'js/i18n.js', 'js/i18n-hi.js', 'js/instructions.js', 'js/routing.js', 'js/routelock.js', 'js/roadchoice.js', 'js/roadtip.js', 'js/plainmap.js', 'js/navigation.js',
   'js/ui/dom.js', 'js/ui/icons.js', 'js/ui/sheet.js', 'js/ui/router.js', 'js/ui/parts.js', 'js/ui/dialogs.js',
@@ -35,7 +45,7 @@ const MAPLIBRE = [
   'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css',
 ];
 
-const TILE_HOSTS = new Set(['tiles.openfreemap.org', 'server.arcgisonline.com', 's3.amazonaws.com', 'tiles.openrailwaymap.org', 'a.tiles.openrailwaymap.org', 'b.tiles.openrailwaymap.org', 'c.tiles.openrailwaymap.org', 'elevation-tiles-prod.s3.amazonaws.com']);
+const TILE_HOSTS = new Set(['tiles.openfreemap.org', 's3.amazonaws.com', 'tiles.openrailwaymap.org', 'a.tiles.openrailwaymap.org', 'b.tiles.openrailwaymap.org', 'c.tiles.openrailwaymap.org', 'elevation-tiles-prod.s3.amazonaws.com']);
 const LIB_HOSTS = new Set(['cdn.jsdelivr.net', 'unpkg.com']);
 
 self.addEventListener('install', (event) => {
@@ -50,13 +60,16 @@ self.addEventListener('install', (event) => {
     // The CDN copy is best effort: if it is unreachable now, it is cached the first time it loads.
     const libs = await caches.open(MAPFILES);
     await Promise.allSettled(MAPLIBRE.map((u) => libs.add(u)));
+    // So is the world: a file that is missing now is saved the first time the map asks for it.
+    const world = await caches.open(WORLD);
+    await Promise.allSettled(WORLD_FILES.map(async (f) => { if (!(await world.match(f))) await world.add(f); }));
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = new Set([SHELL, MAPFILES, TILES]);
+    const keep = new Set([SHELL, MAPFILES, TILES, WORLD]);
     for (const name of await caches.keys()) if (name.startsWith('disha-') && !keep.has(name)) await caches.delete(name);
     await self.clients.claim();
   })());
@@ -122,7 +135,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin) {
     if (url.pathname.endsWith('/sw.js')) return;
-    event.respondWith(appFile(request));
+    event.respondWith(url.pathname.includes('/world/') ? cacheFirst(request, WORLD) : appFile(request));
   } else if (LIB_HOSTS.has(url.hostname)) {
     event.respondWith(cacheFirst(request, MAPFILES));
   } else if (TILE_HOSTS.has(url.hostname)) {

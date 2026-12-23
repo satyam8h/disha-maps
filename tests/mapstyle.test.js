@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStyle, labelAnchor } from '../js/mapstyle.js';
+import { buildStyle, labelAnchor, SEA_MAXZOOM } from '../js/mapstyle.js';
+import { CONFIG } from '../js/config.js';
 import { poiImages, OMT_CLASS_TO_KIND, KINDS } from '../js/kinds.js';
 import { libertyBase as base } from './fixtures/liberty.js';
 
@@ -94,4 +95,29 @@ test('label language options rewrite text-field only for name labels', () => {
 test('labelAnchor finds the first label layer, below which overlays are inserted', () => {
   const s = buildStyle(base(), { rail: true });
   assert.equal(labelAnchor(s.layers), 'waterway_line_label');
+});
+
+test('the world from the app lies at the very bottom: a picture for satellite, the sea for the map', () => {
+  for (const [basemap, shown, hidden] of [['satellite', 'disha-world', 'disha-sea'], ['map', 'disha-sea', 'disha-world']]) {
+    const s = buildStyle(base(), { basemap });
+    const m = byId(s);
+    assert.deepEqual(s.layers.slice(0, 4).map((l) => l.id), ['background', 'disha-sea', 'disha-world', 'disha-imagery']);
+    assert.equal(m[shown].layout.visibility, 'visible');
+    assert.equal(m[hidden].layout.visibility, 'none');
+  }
+});
+
+test('the sea from the app has the colour of the real one, and only shows far out', () => {
+  for (const theme of ['light', 'dark']) {
+    const m = byId(buildStyle(base(), { theme }));
+    assert.equal(m['disha-sea'].paint['fill-color'], m.water.paint['fill-color']);
+    assert.deepEqual(m['disha-sea'].paint['fill-opacity'], ['step', ['zoom'], 1, SEA_MAXZOOM, 0]);
+    assert.ok(m['disha-sea'].maxzoom > SEA_MAXZOOM, 'loaded a little before it is needed');
+  }
+});
+
+test('world files have full addresses, because the map loads them from a worker', () => {
+  const s = buildStyle(base(), {});
+  for (const id of ['disha-world', 'disha-sea']) assert.match(s.sources[id].tiles[0], /^https?:\/\/[^{}]+\/world\/[a-z]+\/\{z\}\/\{x\}\/\{y\}\.[a-z]+$/);
+  assert.equal(s.sources['disha-world'].maxzoom, CONFIG.world.satellite.maxzoom);
 });

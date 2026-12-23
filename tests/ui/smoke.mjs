@@ -344,11 +344,14 @@ try {
       assert.ok(/Esri/.test(await text(page, '#attrib')));
       const vis = await page.evaluate(() => window.__stub.maps[0].getLayer('disha-imagery').layout.visibility);
       assert.equal(vis, 'visible');
+      assert.ok(/NASA/.test(await text(page, '#attrib')), 'the world picture under it is credited too');
+      assert.equal(await page.evaluate(() => window.__stub.maps[0].getLayer('disha-world').layout.visibility), 'visible');
       await shot(page, '10-satellite');
       await page.click('#c-layers');
       await page.locator('#modal .layer-opt', { hasText: 'Default' }).click();
       await settle(page, 400);
-      assert.ok(!/Esri/.test(await text(page, '#attrib')));
+      assert.ok(!/Esri|NASA/.test(await text(page, '#attrib')));
+      assert.equal(await page.evaluate(() => window.__stub.maps[0].getLayer('disha-world').layout.visibility), 'none');
     });
     await step('no console errors', async () => assert.deepEqual(errors, []));
     await context.close();
@@ -1291,7 +1294,7 @@ try {
 
     // English that is data and not interface: names from the fixtures, the services' own names and
     // units. Any other Latin word on screen in Hindi is a sentence that was never translated.
-    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
+    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
     const leftovers = (page, { skip = '' } = {}) => page.evaluate(([dataSrc, skipSel]) => {
       const data = new RegExp(dataSrc, 'gi');
       const out = new Set();
@@ -1720,6 +1723,14 @@ try {
       await page.locator('#chips .chip', { hasText: 'Fuel' }).click();
       await page.waitForFunction(() => !document.querySelector('#panel .skel') && /No matches|Couldn|trouble|Try again|again/i.test(document.querySelector('#panel-scroll')?.innerText), null, { timeout: 15000 });
       await shot(page, '15-results-error');
+    });
+    await step('map tiles failing: one message, and one tile failing over and over is not a new problem', async () => {
+      const fail = (key) => page.evaluate((k) => window.__stub.maps[0].fire('error', { sourceId: 'openmaptiles', tile: { tileID: { key: k } }, error: new Error('Failed to fetch') }), key);
+      const messages = () => page.locator('#toasts .toast', { hasText: 'trouble loading the map' }).count();
+      for (let i = 0; i < 12; i++) await fail('a');
+      assert.equal(await messages(), 0);
+      for (const key of ['b', 'c', 'd']) await fail(key);
+      assert.equal(await messages(), 1);
     });
     await step('no uncaught errors while services were failing', async () => {
       const bad = errors.filter((e) => /^pageerror/.test(e));

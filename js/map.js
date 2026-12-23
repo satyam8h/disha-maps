@@ -15,9 +15,12 @@ import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, 
 import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
+import { keepCoarse, drawInGaps, lookAhead, tilesInView, retryFailed } from './tiles.js';
 import { loadPerf, savePerf, pixelRatioFor, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
+const RETRY_MS = 2000; // first wait before asking again for a tile that failed; it doubles from there
+const RETRY_MAX_MS = 60000;
 const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus'];
 const LABEL_LAYERS = ['label_city_capital', 'label_city', 'label_town', 'label_village', 'label_other', 'label_state', 'label_country_1', 'label_country_2', 'label_country_3', 'airport'];
 const LABEL_KIND = { label_city_capital: 'city', label_city: 'city', label_town: 'town', label_village: 'village', label_other: 'suburb', label_state: 'state', label_country_1: 'country', label_country_2: 'country', label_country_3: 'country', airport: 'airport' };
@@ -69,6 +72,9 @@ export class MapView extends Emitter {
     this.userNav = false;
     this.measuring = false;
     this.errorCount = 0;
+    this.failing = new Set(); // tiles that failed and have not come since: 'source/tile key'
+    this.retryMs = RETRY_MS;
+    this.retryTimer = 0;
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -133,6 +139,8 @@ export class MapView extends Emitter {
     const rotate = frameThrottle(() => { this._refreshPuck(); this._updateScale(); this.emit('rotate', { bearing: map.getBearing(), pitch: map.getPitch() }); });
     map.on('move', rotate);
     map.on('error', (e) => this._onError(e));
+    map.on('sourcedata', (e) => this._onTile(e));
+    window.addEventListener('online', () => this._retryNow());
     map.on('mousemove', frameThrottle((e) => this._hover(e)));
     this._bindLongPress();
 
@@ -182,15 +190,46 @@ export class MapView extends Emitter {
   _onError(e) {
     const msg = String(e?.error?.message || e?.message || '');
     if (/AbortError|aborted/i.test(msg)) return;
+    if (e?.tile?.tileID && e.sourceId) {
+      const key = `${e.sourceId}/${e.tile.tileID.key}`;
+      const known = this.failing.has(key);
+      const status = e.error?.status || 0;
+      const forGood = status >= 400 && status < 500 && status !== 408 && status !== 429;
+      if (!forGood) { this.failing.add(key); this._retrySoon(); }
+      if (known) return; // asked for again and failed again: counted already
+    }
     this.errorCount++;
     if (this.errorCount === 4 || this.errorCount % 25 === 0) this.emit('maperror', msg);
   }
+
+  /** A tile arrived, so the connection works: go back to asking soon. */
+  _onTile(e) {
+    if (!e.tile || !this.failing.size) return;
+    this.failing.delete(`${e.sourceId}/${e.tile.tileID.key}`);
+    this.retryMs = RETRY_MS;
+  }
+
+  /** Ask again for tiles that failed, less and less often while they keep failing. */
+  _retrySoon() {
+    if (this.retryTimer) return;
+    this.retryTimer = setTimeout(() => { this.retryTimer = 0; this._retryNow(); }, this.retryMs);
+    this.retryMs = Math.min(this.retryMs * 2, RETRY_MAX_MS);
+  }
+
+  _retryNow() { if (this.failing.size) this.failing = new Set(retryFailed(this.map, this.failing)); }
 
   // ---------------------------------------------------------------------------------------------
   // style, images and overlays
 
   _onStyleLoad() {
     this.styleReady = true;
+    keepCoarse(this.map, 'disha-imagery', CONFIG.imagery.coarse);
+    // The bottom of the map is a small world that comes with the app: a picture for satellite, the
+    // seas for the far-out normal map. Its one tile at zoom 0 is always held, so it has no gaps.
+    for (const [base, over] of [['disha-world', 'disha-imagery'], ['disha-sea', 'openmaptiles']]) {
+      keepCoarse(this.map, base, [0]);
+      drawInGaps(this.map, base, over);
+    }
     this._applyPerfLayers();
     this._ensureImages();
     this._addOverlays();
@@ -327,7 +366,15 @@ export class MapView extends Emitter {
     if (bearing !== undefined) opts.bearing = bearing;
     if (pitch !== undefined) opts.pitch = pitch;
     const far = haversine(map.getCenter().lat, map.getCenter().lng, lat, lon) > 40000 || Math.abs(z - cur) > 4;
-    if (far && duration > 0) map.flyTo({ ...opts, curve: 1.5, speed: 1.2 }); else map.easeTo(opts);
+    if (far && duration > 0) { map.flyTo({ ...opts, curve: 1.5, speed: 1.2 }); this._loadAhead(opts); } else map.easeTo(opts);
+  }
+
+  /** While the camera is on its way, already load the satellite pictures of the place it will stop at. */
+  _loadAhead({ center, zoom, padding }) {
+    if (this.opts.basemap !== 'satellite' || this.plain) return;
+    const { clientWidth: width, clientHeight: height } = this.container;
+    lookAhead(this.map, 'disha-imagery', tilesInView({ center, zoom, width, height, padding }, { tileSize: 256, maxzoom: CONFIG.imagery.maxzoom, levels: CONFIG.imagery.coarse }));
+    this.map.once('moveend', () => lookAhead(this.map, 'disha-imagery', []));
   }
 
   /**
@@ -341,6 +388,7 @@ export class MapView extends Emitter {
     const bearing = this.map.getBearing();
     const cam = fitCamera(b, { width: this.container.clientWidth, height: this.container.clientHeight, padding: pad, bearing, maxZoom });
     this.map.easeTo({ center: cam.center, zoom: cam.zoom, padding: pad, bearing, pitch: this.map.getPitch(), duration });
+    if (duration > 0) this._loadAhead({ center: cam.center, zoom: cam.zoom, padding: pad });
   }
 
   fitCoords(coords, opts) { if (coords.length) this.fitBBox(bboxOf(coords), opts); }

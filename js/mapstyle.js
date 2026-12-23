@@ -109,7 +109,7 @@ function restyleLayer(layer, P, o, sat) {
 
   if (id === 'natural_earth' || id.startsWith('poi_') || id === 'park_outline') return hide();
 
-  if (layer.type === 'background') { paint['background-color'] = sat ? '#0b1b2b' : P.land; return; }
+  if (layer.type === 'background') { paint['background-color'] = sat ? '#08384f' : P.land; return; } // satellite: deep sea
 
   if (layer.type === 'symbol') {
     setLang(layer, o.lang);
@@ -216,6 +216,18 @@ function poiLayers(P, o, sat) {
   ];
 }
 
+/** The sea from the app shows below this zoom only: closer in, its coastline is too rough. The layer
+ *  itself starts further in, so that it is loaded by the time the map is zoomed out this far. */
+export const SEA_MAXZOOM = 7;
+const SEA_LOAD_ZOOM = 14;
+
+/** Full address of a file that comes with the app. The map loads tiles from a worker, which cannot
+ *  follow a relative address. ({z} and friends must stay as they are, so no URL encoding.) */
+function appUrl(path) {
+  const base = typeof document !== 'undefined' ? document.baseURI : 'https://app.invalid/';
+  return base.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + path;
+}
+
 /** Everything is derived from the base style JSON, which is never modified. */
 export function buildStyle(base, options = {}) {
   const o = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, rail: false, globe: false, ...options };
@@ -223,6 +235,10 @@ export function buildStyle(base, options = {}) {
   const P = o.theme === 'dark' ? DARK : LIGHT;
   const sat = o.basemap === 'satellite';
 
+  // The bottom of the map: the world from the app itself, there before anything has been downloaded.
+  const W = CONFIG.world;
+  style.sources['disha-sea'] = { type: 'vector', tiles: [appUrl(W.sea.path)], maxzoom: W.sea.maxzoom, attribution: W.sea.attribution };
+  style.sources['disha-world'] = { type: 'raster', tiles: [appUrl(W.satellite.path)], tileSize: 512, maxzoom: W.satellite.maxzoom, attribution: W.satellite.attribution };
   style.sources['disha-imagery'] = { type: 'raster', tiles: CONFIG.imagery.tiles, tileSize: 256, maxzoom: CONFIG.imagery.maxzoom, attribution: CONFIG.imagery.attribution };
   style.sources['disha-dem'] = { type: 'raster-dem', tiles: CONFIG.terrain.tiles, tileSize: 256, maxzoom: CONFIG.terrain.maxzoom, encoding: CONFIG.terrain.encoding, attribution: CONFIG.terrain.attribution };
   style.sources['disha-rail'] = { type: 'raster', tiles: CONFIG.rail.tiles, tileSize: 256, maxzoom: CONFIG.rail.maxzoom, attribution: CONFIG.rail.attribution };
@@ -233,11 +249,14 @@ export function buildStyle(base, options = {}) {
   const indexOf = (id) => layers.findIndex((l) => l.id === id);
   const insertAt = (i, layer) => layers.splice(i < 0 ? layers.length : i, 0, layer);
 
-  // satellite imagery right above the background
-  insertAt(Math.max(1, indexOf('background') + 1), {
-    id: 'disha-imagery', type: 'raster', source: 'disha-imagery',
-    layout: { visibility: sat ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 200 },
-  });
+  // right above the background: the world from the app, then the satellite pictures
+  const satOnly = { visibility: sat ? 'visible' : 'none' };
+  const ground = [
+    { id: 'disha-sea', type: 'fill', source: 'disha-sea', 'source-layer': 'water', maxzoom: SEA_LOAD_ZOOM, layout: { visibility: sat ? 'none' : 'visible' }, paint: { 'fill-color': P.water, 'fill-antialias': false, 'fill-opacity': ['step', ['zoom'], 1, SEA_MAXZOOM, 0], 'fill-opacity-transition': { duration: 0, delay: 0 } } },
+    { id: 'disha-world', type: 'raster', source: 'disha-world', layout: { ...satOnly }, paint: { 'raster-fade-duration': 0 } },
+    { id: 'disha-imagery', type: 'raster', source: 'disha-imagery', layout: { ...satOnly }, paint: { 'raster-fade-duration': 200 } },
+  ];
+  ground.forEach((l, i) => insertAt(Math.max(1, indexOf('background') + 1) + i, l));
 
   // terrain shading under the water layers
   let at = indexOf('waterway_tunnel');
