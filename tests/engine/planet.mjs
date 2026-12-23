@@ -87,6 +87,25 @@ for (const [engine, { html }] of Object.entries(ENGINES)) {
     assert.ok(worst < 0.1, `off by up to ${worst.toFixed(3)} pixels`);
   });
 
+  await step(`${engine}: turned, the stars leave trails and the light stays behind; let go, all comes to rest`, async () => {
+    const got = await page.evaluate(async () => {
+      const deg = (a, b) => Math.acos(Math.min(1, a.reduce((s, v, i) => s + v * b[i], 0))) * 180 / Math.PI;
+      map.jumpTo({ center: [79, 20], zoom: 0.6 }); await quiet();
+      const still = pixels(), light = [...planet.sun];
+      for (let i = 1; i <= 30; i++) { map.jumpTo({ center: [79 + i * 3, 20] }); planet.last = performance.now() - 16; map.redraw(); }
+      const lag = deg(planet.now.sun, [-0.64, 0.46, 0.62].map((v, _, a) => v / Math.hypot(...a))), trails = JSON.stringify(planet.now.past) !== JSON.stringify(planet.now.sky);
+      const went = await quiet(), rest = JSON.stringify(planet.now.past) === JSON.stringify(planet.now.sky);
+      map.jumpTo({ center: [79, 20] }); const jumped = JSON.stringify(planet.now?.past) === JSON.stringify(planet.now?.sky);
+      await quiet(); const again = pixels();
+      return { lag, trails, went, rest, jumped, light: deg(light, planet.sun), off: still.reduce((n, v, i) => n + Math.abs(v - again[i]), 0) / still.length };
+    });
+    assert.ok(got.trails, 'trails while it turns');
+    assert.ok(got.lag > 10 && got.lag < 24.5, `the light is ${got.lag} degrees behind`);
+    assert.ok(got.went && got.rest, 'at rest the stars are round, and the map goes quiet');
+    assert.ok(got.jumped, 'a jump leaves no trail');
+    assert.ok(got.light < 0.1 && got.off < 0.2, `the same picture as before: ${got.light}, ${got.off}`);
+  });
+
   await step(`${engine}: on a slow phone it is drawn coarser while it moves, in the same place, and sharp at rest`, async () => {
     const got = await page.evaluate(() => {
       const { isMoving } = map, sharp = pixels(), steps = [planet.ease(), planet.ease(), planet.ease()];
@@ -116,6 +135,20 @@ for (const [engine, { html }] of Object.entries(ENGINES)) {
     assert.equal(got.covers, false);
     assert.ok(got.middle[0] > 245 && got.middle[2] > 245, `the map in the middle: ${got.middle}`);
     assert.ok(Math.max(...got.corner.slice(0, 3)) < 40 && got.corner[3] === 255, `space: ${got.corner}`);
+  });
+
+  await step(`${engine}: says where Dhruv Tara is, in step with the map, and when it is gone`, async () => {
+    const got = await page.evaluate(() => {
+      let star; planet.onNorth = (at) => { star = at; };
+      const see = (view) => { map.jumpTo({ center: [79, 20], zoom: 0.6, bearing: 0, pitch: 0, ...view }); map.redraw(); return star; };
+      const out = { up: see({}), pole: map.project([79, 89.9]), turned: see({ bearing: 90 }), south: see({ center: [79, -60] }), close: see({ zoom: 5 }) };
+      see({}); map.removeLayer(P.PLANET_ID); out.removed = star;
+      return out;
+    });
+    assert.ok(Math.abs(got.up.x - 150) < 0.5 && got.up.y < got.pole.y - 8 && got.up.show === 1, `above the pole: ${JSON.stringify(got.up)}`);
+    assert.ok(got.turned.x < 75 && Math.abs(got.turned.y - 250) < 0.5, `north is on the left: ${JSON.stringify(got.turned)}`);
+    assert.deepEqual([got.south, got.close, got.removed], [null, null, null]);
+    await page.evaluate(() => add({ earth: false }));
   });
 
   await step(`${engine}: comes back after the phone threw the drawing away`, async () => {

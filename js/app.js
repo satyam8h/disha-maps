@@ -499,6 +499,7 @@ export async function initApp() {
   $('#c-zin').addEventListener('click', () => map.zoomBy(1));
   $('#c-zout').addEventListener('click', () => map.zoomBy(-1));
   $('#c-compass').addEventListener('click', () => map.resetNorth());
+  map.on('north-star', ({ turned }) => { if (!turned) toast(t('Dhruv Tara shows where north is. North is up already.')); });
   const tiltBtn = $('#c-tilt');
   tiltBtn.addEventListener('click', () => map.toggleTilt());
   const needle = $('#c-compass .needle');

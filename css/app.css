@@ -87,6 +87,12 @@ a:hover { text-decoration: underline; }
 #app { position: fixed; inset: 0; overflow: hidden; --ph: 0px; }
 #map { position: absolute; inset: 0; background: var(--surface-2); }
 #map.in-space { background: #04060b; } /* the globe: what shows until js/planet.js has drawn space */
+/* Dhruv Tara, over the North Pole of the globe: MapView._placeNorthStar() moves it. Its middle is the star. */
+.north-star { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: #fff4dc; background: radial-gradient(circle, rgba(255, 240, 210, 0.26), rgba(255, 236, 200, 0.07) 32%, transparent 58%); }
+.north-star[hidden] { display: none; }
+.north-star svg { width: 34px; height: 34px; fill: currentColor; position: relative; }
+.north-star i { position: absolute; left: 24px; top: 23.5px; width: var(--line, 0); height: 1px; transform-origin: 0 50%; transform: rotate(var(--to, 0rad)); background: linear-gradient(90deg, transparent 8px, rgba(255, 240, 210, 0.42) 14px, rgba(255, 240, 210, 0.14)); pointer-events: none; }
+.north-star .name { position: absolute; left: 24px; top: 24px; font-size: 12px; line-height: 18px; white-space: nowrap; color: rgba(255, 244, 222, 0.82); text-shadow: 0 0 5px #04060b, 0 0 2px #04060b; pointer-events: none; }
 #map .maplibregl-canvas { outline: none; }
 /* The old look of the map, while the new one is prepared under it. */
 .map-before { position: absolute; left: 0; top: 0; pointer-events: none; transition: opacity 0.22s linear; }

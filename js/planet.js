@@ -7,6 +7,10 @@
 // colours were matched to photographs of Earth by NASA. Keep it that way: no glowing rings, no coloured
 // band between day and night.
 //
+// It answers the hand: while the globe turns the stars leave short trails, and the light goes along with
+// the ground under your finger before it swings back to its best side. Dhruv Tara, the Pole Star, stands
+// over the North Pole; the layer only says where, and MapView puts the star there.
+//
 // The layer is loaded when the globe is first switched on, and so are its pictures (globe/README.md).
 // Lengths are in Earth radii. The world's axes are the map engine's: y is the North Pole, z is 0° 0°.
 
@@ -19,6 +23,16 @@ export const SPACE_FADE = [9.5, 10.5];
 const CLOUD_FADE = [1.9, 3.0]; // clouds thin out on the way in, to make room for the map
 /** Where the light comes from, as seen on screen: right, up, towards you. The eye expects upper left. */
 const LIGHT = [-0.64, 0.46, 0.62];
+
+/** While the globe is turned, the light stays behind with the ground, this many degrees at most. Then it
+ *  swings back: slowly while a finger holds the globe, faster once it is let go (milliseconds). */
+const LIGHT_LAG = 24, LIGHT_HELD_MS = 900, LIGHT_FREE_MS = 380;
+/** The stars leave a trail as long as this moment of movement, and never longer than so many pixels. */
+const TRAIL_MS = 105, TRAIL_MAX = 64;
+/** A turn this big from one picture to the next (degrees) is a jump, not a movement: nothing trails behind. */
+const JUMP = 30;
+/** Dhruv Tara stands this far from the middle of Earth, straight over the North Pole, and leaves on the way in. */
+const STAR_AT = 1.165, STAR_FADE = [3.2, 3.8];
 
 const AIR = 0.0020; // how fast the air thins out: 1.6 times thicker than life, so it shows on a phone
 const SHARP = ['relief', 'day', 'clouds', 'lights'];
@@ -60,18 +74,24 @@ const FS_PASTE = `#version 300 es
 precision highp float;uniform sampler2D tEarth;uniform vec2 uV;out vec4 o;
 void main(){o=texture(tEarth,gl_FragCoord.xy/uV);}`;
 
+// Each star is drawn as a line from where it is to where it was a moment ago. Its light is spread over that
+// line, so a trail is never brighter than the star. At rest the line has no length: a round star.
 const VS_STAR = `${COMMON}
-layout(location=0)in vec4 a;uniform mat3 uSky;uniform vec2 uV;uniform float uFs,uDpr;out vec2 q;out float rr;out vec3 col;
-void main(){float ra=a.x*6.2831853,de=(a.y-.5)*3.14159265,m=a.z*255./28.-1.5,bv=a.w*2.55-.4;vec3 v=uSky*vec3(cos(de)*cos(ra),cos(de)*sin(ra),sin(de));
- gl_Position=vec4(2,2,2,1);q=vec2(0);rr=1.;col=vec3(0);if(v.z>-.15)return;
- vec2 p=uC+v.xy/-v.z*uFs;float b;vec3 pc;if(missBy(normalize(vec3((p-uC)/uF,-1.)),b,pc)<1.)return; // behind Earth
- float f=pow(2.512,-m);rr=(.52+1.30*pow(f,.27))*uDpr;
- q=(vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.)*rr*3.;gl_Position=vec4((p+q)/uV*2.-1.,0,1);
+layout(location=0)in vec4 a;uniform mat3 uSky,uPast;uniform vec2 uV;uniform float uFs,uDpr;out vec2 q;out float rr,L;out vec3 col;
+bool hid(vec2 p){float b;vec3 pc;return missBy(normalize(vec3((p-uC)/uF,-1.)),b,pc)<1.;} // behind Earth
+void main(){float ra=a.x*6.2831853,de=(a.y-.5)*3.14159265,m=a.z*255./28.-1.5,bv=a.w*2.55-.4;vec3 d=vec3(cos(de)*cos(ra),cos(de)*sin(ra),sin(de)),v=uSky*d,w=uPast*d;
+ gl_Position=vec4(2,2,2,1);q=vec2(0);rr=1.;L=0.;col=vec3(0);if(v.z>-.15||w.z>-.10)return;
+ vec2 p=uC+v.xy/-v.z*uFs,t=uC+w.xy/-w.z*uFs-p;L=length(t);t=L>.01?t/L:vec2(1,0);L=min(L,${TRAIL_MAX.toFixed(1)}*uDpr);
+ if(hid(p)&&(L<1.||hid(p+t*L)))return;
+ float f=pow(2.512,-m);rr=(.52+1.30*pow(f,.27))*uDpr;float e=rr*3.;
+ q=vec2(mix(-e,L+e,float(gl_VertexID&1)),mix(-e,e,float(gl_VertexID>>1)));gl_Position=vec4((p+t*q.x+vec2(-t.y,t.x)*q.y)/uV*2.-1.,0,1);
  vec3 c=bv<.3?mix(vec3(.62,.76,1.),vec3(1.),clamp((bv+.3)/.6,0.,1.)):mix(vec3(1.),vec3(1.,.72,.46),clamp((bv-.3)/1.3,0.,1.));
- col=c*clamp(.15+1.9*pow(f,.50),0.,2.);}`;
-const FS_STAR = `#version 300 es
-precision highp float;in vec2 q;in float rr;in vec3 col;uniform float uShow;out vec4 o;
-void main(){float d2=dot(q,q)/(rr*rr);o=vec4(col*(exp(-d2*1.9)+.10*exp(-d2*.42))*uShow,0);}`;
+ col=c*clamp(.15+1.9*pow(f,.50),0.,2.)*(rr*2.6/(rr*2.6+L*.075));}`;
+const FS_STAR = `${COMMON}
+in vec2 q;in float rr,L;in vec3 col;uniform float uShow;out vec4 o;
+void main(){float x=q.x-clamp(q.x,0.,L),d2=(x*x+q.y*q.y)/(rr*rr),g=exp(-d2*1.9)+.10*exp(-d2*.42);
+ if(L>1.){float b;vec3 pc;g*=mix(1.,.12,clamp(q.x/L,0.,1.))*(1.-inside(missBy(normalize(vec3((gl_FragCoord.xy-uC)/uF,-1.)),b,pc)));} // a trail may start behind Earth
+ o=vec4(col*g*uShow,0);}`;
 
 const FS_EARTH = `${COMMON}
 uniform mat3 uR;uniform vec3 uS;uniform float uShow,uEarth,uClouds,uDetail;uniform vec4 uBias;
@@ -187,12 +207,58 @@ export function skyMatrix(cam, time) {
   return [[-s, 0, c], [c, 0, s], [0, 1, 0]].flatMap((column) => cam.map((axis) => dot(axis, column)));
 }
 
+const unit = (v) => { const n = Math.hypot(...v); return v.map((x) => x / n); };
+const between = (a, b) => Math.acos(Math.min(1, Math.max(-1, dot(a, b)))) / DEG;
+
+/** Turn direction a towards b: a share of the way, and at least so far that no more than `most` degrees are left. */
+export function swing(a, b, share, most = 180) {
+  const left = between(a, b);
+  if (left < 0.05) return b;
+  if (left > 179) return a.map((x, i) => (i ? x : x + 0.02)).map((x, _, v) => x / Math.hypot(...v)); // straight across: any way round will do
+  const to = Math.min(left * (1 - share), most) / left, s = Math.sin(left * DEG), from = Math.sin(to * left * DEG) / s, on = Math.sin((1 - to) * left * DEG) / s;
+  return unit(a.map((x, i) => x * from + b[i] * on));
+}
+
+/** The camera's three directions a share of the way from one position to another. */
+export function between3(a, b, share) {
+  const mix = (i) => a[i].map((x, k) => x + (b[i][k] - x) * share);
+  const z = unit(mix(2)), y0 = mix(1), off = dot(y0, z), y = unit(y0.map((v, i) => v - off * z[i]));
+  return [[y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]], y, z];
+}
+
+/** How far one camera is turned from another, in degrees, seen in the direction that changed most. */
+const turned = (a, b) => Math.max(...a.map((axis, i) => between(axis, b[i])));
+
+/**
+ * Where Dhruv Tara is on the screen, from the bottom left, and where its line to the pole meets Earth.
+ * @returns null when it is behind Earth or behind you
+ */
+export function northStar({ axes: cam, at }, f, middle) {
+  const see = (height) => {
+    const p = cam.map((axis, i) => axis[1] * height - at[i]), far = Math.hypot(...p), b = dot(at, p) / -far, miss = Math.sqrt(Math.max(0, dot(at, at) - b * b));
+    return { x: middle[0] + p[0] / -p[2] * f, y: middle[1] + p[1] / -p[2] * f, ahead: p[2] < 0, hidden: miss < 1 && far > b };
+  };
+  const star = see(STAR_AT), pole = see(1.004);
+  if (!star.ahead || star.hidden) return null;
+  if (!pole.hidden) return { x: star.x, y: star.y, foot: [pole.x, pole.y] };
+  // the pole is round the back: the line goes behind the edge, found by halving
+  let from = 1.004, to = STAR_AT;
+  for (let i = 0; i < 12; i++) { const half = (from + to) / 2; if (see(half).hidden) from = half; else to = half; }
+  const foot = see(to);
+  return { x: star.x, y: star.y, foot: [foot.x, foot.y] };
+}
+
 // ---- the layer ----
 
 export class PlanetLayer {
-  /** @param earth draw Earth itself too, not only the sky around the map (the satellite look) */
-  constructor({ earth = false, base = 'globe/' } = {}) {
-    Object.assign(this, { id: PLANET_ID, type: 'custom', renderingMode: '2d', earth, base, covers: false, step: 0 });
+  /**
+   * @param earth draw Earth itself too, not only the sky around the map (the satellite look)
+   * @param onNorth told in every picture where Dhruv Tara is, in CSS pixels from the top left:
+   *   { x, y, foot: [x, y], show: 0 to 1 }, or null when it cannot be seen
+   */
+  constructor({ earth = false, base = 'globe/', onNorth = () => {} } = {}) {
+    this.calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; // then nothing trails behind
+    Object.assign(this, { onNorth, id: PLANET_ID, type: 'custom', renderingMode: '2d', earth, base, covers: false, step: 0 });
     this.bias = { day: 1, clouds: 1, lights: 1, relief: 1 };
   }
 
@@ -217,6 +283,7 @@ export class PlanetLayer {
     for (const [event, does] of Object.entries(this.on)) this.map?.off(event, does);
     this.map = null;
     this.covers = false;
+    this._rest();
     for (const { image } of [...this.waiting, ...(this.first?.pictures || [])]) image.close?.();
     this.waiting = []; this.first = null;
   }
@@ -338,6 +405,11 @@ export class PlanetLayer {
 
   /** Before the map draws: work out what will be seen, and paint the soft background small. */
   prerender(gl, args) {
+    this._draw(gl, args);
+    if (!this.now) this._rest();
+  }
+
+  _draw(gl, args) {
     this.now = null;
     this.covers = false;
     if (this.failed || !this.map || !(args.defaultProjectionData?.projectionTransition > 0)) return;
@@ -350,10 +422,24 @@ export class PlanetLayer {
     } catch (e) { console.warn('No planet:', e); this.failed = true; this.now = null; this.covers = false; }
   }
 
+  /** The globe is not to be seen: forget how it moved, and put Dhruv Tara away. */
+  _rest() { this.past = this.sun = null; this.onNorth(null); }
+
+  /** What stays behind while the globe turns: the stars for a moment, the light for longer. */
+  _lag(cam, sun) {
+    const jump = !this.past || !this.sun || this.calm || turned(this.before, cam) > JUMP;
+    this.before = cam;
+    if (jump) { this.past = cam; this.sun = sun; return; }
+    const { map, dt } = this, held = ['dragPan', 'dragRotate', 'touchZoomRotate'].some((k) => map[k]?.isActive?.());
+    this.past = turned(this.past, cam) < 0.02 ? cam : between3(this.past, cam, 1 - Math.exp(-dt / TRAIL_MS));
+    this.sun = swing(this.sun, sun, 1 - Math.exp(-dt / (held ? LIGHT_HELD_MS : LIGHT_FREE_MS)), LIGHT_LAG);
+    if (this.past !== cam || (this.sun !== sun && !held)) map.triggerRepaint();
+  }
+
   /** Cloud shadows rest while the map moves, and a new picture comes into focus. */
   _settle(moving) {
     const t = performance.now(), dt = Math.min(64, t - this.last || 16), to = moving ? 0 : 1;
-    this.last = t;
+    this.last = t; this.dt = dt;
     this.detail = Math.abs(to - this.detail) > 0.01 ? this.detail + (to - this.detail) * (1 - Math.exp(-dt / 90)) : to;
     for (const k in this.bias) this.bias[k] = Math.max(1, this.bias[k] * Math.exp(-dt / 170) - 0.002);
     if (this.detail !== to || Object.values(this.bias).some((b) => b > 1)) this.map.triggerRepaint();
@@ -364,16 +450,18 @@ export class PlanetLayer {
     const show = 1 - smooth(SPACE_FADE, zoom), earth = this.earth ? 1 - smooth(EARTH_FADE, zoom) : 0, far = reach(cam, width, height);
     if (!show || (!earth && far < 0.75)) return; // only the map itself is on screen
     const { lat, lng } = this.map.getCenter(), flat = axes(lat, lng, this.map.getBearing());
-    const sun = [0, 1, 2].map((i) => LIGHT.reduce((sum, v, k) => sum + v * flat[k][i], 0)), size = Math.hypot(...LIGHT);
-    const f = cam.focal * width;
+    const best = unit([0, 1, 2].map((i) => LIGHT.reduce((sum, v, k) => sum + v * flat[k][i], 0)));
+    const f = cam.focal * width, time = Date.now();
+    this._lag(cam.axes, best);
     this.covers = earth === 1;
     this.now = {
       width, height, show, earth, far, f, clouds: 1 - 0.62 * smooth(CLOUD_FADE, zoom),
       middle: [cam.middle[0] * width, cam.middle[1] * height], at: cam.at, turn: cam.axes.flat(),
-      sun: cam.axes.map((axis) => dot(axis, sun) / size), sky: skyMatrix(cam.axes, Date.now()),
+      sun: cam.axes.map((axis) => dot(axis, this.sun)), sky: skyMatrix(cam.axes, time), past: skyMatrix(this.past, time),
       lens: f * 0.7, // the sky is drawn a little wider than life, so more of it fits
       round: Math.hypot(cam.at[0], cam.at[1]) < 1e-3 ? f / Math.sqrt(Math.max(dot(cam.at, cam.at) - 1, 1e-6)) : 0, // radius of the disc, if you look straight down
     };
+    this._north(cam, zoom);
     if (far > 0.98) this._space(gl);
     this.now.small = earth && this.map.isMoving() && this.step ? STEPS[this.step] : 0;
     if (this.now.small) {
@@ -384,10 +472,18 @@ export class PlanetLayer {
     }
   }
 
+  _north(cam, zoom) {
+    const { now } = this, show = 1 - smooth(STAR_FADE, zoom), star = show && northStar(cam, now.f, now.middle), k = this.map.getCanvas().clientWidth / now.width;
+    const px = ([x, y]) => [x * k, (now.height - y) * k];
+    if (!star) { this.onNorth(null); return; }
+    const [x, y] = px([star.x, star.y]);
+    this.onNorth({ x, y, foot: px(star.foot), show });
+  }
+
   _use(name, values) {
     const { gl, now } = this, { program, at } = this.programs[name];
     gl.useProgram(program);
-    const all = { uC: now.middle, uO: now.at, uF: now.f, uV: [now.width, now.height], uFs: now.lens, uSky: now.sky, uShow: now.show, ...values };
+    const all = { uC: now.middle, uO: now.at, uF: now.f, uV: [now.width, now.height], uFs: now.lens, uSky: now.sky, uPast: now.past, uShow: now.show, ...values };
     for (const [key, v] of Object.entries(all)) {
       if (!at[key]) continue;
       if (typeof v === 'number') gl.uniform1f(at[key], v);

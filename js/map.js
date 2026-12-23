@@ -49,6 +49,9 @@ function webglVersion() {
   } catch { return 0; }
 }
 
+// Dhruv Tara: a small bright star with the fine rays that a lens, or an eye, gives one, and its line to the pole
+const NORTH_STAR = '<i></i><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0-17 .9-.9 0 0-.9-.9ZM0 17-.9.9 0 0 .9.9ZM-13 0-.9-.9 0 0-.9.9ZM13 0 .9.9 0 0 .9-.9Z"/><circle r="2.3"/></svg>';
+
 export class MapView extends Emitter {
   /** @param opts { style: {...style options}, getInsets: () => ({top,right,bottom,left}), center, zoom } */
   static async create(container, opts = {}) {
@@ -401,9 +404,47 @@ export class MapView extends Emitter {
       const earth = this.opts.basemap === 'satellite';
       if (this.planet && this.map.getLayer(PLANET_ID)) { this.planet.setEarth(earth); return; }
       this.planet?.letGo(); // one from before the map started afresh
-      this.planet = new PlanetLayer({ earth });
+      this.planet = new PlanetLayer({ earth, onNorth: (at) => this._placeNorthStar(at) });
       this.map.addLayer(this.planet, 'd-acc-fill'); // under everything Disha draws on the map, and the names
     } catch (e) { console.warn(e); this.planet = null; }
+  }
+
+  /** Dhruv Tara over the North Pole of the globe. A tap on it turns north up.
+   *  @param at where it is: { x, y, foot, show }, or null while it cannot be seen */
+  _placeNorthStar(at) {
+    if (!at && !this.northStar) return;
+    const now = performance.now(), { clientWidth, clientHeight } = this.container;
+    if (!(now - this.starInset?.at < 250)) this.starInset = { at: now, ...this.getInsets() }; // measuring the page in every picture would cost time
+    const inset = this.starInset;
+    // it goes out before it slips under the search bar or the panel
+    const show = at ? at.show * Math.min(1, Math.max(0, (at.y - inset.top) / 24), Math.max(0, (clientHeight - inset.bottom - at.y) / 24)) : 0;
+    if (!this.northStar) {
+      if (!show) return;
+      this.northStar = h('button', { class: 'mk north-star', type: 'button', html: NORTH_STAR });
+      this.northStar.append(h('span', { class: 'name' }));
+      this.northStar.addEventListener('click', (e) => {
+        e.stopPropagation(); this._markerClick = Date.now();
+        haptic(8);
+        this.emit('north-star', { turned: Math.abs(this.map.getBearing()) > 1 || this.map.getPitch() > 1 });
+        this.resetNorth();
+      });
+      this.canvas.append(this.northStar);
+    }
+    const el = this.northStar, { style } = el;
+    el.hidden = !show;
+    if (!show) return;
+    const [dx, dy] = [at.foot[0] - at.x, at.foot[1] - at.y];
+    const name = t('Dhruv Tara');
+    const label = el.lastChild;
+    if (label.textContent !== name) { label.textContent = name; this.starName = label.offsetWidth; el.setAttribute('aria-label', t('Dhruv Tara, the Pole Star. Tap to turn north up.')); }
+    style.opacity = show.toFixed(2);
+    style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+    style.setProperty('--line', `${Math.hypot(dx, dy).toFixed(1)}px`);
+    style.setProperty('--to', `${Math.atan2(dy, dx).toFixed(3)}rad`);
+    // the name goes on the side away from Earth, or above or below the star when there is no room beside it
+    const wide = this.starName + 18, right = dx < 8 && at.x + wide < clientWidth, left = !right && dx > -8 && at.x - wide > 0, half = this.starName / 2 + 6;
+    const [nx, ny] = right ? [15, -9] : left ? [-15 - this.starName, -9] : [Math.min(clientWidth - half, Math.max(half, at.x)) - at.x - this.starName / 2, dy < 0 ? 15 : -34];
+    label.style.transform = `translate(${nx.toFixed(1)}px, ${ny}px)`;
   }
 
   _applyTerrain() {

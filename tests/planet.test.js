@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { axes, cameraFrom, zoomOf, reach, skyMatrix, EARTH_FADE, SPACE_FADE, PLANET_ID, PlanetLayer } from '../js/planet.js';
+import { axes, cameraFrom, zoomOf, reach, skyMatrix, swing, between3, northStar, EARTH_FADE, SPACE_FADE, PLANET_ID, PlanetLayer } from '../js/planet.js';
 
 const DEG = Math.PI / 180;
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
@@ -80,4 +80,35 @@ test('a phone without WebGL 2 gets no planet and no error', () => {
   layer.render({});
   assert.equal(layer.id, PLANET_ID);
   assert.equal(layer.covers, false, 'so the map under it is drawn');
+});
+
+const angle = (a, b) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) / DEG;
+
+test('the light swings back to its best side, and never stays further behind than allowed', () => {
+  const best = [0, 0, 1], away = (d) => [Math.sin(d * DEG), 0, Math.cos(d * DEG)];
+  near(angle(swing(away(20), best, 0.25), best), 15, 1e-6, 'a quarter of the way');
+  near(angle(swing(away(100), best, 0.01, 24), best), 24, 1e-6, 'pulled along');
+  assert.equal(swing(away(0.01), best, 0.1), best, 'arrives');
+  for (const d of [90, 179.99, 180]) near(Math.hypot(...swing(away(d), best, 0.3)), 1, 1e-9, `a direction, from ${d}`);
+  let light = away(180); for (let i = 0; i < 400; i++) light = swing(light, best, 0.05, 24);
+  assert.equal(light, best, 'also from straight across');
+});
+
+test('the place the stars trail from is a camera too: three directions at right angles', () => {
+  const a = axes(20, 79, 0), b = axes(31, 60, 25), m = between3(a, b, 0.4);
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) near(m[i][0] * m[k][0] + m[i][1] * m[k][1] + m[i][2] * m[k][2], i === k ? 1 : 0, 1e-9, `${i}.${k}`);
+  assert.ok(angle(m[2], a[2]) > 1 && angle(m[2], b[2]) > 1, 'between the two');
+  between3(a, b, 1).flat().forEach((v, i) => near(v, b.flat()[i], 1e-9, 'all the way'));
+});
+
+test('Dhruv Tara stands over the North Pole, turns with the map, and is hidden behind Earth', () => {
+  const at = (view) => { const cam = cameraFrom(engineMatrix({ lon: 79, radius: 160, ...view })); return northStar(cam, cam.focal * 412, [206, 420]); };
+  const up = at({ lat: 20 });
+  near(up.x, 206, 1e-6, 'north up: straight above'); assert.ok(up.y > 420 + 150, 'outside the globe');
+  near(up.foot[0], 206, 1e-6, 'its line goes straight down'); assert.ok(up.foot[1] < up.y && up.foot[1] > 420 + 130, 'to the pole');
+  const turned = at({ lat: 20, bearing: 90 });
+  near(turned.y, 420, 1e-6, 'east up: at the side'); assert.ok(turned.x < 206 - 150, 'on the left, where north is');
+  const south = at({ lat: -10 });
+  assert.ok(south.foot[1] > 420 + 140 && south.foot[1] < south.y, 'the pole is out of sight: the line goes behind the edge');
+  assert.equal(at({ lat: -60 }), null, 'from the far south');
 });
