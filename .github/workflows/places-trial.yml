@@ -1,0 +1,38 @@
+name: Places trial
+# A trial build of the India places, only on the places-trial branch. Publishes nothing: the
+# report goes to the places-trial-report branch.
+on:
+  push:
+    branches: [places-trial]
+permissions:
+  contents: write
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and check
+        run: |
+          mkdir -p report
+          {
+            sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool >/dev/null
+            KINDS=js/kinds.js places-data/builder/make.sh /tmp/v1
+            APP=. LIVE=1 node places-data/builder/check.mjs /tmp/v1 report/check.json
+          } 2>&1 | tee report/log.txt || true
+          du -sh /tmp/v1 | tee -a report/log.txt; find /tmp/v1 -type f | wc -l | tee -a report/log.txt
+          tar cz -C /tmp v1 | wc -c | tee -a report/log.txt
+          cp /tmp/v1/index.json /tmp/v1/report.json report/ || true
+      - name: Save the report
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd report && git init -q -b places-trial-report
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Places trial report"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" places-trial-report

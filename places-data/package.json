@@ -1,0 +1,8 @@
+{
+  "name": "disha-places-data",
+  "private": true,
+  "type": "module",
+  "description": "Places in India (food, fuel, ATMs, hospitals and more) from OpenStreetMap, cut into small files for the Disha map app.",
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "license": "MIT"
+}
