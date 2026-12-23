@@ -348,6 +348,10 @@ try {
       assert.ok(/Esri/.test(await text(page, '#attrib')));
       const vis = await page.evaluate(() => window.__stub.maps[0].getLayer('disha-imagery').layout.visibility);
       assert.equal(vis, 'visible');
+      // where there is no close satellite photo, nobody is told that the connection is bad
+      const failing = (source, z, n) => page.evaluate(([source, z, n]) => { const m = window.__stub.maps[0]; for (let i = 0; i < n; i++) m.fire('error', { sourceId: source, error: new Error('Failed to fetch'), tile: { tileID: { key: `${z}/${i}`, canonical: { z, x: i, y: 0 } } } }); }, [source, z, n]);
+      await failing('disha-imagery', 19, 8); await failing('disha-imagery', 19, 8); await settle(page, 200);
+      assert.ok(!/trouble loading/.test(await page.evaluate(() => document.body.innerText)), 'no false alarm');
       assert.ok(/NASA/.test(await text(page, '#attrib')), 'the world picture under it is credited too');
       assert.equal(await page.evaluate(() => window.__stub.maps[0].getLayer('disha-world').layout.visibility), 'visible');
       await shot(page, '10-satellite');

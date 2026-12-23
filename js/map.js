@@ -79,6 +79,7 @@ export class MapView extends Emitter {
     this.measuring = false;
     this.errorCount = 0;
     this.failing = new Set(); // tiles that failed and have not come since: 'source/tile key'
+    this.noPhoto = new Set(); // close satellite photos that were refused before, by the same name
     this.retryMs = RETRY_MS;
     this.retryTimer = 0;
   }
@@ -166,7 +167,7 @@ export class MapView extends Emitter {
     map.on('sourcedata', (e) => this._onTile(e));
     // A quiet moment: load some of the coarser map around here, unless the phone is told to save data.
     map.on('idle', () => { if (!navigator.connection?.saveData) loadMore(map, CONFIG.streets.source); });
-    window.addEventListener('online', () => this._retryNow());
+    window.addEventListener('online', () => { this.noPhoto.clear(); this._retryNow(); });
     map.on('mousemove', frameThrottle((e) => this._hover(e)));
     this._bindLongPress();
 
@@ -220,6 +221,16 @@ export class MapView extends Emitter {
       const key = `${e.sourceId}/${e.tile.tileID.key}`;
       const known = this.failing.has(key);
       const status = e.error?.status || 0;
+      // A close satellite photo that does not exist. The refusal looks just like a lost connection to a
+      // web page, so ask once more, and then leave it: a coarser photo is in its place.
+      if (e.sourceId === 'disha-imagery' && e.tile.tileID.canonical.z > CONFIG.imagery.everywhere) {
+        if (this.noPhoto.has(key)) { this.failing.delete(key); return; }
+        if (this.noPhoto.size > 5000) this.noPhoto.clear();
+        this.noPhoto.add(key);
+        this.failing.add(key);
+        this._retrySoon();
+        return;
+      }
       const forGood = status >= 400 && status < 500 && status !== 408 && status !== 429;
       if (!forGood) { this.failing.add(key); this._retrySoon(); }
       // Asked for again and failed again: counted already. And nobody misses a tile that is only

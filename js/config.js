@@ -25,8 +25,11 @@ export const CONFIG = {
 
   // Satellite imagery (Esri World Imagery) and terrain (AWS Terrain Tiles, Terrarium encoding).
   imagery: {
-    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+    // blankTile=false: where Esri has no photo this close, it refuses instead of sending a grey square
+    // that says "Map data not yet available". The nearest coarser photo then stays, drawn larger.
+    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false'],
     maxzoom: 19,
+    everywhere: 12, // up to this zoom there are photos of the whole world
     attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
     // Coarser pictures of the same places, kept loaded behind the sharp ones (js/tiles.js).
     coarse: [5, 8, 11, 14],
