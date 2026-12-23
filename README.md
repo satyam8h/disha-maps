@@ -129,7 +129,8 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Search as you type; backup for nearby places | [Photon](https://photon.komoot.io) (Komoot) | Public instance, fair use. |
 | Full search and reverse geocoding | [Nominatim](https://nominatim.openstreetmap.org) | Used only on an explicit search submit and for reverse lookups, never for autocomplete, at most one request per second, per the [usage policy](https://operations.osmfoundation.org/policies/nominatim/). |
 | Routing | Valhalla at `valhalla1.openstreetmap.de` (FOSSGIS), OSRM as fallback | Community servers for light use, about one request per second from this app. |
-| Points of interest and place details | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
+| Nearby places in India | [disha-places-data](https://github.com/satyam8h/disha-places-data) on GitHub Pages | Our own files, built weekly from OpenStreetMap (ODbL). |
+| Place details; nearby places elsewhere, and backup | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
 | Landmark photos and summaries | Wikipedia REST API and Wikidata | Read-only, light use. |
 | Satellite imagery | Esri World Imagery | **Esri's terms apply.** Fine for development and personal use; for a public or commercial site, check their terms or swap in a provider you are licensed to use. |
 | World picture and sea under the map | None: files in [`world/`](world/README.md) | From NASA's Blue Marble and Natural Earth, public domain. |
@@ -185,7 +186,7 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 ## Privacy
 
 - No account, no analytics, no cookies, no backend. Saved places, lists, recents and settings stay in your browser's `localStorage`.
-- Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); the point you search around for nearby places (your location if it is on screen, otherwise the map centre); and the map area you view for tiles.
+- Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); the point you search around for nearby places (your location if it is on screen, otherwise the map centre; in India only which files around it are loaded from GitHub, not the point itself); and the map area you view for tiles.
 - Road choices (roads you chose to use or avoid) stay in `localStorage` on this device. They are never sent anywhere, except as points in the routing requests of trips they apply to, and "Clear all data" removes them.
 - A shared route link leaves out a start at "Your location" unless you choose to include it. A link that keeps the road (`rr`) contains the road itself, start included, so anyone it is forwarded to can see it.
 - A road tip contains the stretch of road, the date and anything the sender adds (the place, a note). A question contains the place and the question. Neither contains anyone's start, but anyone a link is forwarded to can read it, so don't put codes or private details in notes.

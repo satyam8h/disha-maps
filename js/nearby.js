@@ -7,16 +7,34 @@
 //   search(cat, { center: [lon, lat], signal, limit, nameLang }) -> { places, radius }
 // }
 // `places` are Place objects (js/search.js) with `distance`, nearest first; `radius` is how far it
-// looked, in metres. It throws when the service could not answer.
+// looked, in metres. It throws when the service could not answer. An error with `elsewhere: true` says
+// that it has no data for this part of the world, which does not count as a failure.
 
 import { CONFIG } from './config.js';
 import { getJSON, limiter, isAbort, abortError } from './net.js';
 import { haversine } from './geo.js';
 import { overpass, overpassToPlaces, categoryQuery, photonToPlace } from './search.js';
+import { openOwnPlaces } from './ownplaces.js';
 
 // How far to look, one step after the other until there are `enough` places. One Overpass answer
 // holds up to `fetch` places; if that is full, `crowded` metres are searched on their own as well.
 export const NEARBY = { radii: [2000, 5000, 10000], enough: 5, fetch: 600, crowded: 600 };
+
+// Our own files hold every place of a square, so nothing is cut off and `crowded` is not needed.
+const ownProvider = {
+  complete: true,
+  async search(cat, { center, signal, limit, nameLang }) {
+    const look = await openOwnPlaces(cat, center, { signal });
+    let places = [], radius = 0;
+    for (radius of NEARBY.radii) {
+      const r = radius;
+      const near = (await look(r)).filter((el) => haversine(center[1], center[0], el.lat, el.lon) <= r);
+      places = overpassToPlaces({ elements: near }, center, { limit, nameLang });
+      if (places.length >= NEARBY.enough) break;
+    }
+    return { places, radius };
+  },
+};
 
 const overpassProvider = {
   complete: true,
@@ -80,7 +98,7 @@ const photonProvider = {
   },
 };
 
-export const PROVIDERS = { overpass: overpassProvider, photon: photonProvider };
+export const PROVIDERS = { disha: ownProvider, overpass: overpassProvider, photon: photonProvider };
 
 const failedAt = new Map(); // provider id -> when it last failed
 
@@ -117,8 +135,7 @@ export async function searchCategory(cat, { center, signal, limit = 40, nameLang
           else { running--; next(); }
         }, (e) => {
           if (ctl.signal.aborted) return;
-          failedAt.set(id, Date.now());
-          firstError ||= e;
+          if (!e.elsewhere) { failedAt.set(id, Date.now()); firstError ||= e; }
           running--;
           next();
         });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { searchCategory, NEARBY, PROVIDERS, photonTags, forgetFailures } from '../js/nearby.js';
+import { boxAround, keysFor, forgetOwnPlaces } from '../js/ownplaces.js';
 import { CATEGORIES, categoryById } from '../js/kinds.js';
 import { CONFIG } from '../js/config.js';
 import { limiter, isAbort, sleep } from '../js/net.js';
@@ -131,4 +132,56 @@ test('leaving the screen stops the search and is not a failure', async () => {
   const r = await race({ a: [500, 3, true], b: [1, 3, false] }, { signal: ctl.signal });
   assert.ok(isAbort(r.error));
   assert.deepEqual((await race({ a: [1, 1, true], b: [1, 1, false] }, { keep: true })).asked, ['a']);
+});
+
+// ---- our own places for India (js/ownplaces.js) ----
+
+/** A made-up set of files for ATMs: `leaves` is { key: places }, covering the squares of the places. */
+async function own(leaves, center, { index = {}, radii } = {}) {
+  forgetFailures(); forgetOwnPlaces();
+  const cover = { west: 60, south: 5, east: 100, north: 40, step: 0.1, cols: 400, rows: 350 };
+  const bits = new Uint8Array(17500);
+  for (const [, lat, lon] of Object.values(leaves).flat()) { const i = Math.floor((lat - 5) / 0.1 + 1e-9) * 400 + Math.floor((lon - 60) / 0.1 + 1e-9); bits[i >> 3] |= 1 << (i & 7); }
+  const files = { 'index.json': { v: 1, grid: { base: 2, levels: 6 }, cover: { ...cover, bits: Buffer.from(bits).toString('base64') }, leaves: { atm: Object.keys(leaves).join(' ') }, ...index } };
+  for (const [k, p] of Object.entries(leaves)) files[`atm/${k}.json`] = { p };
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const path = String(url).replace(CONFIG.places.data, '');
+    asked.push(path);
+    return files[path] ? new Response(JSON.stringify(files[path])) : new Response('', { status: 404 });
+  };
+  try { return { asked, ...(await searchCategory(categoryById('atm'), { center, ids: ['disha'] })) }; }
+  catch (error) { return { asked, error }; } finally { globalThis.fetch = real; }
+}
+const at = (id, metres, tags = { amenity: 'atm' }) => [id, 28.6 + metres / 111195, 77.25, tags];
+
+test('own places: nearest first, wider only when needed, with the details for the place card', async () => {
+  // 0_128_59 is 76..78 E, 28..30 N
+  const r = await own({ '0_128_59': [at('n1', 9000), at('w2', 700, { amenity: 'bank', atm: 'yes', name: 'PNB', phone: '1' }), at('n3', 300), at('n4', 30000)] }, [77.25, 28.6]);
+  assert.deepEqual(r.places.map((p) => p.id), ['n3', 'w2', 'n1']);
+  assert.deepEqual([r.radius, r.provider, r.places[1].tags.phone, r.places[1].osmType], [10000, 'disha', '1', 'way']);
+  assert.deepEqual(r.asked, ['index.json', 'atm/0_128_59.json']); // each file once
+});
+
+test('own places: a circle over the edge of a square loads both sides', () => {
+  const have = new Set(['0_128_59', '1_258_118', '1_257_118', '1_258_117', '3_1000_1']);
+  assert.deepEqual(keysFor(boxAround([78.001, 28.5], 2000), have, { base: 2, levels: 6 }), ['0_128_59', '1_257_118'].filter((k) => have.has(k)).concat('1_258_118'));
+});
+
+test('own places: outside India nothing is downloaded, and where nothing is known others are asked', async () => {
+  const leaves = { '0_128_59': [at('n1', 100)] };
+  const london = await own(leaves, [-0.1, 51.5]);
+  assert.deepEqual([london.asked, !!london.error], [[], true]);
+  const empty = await own(leaves, [80.05, 20.05]);
+  assert.deepEqual([empty.asked, !!empty.error], [['index.json'], true]);
+  // "not covered" is no failure: the next one answers, and ours is not put at the end of the line
+  const elsewhere = Object.assign(new Error('x'), { elsewhere: true });
+  assert.equal((await race({ a: [1, elsewhere, true], b: [1, 2, false] })).provider, 'b');
+  assert.deepEqual((await race({ a: [1, 2, true], b: [1, 2, false] }, { keep: true })).asked, ['a']);
+});
+
+test('own places: files that are missing or not understood are errors, never "nothing here"', async () => {
+  assert.ok((await own({ '0_128_59': [at('n1', 100)] }, [77.25, 28.6], { index: { leaves: { atm: '1_257_118' } } })).error);
+  assert.ok((await own({ '0_128_59': [at('n1', 100)] }, [77.25, 28.6], { index: { v: 2 } })).error);
 });
