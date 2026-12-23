@@ -2,8 +2,8 @@
 <pre id="o" style="white-space:pre-wrap">working</pre><iframe id="f" width="400" height="225" allow="autoplay; encrypted-media"></iframe>
 <script type="module">
 import { youtubeSrc, YT_ORIGIN } from './js/live/youtube.js';
-const c=new URLSearchParams(location.search).get('c'), f=document.getElementById('f'), o=document.getElementById('o');
-f.src=youtubeSrc({c},location.origin); let ids=[]; const got={}; let at=0;
+const q=new URLSearchParams(location.search), c=q.get('c'), v0=q.get('v'), f=document.getElementById('f'), o=document.getElementById('o');
+f.src=youtubeSrc(v0?{v:v0}:{c},location.origin); let ids=[]; const got={}; let at=0;
 const post=(m)=>f.contentWindow.postMessage(JSON.stringify({id:'disha',channel:'widget',...m}),YT_ORIGIN);
 const h=setInterval(()=>post({event:'listening'}),250);
 addEventListener('message',(e)=>{ let m; try{m=JSON.parse(e.data)}catch{return} const i=m.info; if(!i) return; clearInterval(h);
