@@ -8,7 +8,7 @@
 import { CONFIG } from './config.js';
 import { getJSON, limiter, Cache, isAbort } from './net.js';
 import { kindFromKV, kindFromTags, labelFor, kindInfo, humanize } from './kinds.js';
-import { haversine, clamp } from './geo.js';
+import { haversine } from './geo.js';
 import { pinId } from './storage.js';
 import { decodeOLC } from './olc.js';
 import { parseOpeningHours, openStatus } from './openinghours.js';
@@ -232,6 +232,10 @@ export async function reverseGeocode(lat, lon, { signal } = {}) {
 
 let mirrorStart = 0;
 
+// "Nearby" in metres: how far to look, one step after the other until there are `enough` places.
+// One answer holds up to `fetch` places; if that is full, `crowded` is searched on its own as well.
+export const NEARBY = { radii: [2000, 5000, 10000], enough: 5, fetch: 600, crowded: 600 };
+
 /** Run an Overpass QL query, trying each mirror in turn. */
 export async function overpass(query, { signal, timeout = 25000 } = {}) {
   const mirrors = CONFIG.overpass;
@@ -243,7 +247,10 @@ export async function overpass(query, { signal, timeout = 25000 } = {}) {
         signal, timeout,
         init: { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: `data=${encodeURIComponent(query)}` },
       }), signal);
-      if (json && json.remark && /timed out|out of memory/i.test(json.remark) && !(json.elements || []).length) throw new Error('Overpass is busy');
+      // A server in trouble can answer "200 OK" with no places and the reason in a remark. That is a
+      // failure, not an empty area.
+      if (!Array.isArray(json?.elements)) throw new Error('Overpass sent no data');
+      if (!json.elements.length && /error|timed out|out of memory/i.test(json.remark || '')) throw new Error(`Overpass: ${json.remark}`);
       mirrorStart = (mirrorStart + i) % mirrors.length; // stick with the mirror that worked
       return json;
     } catch (e) {
@@ -254,23 +261,11 @@ export async function overpass(query, { signal, timeout = 25000 } = {}) {
   throw lastErr || new Error('Map data service is not responding');
 }
 
-function bboxString([w, s, e, n]) { return `${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`; }
-
-/** Overpass QL for a category inside a [w,s,e,n] box. */
-export function categoryQuery(cat, bbox, limit = 120) {
-  const b = bboxString(bbox);
-  const parts = cat.sel.map((sel) => `nwr${sel}(${b});`).join('');
+/** Overpass QL for a category within `radius` metres of `center` ([lon, lat]). */
+export function categoryQuery(cat, center, radius, limit = NEARBY.fetch) {
+  const around = `(around:${Math.round(radius)},${center[1].toFixed(5)},${center[0].toFixed(5)})`;
+  const parts = cat.sel.map((sel) => `nwr${sel}${around};`).join('');
   return `[out:json][timeout:25];(${parts});out tags center qt ${limit};`;
-}
-
-/** A box around `center` no larger than `maxSpanDeg`, clipped from the visible `bbox`. */
-export function searchBox(bbox, center, maxSpanDeg = 0.24) {
-  let [w, s, e, n] = bbox;
-  const cx = center[0], cy = center[1];
-  const hw = Math.min((e - w) / 2, maxSpanDeg / 2 / Math.max(0.2, Math.cos((cy * Math.PI) / 180)));
-  const hh = Math.min((n - s) / 2, maxSpanDeg / 2);
-  w = cx - hw; e = cx + hw; s = cy - hh; n = cy + hh;
-  return [clamp(w, -180, 180), clamp(s, -85, 85), clamp(e, -180, 180), clamp(n, -85, 85)];
 }
 
 export function displayName(tags, pref = 'en') {
@@ -321,16 +316,36 @@ export function overpassToPlaces(json, center, { limit = 40, now = new Date(), n
     p.distance = haversine(center[1], center[0], p.lat, p.lon);
     out.push(p);
   }
-  // Unnamed ones sink a little, so the list is led by places with a name.
-  out.sort((a, b) => (a.distance + (a.name ? 0 : 400)) - (b.distance + (b.name ? 0 : 400)));
+  out.sort((a, b) => a.distance - b.distance);
   return out.slice(0, limit);
 }
 
-/** Category search inside the visible area. */
-export async function searchCategory(cat, { bbox, center, signal, limit = 40, nameLang = 'en' }) {
-  const box = searchBox(bbox, center);
-  const json = await overpass(categoryQuery(cat, box), { signal });
-  return overpassToPlaces(json, center, { limit, nameLang });
+/**
+ * Category search around `center` ([lon, lat]), whatever the map shows. Looks within 2 km, and only
+ * when that finds too little within 5 and then 10 km. Returns { places, radius }: the nearest places
+ * first, and how far it looked. An empty list means that a server really answered "nothing here";
+ * throws when no server could answer and there is nothing to show.
+ */
+export async function searchCategory(cat, { center, signal, limit = 40, nameLang = 'en' }) {
+  const found = new Map();
+  const look = async (radius) => {
+    const json = await overpass(categoryQuery(cat, center, radius), { signal });
+    for (const el of json.elements) found.set(`${el.type}${el.id}`, el);
+    return json.elements.length >= NEARBY.fetch; // cut off: not in order of distance
+  };
+  let radius = 0;
+  try {
+    for (const r of NEARBY.radii) {
+      const cut = await look(r);
+      radius = r;
+      // A crowded place has more than one answer holds, and those left out may be the nearest.
+      if (cut && r === NEARBY.radii[0]) await look(NEARBY.crowded);
+      if (found.size >= NEARBY.enough) break;
+    }
+  } catch (e) {
+    if (isAbort(e) || !found.size) throw e; // a wider search that fails does not undo what was found
+  }
+  return { places: overpassToPlaces({ elements: [...found.values()] }, center, { limit, nameLang }), radius };
 }
 
 /** Sort by distance helper for lists that come from elsewhere. */

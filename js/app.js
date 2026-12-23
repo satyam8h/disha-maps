@@ -236,14 +236,18 @@ export async function initApp() {
   };
 
   /**
-   * Category searches need an area: the view if zoomed in, else the person's location. A tap always
+   * Category searches look around a point, at any zoom: `at` if given, else the person's location when
+   * it is on screen, else the middle of the map. Zoomed far out it is the location too. A tap always
    * answers at once, since a first location can take seconds, and if no location comes it says why
    * and lowers the sheet, because zooming in on the map is then the way to search.
    */
-  ctx.openCategory = async (cat) => {
+  ctx.openCategory = async (cat, { at = null } = {}) => {
     const v = map.view();
-    let center = v.center;
-    if (v.zoom < 11) {
+    const me = ctx.loc.last;
+    const [w, s, e, n] = v.bbox;
+    const meOnScreen = me && me.lon >= w && me.lon <= e && me.lat >= s && me.lat <= n;
+    let center = at || (meOnScreen ? [me.lon, me.lat] : v.center);
+    if (!at && v.zoom < 11) {
       let fix = ctx.loc.last, error = null;
       if (!fix) {
         const waiting = toast(t('Finding your location…'), { ms: 15000 });
@@ -294,7 +298,7 @@ export async function initApp() {
     const cat = CATEGORIES.find((c) => c.id === 'parking');
     if (!cat || !Number.isFinite(pt?.lat) || !Number.isFinite(pt?.lon)) return;
     map.goTo(pt.lon, pt.lat, { zoom: 16.2, duration: 0 });
-    ctx.openCategory(cat);
+    ctx.openCategory(cat, { at: [pt.lon, pt.lat] });
   };
 
   ctx.directionsTo = (to, { autoStart = false, from = null, mode = null, tip = null } = {}) => {

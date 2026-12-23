@@ -8,6 +8,7 @@ import { isAbort } from '../../net.js';
 import { haversine } from '../../geo.js';
 import { viewHead, placeRow, skeletonRows, emptyState } from '../parts.js';
 import { GROUP_COLORS } from '../../kinds.js';
+import { fmtDistance } from '../../format.js';
 import { t, tn } from '../../i18n.js';
 
 export default function results(ctx, params) {
@@ -16,6 +17,8 @@ export default function results(ctx, params) {
   const cat = params.category || null;
   let places = params.places || null;
   let center = params.center;           // [lon, lat] the search was run around
+  let anchor = params.anchor || null;   // middle of the map once the results were brought into view
+  let settling = false;
   let onlyOpen = !!params.onlyOpen;
   let ctl = null;
   let activeId = null;
@@ -53,7 +56,7 @@ export default function results(ctx, params) {
     subEl.textContent = total ? (onlyOpen ? tn(list.length, '{n} place open now', '{n} places open now') : tn(list.length, '{n} place', '{n} places')) : '';
     if (!list.length) {
       body.append(emptyState('search', onlyOpen && total ? t('Nothing is open right now') : t('No matches here'),
-        onlyOpen && total ? t('Turn off “Open now” to see all places.') : (cat ? t('Move or zoom the map and search this area again.') : t('Try different words, or check the spelling.'))));
+        onlyOpen && total ? t('Turn off “Open now” to see all places.') : (cat ? t('Nothing is mapped within {distance}. Move the map to search somewhere else.', { distance: fmtDistance(params.radius || 0, units) }) : t('Try different words, or check the spelling.'))));
       return;
     }
     listEl.replaceChildren();
@@ -92,7 +95,8 @@ export default function results(ctx, params) {
     try {
       if (cat) {
         center = center || v.center;
-        places = await searchCategory(cat, { bbox: v.bbox, center, signal: ctl.signal });
+        anchor = params.anchor = null;
+        ({ places, radius: params.radius } = await searchCategory(cat, { center, signal: ctl.signal }));
       } else {
         const at = userPos() ? [userPos().lon, userPos().lat] : v.center;
         center = at;
@@ -103,8 +107,11 @@ export default function results(ctx, params) {
       renderFilters();
       renderList();
       showPins();
-      if (places.length && !params.noFit) {
+      const [w, s, e, n] = v.bbox;
+      const inView = places.some((p) => p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= n);
+      if (places.length && !(params.noFit && inView)) {
         const pts = places.slice(0, 25).map((p) => [p.lon, p.lat]);
+        settling = true;
         ctx.map.fitCoords(pts, { maxZoom: 16, padding: ctx.map.padding({ top: 20, bottom: 20, left: 24, right: 24 }) });
       }
     } catch (e) {
@@ -118,7 +125,9 @@ export default function results(ctx, params) {
     if (!cat) return;
     unsubs.push(ctx.map.on('moveend', (v) => {
       if (!center || !places) return;
-      const moved = haversine(center[1], center[0], v.center[1], v.center[0]);
+      if (settling) { settling = false; anchor = params.anchor = v.center; }
+      const from = anchor || center;
+      const moved = haversine(from[1], from[0], v.center[1], v.center[0]);
       const span = haversine(v.bbox[1], v.bbox[0], v.bbox[3], v.bbox[2]) / 2.8;
       const far = moved > Math.max(250, span * 0.45);
       if (far && !areaBtn) {
