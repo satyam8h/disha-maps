@@ -3,7 +3,8 @@
 // the map has been moved.
 
 import { h, ic, button, toast } from '../dom.js';
-import { searchCategory, searchText } from '../../search.js';
+import { searchText } from '../../search.js';
+import { searchCategory } from '../../nearby.js';
 import { isAbort } from '../../net.js';
 import { haversine } from '../../geo.js';
 import { viewHead, placeRow, skeletonRows, emptyState } from '../parts.js';

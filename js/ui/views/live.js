@@ -61,7 +61,7 @@ export default function liveView(ctx) {
     return h('button', { type: 'button', class: 'setting air-entry', onClick: () => ctx.router.open('onair', {}) },
       h('span', { class: 'badge cam-badge vid' }, ic('live', { size: 18 })),
       h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('On air now in India')),
-        h('div', { class: 's-sub' }, n ? tn(n, '{n} stream is live', '{n} streams are live') : t('See which temples are live'))),
+        h('div', { class: 's-sub' }, n ? tn(n, '{n} stream is live', '{n} streams are live') : t('See which streams are live'))),
       ic('chev-right', { size: 20 }));
   }
 

@@ -84,6 +84,15 @@ export const CONFIG = {
     'https://overpass.kumi.systems/api/interpreter',
   ],
 
+  // Who answers "ATMs near me" (js/nearby.js), in this order. The next one is asked when the one before
+  // fails, or has not answered after `patienceMs`. One that failed goes last for `retryAfterMs`.
+  nearby: { providers: ['disha', 'overpass', 'photon'], patienceMs: 8000, retryAfterMs: 2 * 60000 },
+
+  // Disha's own places for India (js/ownplaces.js), built every week from OpenStreetMap by
+  // github.com/satyam8h/disha-places-data. `area` is a rough box [west, south, east, north] around
+  // India: outside it these files are not asked at all.
+  places: { data: 'https://satyam8h.github.io/disha-places-data/v1/', area: [68, 6, 97.5, 37.5] },
+
   // Photos and descriptions for landmarks.
   wikipedia: 'https://{lang}.wikipedia.org/api/rest_v1/page/summary/',
   wikidata: 'https://www.wikidata.org/w/api.php',

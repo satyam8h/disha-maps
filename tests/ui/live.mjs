@@ -285,7 +285,8 @@ try {
       assert.equal(await page.locator('#panel video').count(), 0);
       await shot(page, 'live-06-driving');
       await page.locator('#panel .cam-gate .btn', { hasText: 'I’m not driving' }).click();
-      await page.locator('#panel video.cam-video').waitFor({ timeout: 4000 });
+      // the fake stream may already have given way to its photo
+      await page.locator('#panel .cam-media video, #panel .cam-media img').first().waitFor({ timeout: 4000 });
     });
     await step('while navigating nothing plays, even from a link', async () => {
       await page.goBack();
@@ -451,7 +452,7 @@ try {
     const asked = () => state.requests.filter((r) => r.includes('disha-onair')).length;
     await step('the relay is not asked until the on-air list is opened', async () => {
       await openLive(page);
-      assert.match(await text(page, '#panel .air-entry'), /See which temples are live/);
+      assert.match(await text(page, '#panel .air-entry'), /See which streams are live/);
       assert.equal(asked(), 0);
       await shot(page, 'air-01-entry');
     });
@@ -528,7 +529,7 @@ try {
       await page.locator('#panel .air-entry').click();
       await page.locator('#panel .air-none').waitFor({ timeout: 5000 });
       assert.equal(await text(page, '#panel .view-title'), HI['On air now in India']);
-      assert.equal(await text(page, '#panel .air-none'), HI['None of the Indian streams is live at this moment. Most temples start again early in the morning.']);
+      assert.equal(await text(page, '#panel .air-none'), HI['None of the Indian streams is live at this moment. Many start again early in the morning.']);
       assert.equal(await page.locator('#panel .air-row.off').count(), 4);
       await shot(page, 'air-04-none-hindi');
     });

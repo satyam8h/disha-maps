@@ -42,6 +42,12 @@ export function photon(url) {
   return { type: 'FeatureCollection', features: hits.map(photonFeature) };
 }
 
+/** Photon as the backup for nearby places: those with one of the tags asked for. */
+export function photonNear(url) {
+  const tags = url.searchParams.getAll('osm_tag');
+  return { type: 'FeatureCollection', features: PLACES.filter((p) => tags.includes(`${p.key}:${p.value}`)).map(photonFeature) };
+}
+
 export function nominatimReverse(url) {
   const lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon');
   return {

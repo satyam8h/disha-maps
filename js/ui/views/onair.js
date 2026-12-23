@@ -75,8 +75,8 @@ export default function onAirView(ctx) {
     }
     sub.textContent = t('{live} of {all} live · checked {ago}', { live: s.live.length, all: all.length, ago: agoText(Math.max(0, (Date.now() - answer.at) / 1000)) });
     const parts = [
-      s.live.length ? list(t('Live now'), s.live) : h('div', { class: 'live-hint air-none' }, t('None of the Indian streams is live at this moment. Most temples start again early in the morning.')),
-      list(t('Starting soon'), s.soon),
+      s.live.length ? list(t('Live now'), s.live) : h('div', { class: 'live-hint air-none' }, t('None of the Indian streams is live at this moment. Many start again early in the morning.')),
+      list(t('Coming up'), s.soon),
       list(t('Off air now'), s.off),
       list(t('Not checked'), s.unknown),
     ];
