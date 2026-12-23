@@ -439,7 +439,7 @@ try {
     await step('a category chip searches near me and lists results with pins', async () => {
       await page.locator('#chips .chip', { hasText: 'Coffee' }).click();
       await page.locator('#panel .view-title', { hasText: 'Coffee' }).waitFor({ timeout: 6000 });
-      await page.locator('#panel .item').first().waitFor({ timeout: 6000 });
+      await page.locator('.mk-pin.sm').first().waitFor({ timeout: 6000 }); // the grey rows shown while it searches are rows too
       const n = await rowsIn(page, '#panel');
       assert.ok(n >= 1, 'no result rows');
       assert.equal(await page.locator('.mk-pin.sm').count(), n, 'one pin per row');
