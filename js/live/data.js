@@ -159,7 +159,8 @@ export const staleAfter = (rec) => Math.max(3600, 3 * (rec.every || 600));
 export function youtubeStatus(s) {
   switch (s) {
     case 'looking': return { tone: 'none', text: t('Looking for the live video…') };
-    case 'live': return { tone: 'ok', text: t('Live now') };
+    case 'live':
+    case 'blocked': return { tone: 'ok', text: t('Live now') };
     case 'recording': return { tone: 'warn', text: t('Not live right now. This is the latest recording.') };
     case 'failed': return { tone: 'bad', text: t('YouTube couldn’t show this stream here.') };
     default: return null;

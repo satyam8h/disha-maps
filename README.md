@@ -37,7 +37,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Disha Live: public cameras**
 - The Live button shows public cameras on the map: road and weather cameras that road agencies publish for everyone (Finland, London, California, Hong Kong, British Columbia) and official live streams picked by hand (such as temple darshan streams), from the catalogue at [disha-live-data](https://github.com/satyam8h/disha-live-data)
 - Zoomed out, a count per area; zoomed in, the cameras themselves, grouped where they crowd. Filter by video or photos
-- Each camera says what it gives (live video, a recent clip, or a photo that is replaced every few minutes) and when Disha last saw it working. A photo or a clip is never called live, and "LIVE" shows only once a stream plays as live
+- Each camera says what it gives (live video, a recent clip, or a photo that is replaced every few minutes) and when Disha last saw it working. A photo or a clip is never called live, and "LIVE" shows only once a stream plays as live. For a channel that starts a new video each day, Disha finds the one that is live now; if none is, it plays the latest recording and says so
 - Video starts muted. Nothing plays while you navigate, and at driving speed a camera waits until you say you are not the one driving
 - Save cameras on this phone, share a link to one, get directions to it, report it or hide it. "Use less data" loads pictures and video only when you tap
 - Pictures and video load straight from each camera's owner. Disha copies, relays and records nothing

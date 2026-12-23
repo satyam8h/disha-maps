@@ -175,6 +175,22 @@ export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 // (built by github.com/satyam8h/disha-live-data). Nothing here is a real camera.
 
 const LIVE_NOW = () => Math.round(Date.now() / 1000);
+// A stand-in for YouTube's player page: the same messages, with made-up videos. A channel's list
+// depends on its id: ...Live has its live video second, ...Done only recordings, ...Shut nothing playable.
+export const FAKE_YOUTUBE = `<!doctype html><title>player</title><body style="background:#000;color:#fff">YouTube player <b id="v"></b><script>
+const list = new URLSearchParams(location.search).get('list') || '';
+const vids = !list ? [['fixed', true]] : /Live/.test(list) ? [['path', false], ['darshan', true], ['old', false]] : /Done/.test(list) ? [['last', false], ['older', false]] : [['x', null], ['y', null]];
+let at = 0, parentOrigin = '*';
+const send = (event, info) => parent.postMessage(JSON.stringify({ event, info, id: 'disha', channel: 'widget' }), parentOrigin);
+const show = () => { const [id, live] = vids[at]; document.getElementById('v').textContent = id;
+  send('infoDelivery', { playlist: list ? vids.map((v) => v[0]) : null, playlistIndex: at, videoData: { video_id: id, isLive: false }, duration: 0 });
+  setTimeout(() => live === null ? send('onError', 150) : send('infoDelivery', { videoData: { video_id: id, isLive: live }, duration: 100 }), 60); };
+let on = false;
+addEventListener('message', (e) => { let m; try { m = JSON.parse(e.data); } catch { return; }
+  if (m.event === 'listening' && !on) { on = true; show(); }
+  if (m.event === 'command' && m.func === 'playVideoAt') { at = m.args[0]; show(); } });
+<\/script></body>`;
+
 export function liveCameras() {
   const s = LIVE_NOW();
   return {
@@ -189,6 +205,9 @@ export function liveCameras() {
     ],
     '64_29': [
       { id: 'fx:delhi', src: 'fx', name: 'India Gate', lat: 28.6129, lon: 77.2295, cc: 'IN', cat: 'city', kind: 'photo', every: 600, views: [{ img: 'https://cams.example/delhi.jpg' }] },
+      { id: 'yt:fx-chlive', src: 'fx', name: 'Channel that is live', lat: 28.6200, lon: 77.2100, cc: 'IN', cat: 'temple', kind: 'live', by: 'Temple Trust', page: 'https://temple.example/live', views: [{ yt: { c: 'UCxxxxxxxxxxxxxxxxxxLive' } }] },
+      { id: 'yt:fx-chdone', src: 'fx', name: 'Channel with recordings', lat: 28.6300, lon: 77.2200, cc: 'IN', cat: 'temple', kind: 'live', by: 'Temple Trust', views: [{ yt: { c: 'UCxxxxxxxxxxxxxxxxxxDone' } }] },
+      { id: 'yt:fx-chshut', src: 'fx', name: 'Channel that will not play', lat: 28.6000, lon: 77.2200, cc: 'IN', cat: 'temple', kind: 'live', by: 'Temple Trust', views: [{ yt: { c: 'UCxxxxxxxxxxxxxxxxxxShut' } }] },
     ],
   };
 }

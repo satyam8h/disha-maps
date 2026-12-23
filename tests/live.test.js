@@ -237,8 +237,73 @@ test('photo addresses change once per update period, so a phone never shows a ca
 });
 
 test('YouTube plays muted in the privacy-enhanced player', () => {
-  assert.equal(youtubeSrc({ v: 'Dr-7_xI1l8E' }), 'https://www.youtube-nocookie.com/embed/Dr-7_xI1l8E?autoplay=1&mute=1&playsinline=1&rel=0');
-  assert.match(youtubeSrc({ c: 'UCdMj2twWfMHXrWgX5oVdoyA' }), /embed\/live_stream\?channel=UCdMj2twWfMHXrWgX5oVdoyA&/);
+  assert.equal(youtubeSrc({ v: 'Dr-7_xI1l8E' }), 'https://www.youtube-nocookie.com/embed/Dr-7_xI1l8E?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1');
+  // a channel: its public list of live streams, not the "live_stream" address, which often fails
+  assert.match(youtubeSrc({ c: 'UCdMj2twWfMHXrWgX5oVdoyA' }, 'https://a.example'), /embed\/videoseries\?list=UULVdMj2twWfMHXrWgX5oVdoyA&.*&origin=https%3A%2F%2Fa\.example$/);
+});
+
+// A made-up player: videos are { id: 'live' | 'rec' | 'error' }, in the order of the channel's list.
+function finderOn(videos, { list = true } = {}) {
+  const ids = Object.keys(videos);
+  const seen = [], played = [];
+  let f = null;
+  const show = (i) => {
+    const id = ids[i], what = videos[id];
+    f.message({ event: 'infoDelivery', info: { playlist: list ? ids : null, videoData: { video_id: id, isLive: false }, duration: 0 } }); // not loaded yet: says nothing
+    if (what === 'error') f.message({ event: 'onError', info: 150 });
+    else f.message({ event: 'infoDelivery', info: { videoData: { video_id: id, isLive: what === 'live' }, duration: 5000 } });
+  };
+  const queue = [];
+  f = new LiveFinder({ list, onStatus: (s) => seen.push(s), command: (func, args) => { if (func === 'playVideoAt') { played.push(ids[args[0]]); queue.push(args[0]); } } });
+  show(0);
+  while (queue.length) show(queue.shift());
+  return { f, seen, played, status: f.status };
+}
+
+test('a channel: the live video is found even when it is not the newest one', () => {
+  const r = finderOn({ path: 'rec', darshan: 'live', old: 'rec' });
+  assert.deepEqual(r.seen, ['looking', 'live']);
+  assert.deepEqual(r.played, ['darshan']);
+  assert.deepEqual(finderOn({ a: 'live', b: 'rec' }).played, []);
+});
+
+test('a channel with nothing live plays its newest recording and never calls it live', () => {
+  const r = finderOn({ a: 'rec', b: 'rec', c: 'rec' });
+  assert.deepEqual(r.seen, ['looking', 'recording']);
+  assert.deepEqual(r.played, ['b', 'c', 'a']);
+  const many = finderOn(Object.fromEntries('abcdefghij'.split('').map((x) => [x, 'rec'])));
+  assert.deepEqual(many.played, ['b', 'c', 'd', 'e', 'a'], 'only the newest few are looked at');
+});
+
+test('videos YouTube will not play here are passed over; if none plays, it says so', () => {
+  assert.deepEqual(finderOn({ a: 'error', b: 'live' }).seen, ['looking', 'live']);
+  assert.equal(finderOn({ a: 'error', b: 'rec', c: 'error' }).status, 'recording');
+  assert.equal(finderOn({ a: 'error', b: 'error' }).status, 'failed');
+  const r = finderOn({ a: 'live' });
+  r.f.message({ event: 'onError', info: 150 });
+  assert.equal(r.status, 'live');
+  assert.equal(r.f.status, 'blocked', 'live, but not playable here');
+});
+
+test('a fixed video that has ended is called a recording; a stream that ends while open changes too', () => {
+  assert.equal(finderOn({ a: 'rec' }, { list: false }).status, 'recording');
+  assert.equal(finderOn({ a: 'error' }, { list: false }).status, 'failed');
+  const { f } = finderOn({ a: 'live', b: 'rec' });
+  f.message({ event: 'infoDelivery', info: { videoData: { video_id: 'a', isLive: false }, duration: 9000 } });
+  assert.equal(f.status, 'recording');
+});
+
+test('a player that goes quiet on the way: settle on what was found', () => {
+  const played = [];
+  const f = new LiveFinder({ onStatus() {}, command: (n, a) => played.push(a[0]) });
+  f.giveUp();
+  assert.equal(f.status, 'looking', 'nothing known: the player shows what it shows');
+  f.message({ event: 'infoDelivery', info: { playlist: ['a', 'b', 'c'], videoData: { video_id: 'a', isLive: false }, duration: 10 } });
+  f.message({ event: 'infoDelivery', info: { videoData: { video_id: 'b' } } });
+  f.giveUp();
+  assert.equal(f.status, 'recording');
+  assert.deepEqual(played, [1, 0]);
+  for (const junk of [null, 3, 'x', {}, { event: 'infoDelivery' }, { info: 5 }]) f.message(junk);
 });
 
 test('driving speed holds video back; an old or slow reading does not', () => {

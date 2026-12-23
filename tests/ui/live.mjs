@@ -65,8 +65,8 @@ try {
       await page.locator('#map .mk-camgroup').first().waitFor({ timeout: 5000 });
       const counts = await page.$$eval('#map .mk-camgroup', (els) => els.map((e) => e.textContent));
       assert.ok(counts.length >= 1, 'no count bubbles');
-      assert.equal(counts.map(Number).reduce((a, b) => a + b, 0), 8);
-      assert.match(await text(page, '#panel .view-sub'), /8 cameras to see/);
+      assert.equal(counts.map(Number).reduce((a, b) => a + b, 0), 11);
+      assert.match(await text(page, '#panel .view-sub'), /11 cameras to see/);
       assert.equal(state.requests.filter((r) => /tiles\//.test(r)).length, 0, 'no camera squares loaded at country zoom');
       await shot(page, 'live-01-overview');
     });
@@ -223,10 +223,10 @@ try {
     await step('a YouTube stream plays muted in the privacy-enhanced player, with who streams it and when', async () => {
       await openCameraRow(page, 'Temple live darshan');
       const src = await page.getAttribute('#panel iframe.cam-yt', 'src');
-      assert.equal(src, 'https://www.youtube-nocookie.com/embed/Dr-7_xI1l8E?autoplay=1&mute=1&playsinline=1&rel=0');
+      assert.match(src, /^https:\/\/www\.youtube-nocookie\.com\/embed\/Dr-7_xI1l8E\?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1&origin=http/);
+      await page.locator('#panel .cam-check.ok', { hasText: 'Live now' }).waitFor({ timeout: 5000 });
       const t = await text(page, '#panel-scroll');
       assert.match(t, /Live stream on YouTube/);
-      assert.match(t, /Not checked yet\. YouTube shows whether it is live\./);
       assert.match(t, /Stream by Temple Trust/);
       assert.match(t, /Usually streams about 6 am to 9 pm \(Asia\/Kolkata\)/);
       assert.equal(await page.getAttribute('#panel a.btn[href="https://temple.example/live"]', 'target'), '_blank');
@@ -331,6 +331,33 @@ try {
       await page.goBack();
       await page.locator('#panel .live-view').waitFor();
       await page.locator('#panel .setting', { hasText: 'Use less data' }).click();
+    });
+    await step('a channel: the video that is live now is found, though it is not the newest', async () => {
+      await jump(page, 77.2295, 28.6129, 12);
+      await openCameraRow(page, 'Channel that is live');
+      assert.match(await page.getAttribute('#panel iframe.cam-yt', 'src'), /embed\/videoseries\?list=UULVxxxxxxxxxxxxxxxxxxLive&/);
+      await page.locator('#panel .cam-check.ok', { hasText: 'Live now' }).waitFor({ timeout: 5000 });
+      assert.equal(await page.frameLocator('#panel iframe.cam-yt').locator('#v').textContent(), 'darshan');
+      assert.equal(await page.locator('#panel .cam-note:not([hidden])').count(), 0);
+      await shot(page, 'live-06-channel-live');
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+    });
+    await step('a channel with nothing live plays the newest recording and says it is one', async () => {
+      await openCameraRow(page, 'Channel with recordings');
+      await page.locator('#panel .cam-check.warn', { hasText: 'Not live right now. This is the latest recording.' }).waitFor({ timeout: 5000 });
+      assert.equal(await page.frameLocator('#panel iframe.cam-yt').locator('#v').textContent(), 'last');
+      assert.equal(await page.locator('#panel', { hasText: 'Live now' }).count(), 0);
+      await shot(page, 'live-07-channel-recording');
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+    });
+    await step('a stream YouTube will not play here offers YouTube itself', async () => {
+      await openCameraRow(page, 'Channel that will not play');
+      await page.locator('#panel .cam-check.bad').waitFor({ timeout: 5000 });
+      assert.equal(await page.getAttribute('#panel .cam-note a.linkbtn', 'href'), 'https://www.youtube.com/channel/UCxxxxxxxxxxxxxxxxxxShut/live');
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
     });
     await step('no console errors', async () => assert.deepEqual(errors, []));
     await context.close();

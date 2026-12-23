@@ -56,7 +56,7 @@ export function freshUrl(url, everySec, now = Date.now()) {
 /**
  * @param rec   the camera
  * @param index which of its views
- * @param opts  { lowData, onState({ state, live }), onFallback(reason), onYouTube(looking | live | recording | failed) }
+ * @param opts  { lowData, onState({ state, live }), onFallback(reason), onYouTube(status of youtube.js) }
  */
 export function createPlayer(rec, index = 0, opts = {}) {
   const view = rec.views[index] || rec.views[0] || {};
@@ -220,8 +220,8 @@ export function createPlayer(rec, index = 0, opts = {}) {
     const follow = () => {
       unfollow?.();
       unfollow = followPlayer(frame, view.yt, (s) => {
-        live = s === 'live';
-        if (s === 'failed') say(t('YouTube couldn’t show this stream here.'), [h('a', { class: 'linkbtn', href: watchUrl(view.yt), target: '_blank', rel: 'noopener noreferrer' }, t('Open in YouTube'))]);
+        live = s === 'live' || s === 'blocked';
+        if (s === 'failed' || s === 'blocked') say(t('YouTube couldn’t show this stream here.'), [h('a', { class: 'linkbtn', href: watchUrl(view.yt), target: '_blank', rel: 'noopener noreferrer' }, t('Open in YouTube'))]);
         else clearPassing();
         try { opts.onYouTube?.(s); } catch (e) { console.error(e); }
       });
@@ -289,7 +289,7 @@ export function createPlayer(rec, index = 0, opts = {}) {
     if (destroyed) return;
     const hidden = document.visibilityState === 'hidden';
     if (frame) {
-      if (hidden && frame.src !== 'about:blank') { frame.dataset.src = frame.src; frame.src = 'about:blank'; }
+      if (hidden && frame.src !== 'about:blank') { unfollow?.(); unfollow = null; frame.dataset.src = frame.src; frame.src = 'about:blank'; }
       else if (!hidden && frame.dataset.src) { frame.src = frame.dataset.src; delete frame.dataset.src; }
     }
     if (!video) return;

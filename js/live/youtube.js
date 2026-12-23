@@ -12,7 +12,7 @@
 // YouTube's runs in the app. If the player never answers, the newest entry simply plays.
 
 export const YT_ORIGIN = 'https://www.youtube-nocookie.com';
-export const LOOK_AT = 6; // how many of the newest streams to look at
+export const LOOK_AT = 5; // how many of the newest streams to look at
 
 export const liveList = (channel) => `UULV${channel.slice(2)}`;
 export const watchUrl = (yt) => (yt.v ? `https://www.youtube.com/watch?v=${yt.v}` : `https://www.youtube.com/channel/${yt.c}/live`);
@@ -25,7 +25,7 @@ export function youtubeSrc(yt, origin = '') {
 /**
  * The decisions, without any page around them.
  *   command(func, args)  tells the player something
- *   onStatus(status)     looking | live | recording | failed
+ *   onStatus(status)     looking | live | blocked (live, but YouTube won't play it here) | recording | failed
  */
 export class LiveFinder {
   constructor({ list = true, command, onStatus }) {
@@ -61,15 +61,23 @@ export class LiveFinder {
     const { id, live, length } = this.now;
     if (!id || (this.wanted && id !== this.wanted)) return; // still on the way to another video
     // "Not live" counts only once the video itself has loaded, which is when it has a length.
-    if (live === true) { this.wanted = null; this.stepping = false; this.found.set(id, 'live'); this.set('live'); return; }
+    if (live === true) {
+      this.wanted = null;
+      this.stepping = false;
+      this.set(this.found.get(id) === 'error' ? 'blocked' : 'live');
+      if (this.status === 'live') this.found.set(id, 'live');
+      return;
+    }
     if (live !== false || !(length > 0)) return;
     this.found.set(id, 'recording');
     if (this.stepping) this.next(); else this.set('recording');
   }
 
   error() {
-    if (this.now.id) this.found.set(this.wanted || this.now.id, 'error');
-    if (this.stepping) this.next(); else if (this.status !== 'live') this.set('failed');
+    const id = this.wanted || this.now.id;
+    if (id) this.found.set(id, 'error');
+    if (id === this.now.id && this.now.live === true) { this.judge(); return; }
+    if (this.stepping) this.next(); else this.set('failed');
   }
 
   next() {

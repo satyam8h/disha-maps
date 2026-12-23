@@ -88,7 +88,7 @@ async function installMocks(context, state) {
     }
     if (host === 'cams.example' && url.pathname.endsWith('.mp4')) return route.fulfill({ status: 404, body: 'gone' });
     if (host === 'stream.example') return route.fulfill({ status: 404, headers: cors, body: '' });
-    if (host === 'www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>player</title><body style="background:#000;color:#fff">YouTube player</body>' });
+    if (host === 'www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: fx.FAKE_YOUTUBE }); // answers like YouTube's player
     if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.css')) return route.fulfill({ contentType: 'text/css', body: MAPLIBRE_CSS });
     if (host === 'tiles.openfreemap.org') return fail('style') ? route.fulfill({ status: 503, body: 'down' }) : json(fx.LIBERTY_STYLE());
     if (host === 'photon.komoot.io') {
