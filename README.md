@@ -126,7 +126,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Purpose | Default service | Notes |
 |---|---|---|
 | Map tiles and style | [OpenFreeMap](https://openfreemap.org) (OpenMapTiles schema) | Free, no key. Attribution is shown in the app. In quiet moments a few coarser tiles around the view are loaded too (`streets` in `js/config.js`), unless the phone is set to save data. |
-| Search as you type | [Photon](https://photon.komoot.io) (Komoot) | Public instance, fair use. |
+| Search as you type; backup for nearby places | [Photon](https://photon.komoot.io) (Komoot) | Public instance, fair use. |
 | Full search and reverse geocoding | [Nominatim](https://nominatim.openstreetmap.org) | Used only on an explicit search submit and for reverse lookups, never for autocomplete, at most one request per second, per the [usage policy](https://operations.osmfoundation.org/policies/nominatim/). |
 | Routing | Valhalla at `valhalla1.openstreetmap.de` (FOSSGIS), OSRM as fallback | Community servers for light use, about one request per second from this app. |
 | Points of interest and place details | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
@@ -139,7 +139,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Live camera list | [disha-live-data](https://github.com/satyam8h/disha-live-data) on GitHub Pages | Rebuilt every 3 hours from official camera lists. Only the 4° squares you look at are downloaded. |
 | Camera pictures and video | Each camera's owner (road agencies, YouTube for official streams) | Loaded only when you open Live. Each source's licence and credit is shown with its cameras. hls.js (jsDelivr) is loaded only for a live stream on a browser that can't play it itself. |
 
-These are shared resources run by volunteers and small teams. If you expect real traffic, run your own tile, geocoding and routing servers, or use a commercial provider, and change the URLs in `js/config.js`. The routing code expects Valhalla's JSON API (with OSRM as the fallback shape); the search code expects Photon's GeoJSON.
+These are shared resources run by volunteers and small teams. If you expect real traffic, run your own tile, geocoding and routing servers, or use a commercial provider, and change the URLs in `js/config.js`. The routing code expects Valhalla's JSON API (with OSRM as the fallback shape); the search code expects Photon's GeoJSON. Who answers "nearby" searches is a list too (`nearby.providers`); to add a service, add a provider to `js/nearby.js`.
 
 MapLibre GL JS is loaded from jsDelivr (with an unpkg fallback): the current version, or version 5 for phones that cannot run it (no WebGL 2, or a browser from before 2022). To change a version, change it in `index.html`, `js/config.js` and `sw.js` (a test checks that they agree) and run `tests/engine` first. To remove the dependency, vendor the files into the repository and change the loader in `index.html`.
 

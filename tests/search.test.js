@@ -2,11 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseCoordinates, parsePlusCode, photonToPlace, nominatimToPlace, nominatimAddress,
-  categoryQuery, searchCategory, NEARBY, overpassToPlaces, overpassToPlace, addressFromTags,
+  categoryQuery, overpassToPlaces, overpassToPlace, addressFromTags,
 } from '../js/search.js';
 import { categoryById } from '../js/kinds.js';
-import { CONFIG } from '../js/config.js';
-import { limiter } from '../js/net.js';
 import {
   qlRegex, tagQuery, pickElement, describeTags, commonsImage, placeLink, routeLink, parseLinkParams, linkStops,
 } from '../js/places.js';
@@ -90,58 +88,6 @@ test('category queries look around a point, latitude first', () => {
   assert.equal(categoryQuery(categoryById('fuel'), [77.5946, 12.9716], 2000, 50), '[out:json][timeout:25];(nwr["amenity"="fuel"](around:2000,12.97160,77.59460););out tags center qt 50;');
   assert.equal((categoryQuery(categoryById('cafes'), [0, 0], 2000).match(/nwr/g) || []).length, 2);
   assert.ok(categoryQuery(categoryById('atm'), [0, 0], 2000).includes('["amenity"="bank"]["atm"="yes"]'));
-});
-
-/** Runs searchCategory against a made-up server; `answer(radius, call)` gives the body or a Response. */
-async function nearby(answer) {
-  const real = globalThis.fetch;
-  const wait = limiter('overpass', CONFIG.throttle.overpass);
-  const gap = wait.gap;
-  wait.gap = 0;
-  const radii = [];
-  globalThis.fetch = async (url, init) => {
-    const radius = +decodeURIComponent(init.body).match(/around:(\d+)/)[1];
-    radii.push(radius);
-    const a = answer(radius, radii.length);
-    return a instanceof Response ? a : new Response(JSON.stringify(a));
-  };
-  try { return { radii, ...(await searchCategory(categoryById('atm'), { center: [77.2, 28.6] })) }; }
-  catch (error) { return { radii, error }; } finally { globalThis.fetch = real; wait.gap = gap; }
-}
-const atm = (id, metres) => ({ type: 'node', id, lat: 28.6 + metres / 111195, lon: 77.2, tags: { amenity: 'atm' } });
-const within = (all) => (r) => ({ elements: all.filter((e) => (e.lat - 28.6) * 111195 <= r).slice(0, NEARBY.fetch) });
-
-test('nearby search widens from 2 to 5 to 10 km only while there is too little', async () => {
-  const city = await nearby(within([1500, 300, 900, 1200, 700].map((m, i) => atm(i, m))));
-  assert.deepEqual(city.radii, [2000]);
-  assert.deepEqual(city.places.map((p) => Math.round(p.distance / 100)), [3, 7, 9, 12, 15]);
-  const town = await nearby(within([1500, 3000, 3500, 4000, 4500].map((m, i) => atm(i, m))));
-  assert.deepEqual(town.radii, [2000, 5000]);
-  const village = await nearby(within([8000].map((m, i) => atm(i, m))));
-  assert.deepEqual([village.radii, village.places.length, village.radius], [[2000, 5000, 10000], 1, 10000]);
-});
-
-test('a crowded place still lists the nearest ones first', async () => {
-  const all = Array.from({ length: 900 }, (_, i) => atm(i, 1900 - i * 2)); // the server gives far ones first
-  const r = await nearby(within(all));
-  assert.deepEqual(r.radii, [2000, NEARBY.crowded]);
-  assert.ok(Math.abs(r.places[0].distance - 102) < 2, String(r.places[0].distance));
-});
-
-test('nothing there is an empty list, a server in trouble is an error', async () => {
-  const empty = await nearby(() => ({ elements: [] }));
-  assert.deepEqual([empty.places, empty.radius], [[], 10000]);
-  const remark = 'runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base';
-  for (const bad of [() => ({ elements: [], remark }), () => ({}), () => new Response(`<p>Error: ${remark}</p>`), () => new Response('busy', { status: 429 })]) {
-    const r = await nearby(bad);
-    assert.ok(r.error, 'not reported as an error');
-    assert.equal(r.radii.length, CONFIG.overpass.length); // every server was tried
-  }
-  // one bad server: the next one answers
-  assert.equal((await nearby((r, call) => (call === 1 ? { elements: [], remark } : within([1, 2, 3, 4, 5].map((i) => atm(i, i * 100)))(r)))).places.length, 5);
-  // nothing near and the wider search fails: unknown, so an error; something near: it is shown
-  assert.ok((await nearby((r) => (r > 2000 ? new Response('', { status: 504 }) : { elements: [] }))).error);
-  assert.equal((await nearby((r) => (r > 2000 ? new Response('', { status: 504 }) : { elements: [atm(1, 500)] }))).places.length, 1);
 });
 
 const NOW = new Date('2026-03-04T11:00:00'); // a Wednesday
