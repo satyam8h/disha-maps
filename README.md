@@ -22,7 +22,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Search and places**
 - Search as you type, plus coordinates (`12.97, 77.59`) and full Plus Codes
 - Voice search with the mic in the search bar. Say a place, or a kind of place ("coffee", "पेट्रोल पंप", "ATM near me")
-- "Explore nearby" categories (food, coffee, fuel, ATMs, pharmacies, hospitals, parking, EV charging, and more), an "Open now" filter, and "Search this area". It looks within 2 km, then 5 and 10 km if there is little, whatever the zoom
+- "Explore nearby" categories (food, coffee, fuel, ATMs, pharmacies, hospitals, parking, EV charging, and more), an "Open now" filter, and "Search this area". It looks within 2 km, then 5 and 10 km if there is little (in India 25 and 50 km if there is nothing), whatever the zoom
 - Tap any point of interest on the map for details: address, opening hours with live open/closed status, phone, website, accessibility and amenity tags, and a Wikipedia photo and summary where one exists
 - Share links for places and routes; copy address or coordinates. A route link keeps the road you picked (see [Shared routes](#shared-routes))
 
