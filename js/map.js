@@ -16,6 +16,7 @@ import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
 import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed } from './tiles.js';
+import { comparable } from './livetimes.js';
 import { TrafficFeed, TrafficClock, TRAFFIC_SCHEME } from './traffic.js';
 import { loadPerf, savePerf, pixelRatioFor, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
 
@@ -772,12 +773,13 @@ export class MapView extends Emitter {
     for (const m of this.markers.bubbles) m.marker.remove();
     this.markers.bubbles = [];
     if (!on || this.routes.length < 1) return;
-    const best = Math.min(...this.routes.map((r) => r.duration));
+    const fair = comparable(this.routes);
+    const best = Math.min(...fair.map((r) => r.duration));
     this.routes.forEach((r) => {
       const at = bubbleSpot(r, this.routes);
       const selected = r.id === this.selectedRouteId;
       const inner = h('div', { class: `mk-bubble${selected ? ' sel' : ''}` }, fmtDuration(r.duration));
-      if (!selected && r.duration - best >= 60) inner.append(h('span', { class: 'sub' }, `+${Math.round((r.duration - best) / 60)}`));
+      if (!selected && fair.includes(r) && r.duration - best >= 60) inner.append(h('span', { class: 'sub' }, `+${Math.round((r.duration - best) / 60)}`));
       const m = this._mk(inner, at, { anchor: 'center' });
       m.root.addEventListener('click', (e) => { e.stopPropagation(); this._markerClick = Date.now(); this.emit('route-click', r.id); });
       this.markers.bubbles.push(m);

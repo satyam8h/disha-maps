@@ -1,11 +1,69 @@
 // The relay for live traffic: a Cloudflare Worker. Disha is a public web page, so a key inside it
-// could be read by anyone. The page asks this relay, which adds the TomTom key and passes the picture on.
+// could be read by anyone. The page asks this relay, which adds the TomTom key and passes the answer on.
+//
+//   GET  /flow/{z}/{x}/{y}.png   the traffic colours for one map tile
+//   POST /times                  how long a road takes now, and a faster way if there is one
+//   GET  /check                  open it in a browser to see whether /times works
 //
 // To set up your own (free): make a Worker with this code, add your TomTom key to it as a secret named
 // TOMTOM_API_KEY, put your site's address in SITE below, and the Worker's address in js/config.js.
 // Never put the key itself in a file.
 
 const SITE = 'https://satyam8h.github.io';
+const AVOID = ['tollRoads', 'motorways', 'ferries'];
+
+const text = (words, status) => new Response(words, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': SITE } });
+const isSpot = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
+
+/** Ask TomTom about a road: { from: [lat, lon], to: [lat, lon], line, better, after, avoid }. Null if that makes no sense. */
+function askTimes(q, env) {
+  if (!q || !isSpot(q.from) || !isSpot(q.to) || typeof q.line !== 'string' || !/^[?-~]{4,60000}$/.test(q.line)) return null;
+  const p = new URLSearchParams({
+    key: env.TOMTOM_API_KEY, traffic: 'true', travelMode: 'car', routeType: 'fastest',
+    routeRepresentation: 'encodedPolyline', maxAlternatives: q.better ? '1' : '0',
+  });
+  p.append('extendedRouteRepresentation', 'distance');
+  p.append('extendedRouteRepresentation', 'travelTime');
+  if (q.better) {
+    p.set('alternativeType', 'betterRoute');
+    if (Number.isFinite(q.after) && q.after > 0) p.set('minDeviationDistance', String(Math.min(5000, Math.round(q.after))));
+  }
+  for (const a of AVOID) if (Array.isArray(q.avoid) && q.avoid.includes(a)) p.append('avoid', a);
+  const at = (s) => s.map((n) => n.toFixed(6)).join(',');
+  return fetch(`https://api.tomtom.com/routing/1/calculateRoute/${at(q.from)}:${at(q.to)}/json?${p}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ encodedPolyline: q.line, encodedPolylinePrecision: 5 }),
+  });
+}
+
+async function times(request, env) {
+  // Browsers always say which site a POST comes from.
+  if (request.headers.get('Origin') !== SITE) return text('Forbidden', 403);
+  const body = await request.text();
+  let q = null;
+  if (body.length < 70000) { try { q = JSON.parse(body); } catch { /* not JSON */ } }
+  const asked = askTimes(q, env);
+  if (!asked) return text('Bad request', 400);
+  const res = await asked;
+  return new Response(res.ok ? res.body : null, {
+    status: res.status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': SITE },
+  });
+}
+
+/** A short drive in Delhi: ask for a road first, then ask about that road the way Disha does. */
+async function check(env) {
+  const from = [28.62889, 77.22107], to = [28.61566, 77.22981];
+  const plain = await fetch(`https://api.tomtom.com/routing/1/calculateRoute/${from}:${to}/json?key=${env.TOMTOM_API_KEY}&routeRepresentation=encodedPolyline`);
+  const line = plain.ok ? (await plain.json()).routes?.[0]?.legs?.[0]?.encodedPolyline : null;
+  const res = line ? await askTimes({ from, to, line, better: true }, env) : plain;
+  if (!res) return text('TomTom sent a road Disha cannot read.', 200);
+  if (!res.ok) return text(`Not working yet. TomTom answered ${res.status}: ${(await res.text()).slice(0, 400)}`, 200);
+  if (res === plain) return text('TomTom answered, but without a road.', 200);
+  const r = (await res.json()).routes?.[0];
+  if (!r?.progress?.length || !r.legs?.[0]?.encodedPolyline) return text('TomTom answered, but something Disha needs is missing from the answer.', 200);
+  return text(`Working. Connaught Place to India Gate in Delhi: ${Math.round(r.summary.travelTimeInSeconds / 60)} min by car right now, ${(r.summary.lengthInMeters / 1000).toFixed(1)} km.`, 200);
+}
 
 export default {
   async fetch(request, env) {
@@ -13,8 +71,11 @@ export default {
     if (origin && origin !== SITE) return new Response('Forbidden', { status: 403 });
 
     const path = new URL(request.url).pathname;
+    if (path === '/times' && request.method === 'POST') return times(request, env);
+    if (path === '/check' && request.method === 'GET') return check(env);
+
     const tile = path.match(/^\/flow\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.png$/);
-    if (request.method !== 'GET' || !tile) return new Response('Not found', { status: 404 });
+    if (request.method !== 'GET' || !tile) return text('Not found', 404);
 
     const [, z, x, y] = tile;
     const res = await fetch(

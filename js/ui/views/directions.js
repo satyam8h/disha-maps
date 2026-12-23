@@ -6,6 +6,7 @@ import { h, ic, button, toast, shareLink, openModal, closeModal } from '../dom.j
 import { fetchRoutes, MODES, MODE_ORDER, RouteError, activeOptions, settingNames } from '../../routing.js';
 import { routeLink, linkStops } from '../../places.js';
 import { lockRoad, followRoad, sameRoad, judge } from '../../routelock.js';
+import { planLive, comparable } from '../../livetimes.js';
 import { sliceLine, haversine } from '../../geo.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../../format.js';
 import { isAbort } from '../../net.js';
@@ -43,7 +44,8 @@ export function differenceText(cmp, units) {
 export function estimate(mode, base) {
   if (!base) return null;
   if (mode === base.mode) return base.duration;
-  if (mode === 'moto' && base.mode === 'drive') return base.duration * 1.05;
+  // (a scooter passes much of a car's jam, so its estimate comes from the usual time)
+  if (mode === 'moto' && base.mode === 'drive') return (base.live ? base.steps.reduce((sum, st) => sum + (st.typical ?? st.duration ?? 0), 0) : base.duration) * 1.05;
   if (mode === 'drive' && base.mode === 'moto') return base.duration / 1.05;
   return base.distance / SPEED[mode];
 }
@@ -55,6 +57,7 @@ export default function directionsView(ctx, params) {
   const unsubs = [];
   let ctl = null;
   let prefetchCtl = null;
+  let liveCtl = null;
   let stepsOpen = !!params.stepsOpen;
 
   const headHost = h('div');
@@ -199,6 +202,9 @@ export default function directionsView(ctx, params) {
   async function plan({ fit = true } = {}) {
     ctl?.abort();
     prefetchCtl?.abort();
+    liveCtl?.abort();
+    s.live = null;
+    s.picked = false;
     ctl = new AbortController();
     const mine = ctl;
     const wps = s.waypoints;
@@ -319,6 +325,7 @@ export default function directionsView(ctx, params) {
       drawBody();
       showOnMap(fit);
       if (o.allModeTimes) prefetchOthers();
+      countTraffic(fit);
       if (s.autoStart && originIsMe()) { s.autoStart = false; ctx.startNavigation(); }
     } catch (e) {
       if (isAbort(e) || mine.signal.aborted) return;
@@ -327,6 +334,61 @@ export default function directionsView(ctx, params) {
       ctx.map.clearRoutes();
       drawBody();
     }
+  }
+
+  /**
+   * Count the traffic right now in the driving times, once the routes are on screen. When another road
+   * is clearly faster at the moment it goes first, unless a route was already picked, or the road was
+   * chosen by a person (a shared road, a road tip, a road choice).
+   */
+  async function countTraffic(fit = false) {
+    liveCtl?.abort();
+    const o = ctx.settings();
+    if (s.mode !== 'drive' || o.liveTimes === false || !s.routes.length || s.routes[0].provider !== 'valhalla') { s.live = null; return; }
+    liveCtl = new AbortController();
+    const { signal } = liveCtl;
+    const routes = s.routes;
+    const usual = routes[0];
+    const chosen = routes.some((r) => r.shared || r.byChoice || r.byTip);
+    s.live = 'asking';
+    drawBody();
+    let res;
+    try {
+      res = await planLive({
+        routes, mode: s.mode, lang: o.voiceLang, signal, routeFn: fetchRoutes, times: ctx.liveTimes, better: !chosen,
+        stops: s.waypoints.map((w) => ({ lat: w.lat, lon: w.lon })),
+        options: { avoidTolls: o.avoidTolls, avoidHighways: o.avoidHighways, avoidFerries: o.avoidFerries },
+      });
+    } catch (e) {
+      if (isAbort(e)) return;
+      console.warn(e);
+      res = { state: 'off', added: null };
+    }
+    if (signal.aborted) return;
+    s.live = res.state;
+    s.liveAt = Date.now();
+    let next = res.added ? [...routes, res.added] : routes;
+    let moved = false;
+    if (usual.live && !chosen) {
+      const fastest = comparable(next).reduce((x, y) => (y.duration < x.duration ? y : x));
+      const saves = usual.duration - fastest.duration;
+      if (fastest !== usual && saves >= 60) {
+        fastest.byTraffic = true;
+        fastest.saves = saves;
+        // a reroute should come back to this road, not to the jam
+        fastest.keeps = differences(usual, fastest).map((d) => sliceLine(fastest.coords, fastest.cum, d.b.from, d.b.to));
+        if (!s.picked) {
+          next = [fastest, ...next.filter((r) => r !== fastest)];
+          s.selectedId = fastest.id;
+          moved = true;
+        }
+      }
+    }
+    s.routes = next;
+    s.est[s.mode] = { duration: next[0].duration, distance: next[0].distance };
+    drawHead();
+    drawBody();
+    showOnMap(moved && fit);
   }
 
   /** The shared road is drawn dotted while it is being checked, and when the route shown is not it. */
@@ -373,6 +435,7 @@ export default function directionsView(ctx, params) {
   function selectRoute(id) {
     if (id === s.selectedId) return;
     s.selectedId = id;
+    s.picked = true;
     ctx.map.setRoutes(s.routes, id);
     showSplits();
     drawBody();
@@ -381,11 +444,16 @@ export default function directionsView(ctx, params) {
 
   // ---- body ----
   function routeCard(r, i) {
-    const best = Math.min(...s.routes.map((x) => x.duration));
+    const fair = comparable(s.routes);
+    const best = Math.min(...fair.map((x) => x.duration));
     const short = Math.min(...s.routes.map((x) => x.distance));
     const tags = h('div', { class: 'tags' });
-    if (s.routes.length > 1 && r.duration === best) tags.append(h('span', { class: 'tag good' }, t('Fastest')));
+    if (fair.length > 1 && fair.includes(r) && r.duration === best) tags.append(h('span', { class: 'tag good' }, t('Fastest')));
     else if (s.routes.length > 1 && r.distance === short) tags.append(h('span', { class: 'tag' }, t('Shortest')));
+    if (r.live) {
+      const min = Math.round(r.live.delay / 60);
+      tags.append(min >= 1 ? h('span', { class: 'tag warn' }, t('Traffic: +{min} min', { min })) : h('span', { class: 'tag good' }, t('No traffic delay')));
+    } else if (fair !== s.routes && fair.length) tags.append(h('span', { class: 'tag' }, t('Usual time, traffic unknown')));
     if (r.hasToll) tags.append(h('span', { class: 'tag warn' }, t('Tolls')));
     if (r.hasFerry) tags.append(h('span', { class: 'tag warn' }, t('Ferry')));
     if (r.byTip) tags.append(h('span', { class: 'tag good' }, t('Road tip')));
@@ -702,6 +770,7 @@ export default function directionsView(ctx, params) {
       preview ? null : h('button', { type: 'button', class: 'btn', onClick: () => ctx.startNavigation({ simulate: true }), title: t('Watch a simulated drive along this route') }, ic('route', { size: 20 }), t('Preview')),
       h('button', { type: 'button', class: 'btn', onClick: () => shareRoute(), 'aria-label': t('Share route') }, ic('share', { size: 20 })));
     bodyHost.append(go);
+    if (r.byTraffic && r === s.routes[0]) bodyHost.append(notice('ok', t('The usual way is slower right now. This one is about {min} min faster.', { min: Math.max(1, Math.round(r.saves / 60)) })));
     const sharedNote = sharedNotice();
     if (sharedNote) bodyHost.append(sharedNote);
     for (const n of tipNotices()) bodyHost.append(n);
@@ -722,6 +791,8 @@ export default function directionsView(ctx, params) {
     const cards = h('div', { class: 'routes' });
     s.routes.forEach((x, i) => cards.append(routeCard(x, i)));
     bodyHost.append(cards);
+    const live = { asking: t('Checking live traffic…'), live: t('Times count the traffic right now. Traffic © TomTom'), off: t('Usual times. Live traffic isn’t available right now.') }[s.live];
+    if (live) bodyHost.append(h('div', { class: 'live-note', role: 'status' }, live));
     const dest = s.waypoints[s.waypoints.length - 1];
     bodyHost.append(h('div', { class: 'choose-row' },
       h('button', { type: 'button', class: 'btn sm', onClick: () => pickRoad() }, ic('route', { size: 16 }), t('Choose a road')),
@@ -752,12 +823,13 @@ export default function directionsView(ctx, params) {
       ctx.setTopVisible(false);
       ctx.showResults([]);
       ctx.map.setWaypoints(s.waypoints.filter(Boolean));
-      if (s.status === 'ready' && s.routes.length) { drawBody(); showOnMap(!params.restore); }
+      if (s.status === 'ready' && s.routes.length) { drawBody(); showOnMap(!params.restore); if (s.live !== 'live' || Date.now() - s.liveAt > 3 * 60 * 1000) countTraffic(); }
       else plan();
     },
     dispose() {
       ctl?.abort();
       prefetchCtl?.abort();
+      liveCtl?.abort();
       unsubs.forEach((u) => u());
       if (!ctx.navActive) {
         ctx.map.clearRoutes();

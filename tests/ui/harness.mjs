@@ -104,6 +104,11 @@ async function installMocks(context, state) {
       if (url.pathname === '/route') { const out = fx.valhallaRoute(url); return out && out.__status ? json(out.body, out.__status) : json(out); }
       if (url.pathname === '/isochrone') return json(fx.valhallaIsochrone(url));
     }
+    if (host === 'disha-traffic.sellerscalpel.workers.dev' && url.pathname === '/times') {
+      state.asked = [...(state.asked || []), JSON.parse(req.postData())];
+      if (!state.traffic) return route.fulfill({ status: 404, headers: cors, body: 'Not found' }); // a relay that can't do this yet
+      return json(fx.trafficTimes(req.postData(), state.traffic));
+    }
     if (host === 'api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoForecast(url));
     if (host === 'air-quality-api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoAir(url));
     // Our own places: not there by default, so the tests also cover the services behind them.
