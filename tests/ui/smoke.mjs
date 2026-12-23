@@ -1889,10 +1889,17 @@ try {
       // nothing within 10 km: the nearest one further away is shown, with the place it was looked for from
       state.ownPlaces = (p) => (p === 'index.json'
         ? { v: 1, grid: { base: 2, levels: 6 }, cover: { west: 60, south: 5, east: 100, north: 40, step: 0.1, cols: 400, rows: 350, bits }, leaves: { cafes: '0_128_51', fuel: '0_128_51' } }
-        : p === 'fuel/0_128_51.json' ? { p: [['n78', 12.75, 77.5950, { amenity: 'fuel', name: 'Far Fuel' }]] } : null);
+        : p === 'fuel/0_128_51.json' ? { p: [['n78', 12.75, 77.5950, { amenity: 'fuel', name: 'Far Fuel' }]] }
+          : p === 'cafes/0_128_51.json' ? { p: [['n79', 12.9721, 77.5951, { amenity: 'cafe', name: 'Near Cafe' }]] } : null);
       await page.evaluate(async () => { (await import('/js/ownplaces.js')).forgetOwnPlaces(); });
       await page.locator('#chips .chip', { hasText: 'Fuel' }).click();
       await page.locator('#panel .item', { hasText: 'Far Fuel' }).waitFor({ timeout: 6000 });
+      // the map is zoomed far out now, and the next category still looks around the same spot
+      const spot = await page.evaluate(() => window.__disha.searchedFrom.join());
+      await page.evaluate(() => { window.__stub.maps[0]._zoom = 9; });
+      await page.locator('#chips .chip', { hasText: 'Coffee' }).click();
+      await page.locator('#panel .item', { hasText: 'Near Cafe' }).waitFor({ timeout: 6000 });
+      assert.equal(await page.evaluate(() => window.__disha.searchedFrom?.join()), spot);
       state.ownPlaces = null;
       await page.evaluate(async () => { (await import('/js/ownplaces.js')).forgetOwnPlaces(); });
     });

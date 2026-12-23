@@ -107,6 +107,7 @@ export default function results(ctx, params) {
       }
       params.places = places;
       params.center = center;
+      ctx.searchedFrom = cat ? center : null;
       renderFilters();
       renderList();
       showPins();
@@ -127,6 +128,7 @@ export default function results(ctx, params) {
   // “Search this area” after the map has moved far from where the search ran
   function watchMoves() {
     if (!cat) return;
+    unsubs.push(ctx.map.on('userinteract', () => { ctx.searchedFrom = null; }));
     unsubs.push(ctx.map.on('moveend', (v) => {
       if (!center || !places) return;
       if (settling) { settling = false; anchor = params.anchor = v.center; }

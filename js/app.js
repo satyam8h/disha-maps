@@ -250,8 +250,11 @@ export async function initApp() {
     const me = ctx.loc.last;
     const [w, s, e, n] = v.bbox;
     const meOnScreen = me && me.lon >= w && me.lon <= e && me.lat >= s && me.lat <= n;
-    let center = at || (meOnScreen ? [me.lon, me.lat] : v.center);
-    if (!at && v.zoom < 11) {
+    // One category after the other, without touching the map in between: around the same spot, also
+    // when a far result has zoomed the map out.
+    const again = ctx.router.viewName === 'results' && ctx.searchedFrom;
+    let center = at || again || (meOnScreen ? [me.lon, me.lat] : v.center);
+    if (!at && !again && v.zoom < 11) {
       let fix = ctx.loc.last, error = null;
       if (!fix) {
         const waiting = toast(t('Finding your location…'), { ms: 15000 });
