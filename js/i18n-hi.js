@@ -64,7 +64,7 @@ export default {
   "Nothing is open right now": "अभी कुछ भी खुला नहीं है",
   "No matches here": "यहाँ कोई नतीजा नहीं",
   "Turn off “Open now” to see all places.": "सभी जगहें देखने के लिए “अभी खुला” बंद करें।",
-  "Move or zoom the map and search this area again.": "नक्शे को हिलाएँ या ज़ूम करें और इस इलाके में दोबारा खोजें।",
+  "Nothing is mapped within {distance}. Move the map to search somewhere else.": "{distance} के अंदर नक्शे में कुछ दर्ज नहीं है। कहीं और खोजने के लिए नक्शा हिलाएँ।",
   "Try different words, or check the spelling.": "दूसरे शब्द आज़माएँ, या वर्तनी जाँचें।",
   "Couldn't load places": "जगहें लोड नहीं हो सकीं",
   "The map data service is busy or offline. Check your connection and try again.": "नक्शा डेटा सेवा व्यस्त या ऑफ़लाइन है। अपना कनेक्शन जाँचें और फिर कोशिश करें।",

@@ -21,7 +21,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Search and places**
 - Search as you type, plus coordinates (`12.97, 77.59`) and full Plus Codes
 - Voice search with the mic in the search bar. Say a place, or a kind of place ("coffee", "पेट्रोल पंप", "ATM near me")
-- "Explore nearby" categories (food, coffee, fuel, ATMs, pharmacies, hospitals, parking, EV charging, and more), an "Open now" filter, and "Search this area"
+- "Explore nearby" categories (food, coffee, fuel, ATMs, pharmacies, hospitals, parking, EV charging, and more), an "Open now" filter, and "Search this area". It looks within 2 km, then 5 and 10 km if there is little, whatever the zoom
 - Tap any point of interest on the map for details: address, opening hours with live open/closed status, phone, website, accessibility and amenity tags, and a Wikipedia photo and summary where one exists
 - Share links for places and routes; copy address or coordinates. A route link keeps the road you picked (see [Shared routes](#shared-routes))
 
@@ -185,7 +185,7 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 ## Privacy
 
 - No account, no analytics, no cookies, no backend. Saved places, lists, recents and settings stay in your browser's `localStorage`.
-- Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); and the map area you view for nearby places and tiles.
+- Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); the point you search around for nearby places (your location if it is on screen, otherwise the map centre); and the map area you view for tiles.
 - Road choices (roads you chose to use or avoid) stay in `localStorage` on this device. They are never sent anywhere, except as points in the routing requests of trips they apply to, and "Clear all data" removes them.
 - A shared route link leaves out a start at "Your location" unless you choose to include it. A link that keeps the road (`rr`) contains the road itself, start included, so anyone it is forwarded to can see it.
 - A road tip contains the stretch of road, the date and anything the sender adds (the place, a note). A question contains the place and the question. Neither contains anyone's start, but anyone a link is forwarded to can read it, so don't put codes or private details in notes.
