@@ -155,6 +155,17 @@ export function cadenceText(rec) {
 /** How long after its last new photo a camera counts as old (as the catalogue's report counts it). */
 export const staleAfter = (rec) => Math.max(3600, 3 * (rec.every || 600));
 
+/** What YouTube's player says about the stream on screen, or null while it says nothing useful. */
+export function youtubeStatus(s) {
+  switch (s) {
+    case 'looking': return { tone: 'none', text: t('Looking for the live video…') };
+    case 'live': return { tone: 'ok', text: t('Live now') };
+    case 'recording': return { tone: 'warn', text: t('Not live right now. This is the latest recording.') };
+    case 'failed': return { tone: 'bad', text: t('YouTube couldn’t show this stream here.') };
+    default: return null;
+  }
+}
+
 /**
  * What Disha's own checks found, from the catalogue: { tone: ok | warn | bad | none, text }.
  * `now` is in ms. The text always says when the check was made.

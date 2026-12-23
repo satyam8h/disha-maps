@@ -4,7 +4,7 @@
 //   clip   a short recent video (<video>, muted, looping), with its photo as the poster
 //   hls    a live stream: played by the phone itself where it can, else by hls.js (loaded only
 //          then, and only for a stream that allows it); if it fails, the photo, if there is one
-//   yt     YouTube's own player (youtube-nocookie.com), muted
+//   yt     YouTube's own player (youtube-nocookie.com), muted; youtube.js finds what is live
 //
 // "LIVE" is shown only once the stream is playing and says it is a live one: never for a photo or
 // a clip. Video starts muted. Everything stops and is let go when the player is destroyed, when
@@ -13,6 +13,7 @@
 import { h, ic } from '../ui/dom.js';
 import { CONFIG } from '../config.js';
 import { feedOf, streamDown } from './data.js';
+import { youtubeSrc, followPlayer, watchUrl } from './youtube.js';
 import { t } from '../i18n.js';
 
 let hlsLoading = null;
@@ -52,15 +53,10 @@ export function freshUrl(url, everySec, now = Date.now()) {
   return u.toString();
 }
 
-export function youtubeSrc(yt) {
-  const q = 'autoplay=1&mute=1&playsinline=1&rel=0';
-  return yt.v ? `https://www.youtube-nocookie.com/embed/${yt.v}?${q}` : `https://www.youtube-nocookie.com/embed/live_stream?channel=${yt.c}&${q}`;
-}
-
 /**
  * @param rec   the camera
  * @param index which of its views
- * @param opts  { lowData, onState({ state, live }), onFallback(reason) }
+ * @param opts  { lowData, onState({ state, live }), onFallback(reason), onYouTube(looking | live | recording | failed) }
  */
 export function createPlayer(rec, index = 0, opts = {}) {
   const view = rec.views[index] || rec.views[0] || {};
@@ -72,7 +68,7 @@ export function createPlayer(rec, index = 0, opts = {}) {
   const bar = h('div', { class: 'cam-bar' });
   box.append(stage, badge, note, bar);
 
-  let video = null, img = null, frame = null, hls = null, timer = 0, stall = 0, destroyed = false;
+  let video = null, img = null, frame = null, unfollow = null, hls = null, timer = 0, stall = 0, destroyed = false;
   let live = false, muted = true, state = 'idle', wasPlaying = false, full = false;
   let noteKind = ''; // what the note on the picture is about: a passing problem is cleared once things work, a reason for a fallback stays
 
@@ -212,12 +208,23 @@ export function createPlayer(rec, index = 0, opts = {}) {
     stage.replaceChildren();
     const load = () => {
       frame = h('iframe', {
-        class: 'cam-yt', src: youtubeSrc(view.yt), title: rec.name,
+        class: 'cam-yt', src: youtubeSrc(view.yt, location.origin), title: rec.name,
         allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
         referrerpolicy: 'strict-origin-when-cross-origin',
       });
+      // loaded again after the page was hidden: look again, the stream may have ended meanwhile
+      frame.addEventListener('load', () => { if (!destroyed && frame.src !== 'about:blank') follow(); });
       stage.replaceChildren(frame);
       setState('showing');
+    };
+    const follow = () => {
+      unfollow?.();
+      unfollow = followPlayer(frame, view.yt, (s) => {
+        live = s === 'live';
+        if (s === 'failed') say(t('YouTube couldn’t show this stream here.'), [h('a', { class: 'linkbtn', href: watchUrl(view.yt), target: '_blank', rel: 'noopener noreferrer' }, t('Open in YouTube'))]);
+        else clearPassing();
+        try { opts.onYouTube?.(s); } catch (e) { console.error(e); }
+      });
     };
     if (opts.lowData) {
       stage.append(h('button', { type: 'button', class: 'cam-play', 'aria-label': t('Play'), onClick: load }, ic('play', { size: 34 })));
@@ -322,6 +329,7 @@ export function createPlayer(rec, index = 0, opts = {}) {
       destroyed = true;
       clearInterval(timer);
       teardownVideo();
+      if (unfollow) { unfollow(); unfollow = null; }
       if (frame) { frame.src = 'about:blank'; frame.remove(); frame = null; }
       if (img) { img.removeAttribute('src'); img = null; }
       document.removeEventListener('visibilitychange', onVisibility);

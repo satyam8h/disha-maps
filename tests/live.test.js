@@ -6,7 +6,8 @@ import {
 } from '../js/live/data.js';
 import { Catalog, cleanCamera } from '../js/live/catalog.js';
 import { savedCameras, toggleSaved, isSaved, removeSaved, hiddenIds, hideCamera, unhideAll } from '../js/live/keep.js';
-import { freshUrl, youtubeSrc } from '../js/live/player.js';
+import { freshUrl } from '../js/live/player.js';
+import { youtubeSrc, LiveFinder } from '../js/live/youtube.js';
 import { seemsDriving, reportUrl } from '../js/ui/views/camera.js';
 import { parseLinkParams } from '../js/places.js';
 

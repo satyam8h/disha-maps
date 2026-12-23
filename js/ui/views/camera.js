@@ -6,7 +6,7 @@
 import { h, ic, toast, openModal, closeModal, shareLink } from '../dom.js';
 import { viewHead, emptyState, skeletonRows, section } from '../parts.js';
 import { getSettings, pinId } from '../../storage.js';
-import { kindLabel, checkStatus, cadenceText, lookingText, isVideo, nearest, cameraLink, DETAIL_ZOOM } from '../../live/data.js';
+import { kindLabel, checkStatus, youtubeStatus, cadenceText, lookingText, isVideo, nearest, cameraLink, DETAIL_ZOOM } from '../../live/data.js';
 import { isSaved, toggleSaved, hideCamera } from '../../live/keep.js';
 import { createPlayer } from '../../live/player.js';
 import { cameraRow } from './live.js';
@@ -36,12 +36,19 @@ export default function cameraView(ctx, params) {
 
   const back = () => ctx.router.back();
 
+  // What YouTube's player says about the stream on screen replaces what the last check said.
+  function showStatus(s) {
+    const st = youtubeStatus(s);
+    const line = el.querySelector('.cam-check');
+    if (st && line) { line.className = `cam-check ${st.tone}`; line.replaceChildren(h('i', { class: 'cam-dot' }), st.text); }
+  }
+
   function stopPlayer() { if (player) { player.destroy(); player = null; } }
 
   function startPlayer(host) {
     stopPlayer();
     host.replaceChildren();
-    player = createPlayer(rec, index, { lowData: !!getSettings().liveLowData });
+    player = createPlayer(rec, index, { lowData: !!getSettings().liveLowData, onYouTube: showStatus });
     host.append(player.el);
   }
 
