@@ -29,6 +29,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Directions and navigation**
 - Drive, two-wheeler, walk and cycle, with alternative routes, extra stops, and avoid tolls / highways / ferries / hills. A setting the backup routing server can't apply is named on screen, never dropped quietly. If two-wheeler routing is down, Disha says so instead of showing a car route
 - Step-by-step list, arrival times, distance, and a route preview
+- By car, times count the traffic right now (TomTom). When the usual way is jammed and another is clearly faster, that one goes first and Disha says why. During a drive the arrival time is checked again every 5 minutes, and a faster way is offered but never taken without a tap. Turn it off in Settings → Traffic in driving times
 - Route comparison: each other route says where it differs from the one you picked (its split and rejoin points are marked on the map), how long that part is, how many turns it has, and the time difference, labelled as an estimate. With only one route, Disha says so
 - Choose a road: tap a road on the map to go that way or stay off it, then *Use once* or *Remember on this phone*. Picking another route offers the same. A remembered choice is used only on trips that come that way, for the same way of travelling, and is checked each time; if a trip can't follow it, Disha says so before you start. *Not this time* leaves them out for one trip. Settings → Your road choices shows each one on the map, switches it off or deletes it
 - Turn-by-turn navigation: spoken instructions (browser speech), automatic rerouting (which says so if it leaves the road you picked, or can't apply a setting), speed display, screen wake lock, arrival card. Rerouting keeps to a road you chose by rejoining it ahead (further along it if needed, never by turning back), stays off roads you avoid, and leaves in the direction you are moving. Arriving needs two readings in a row that are close to the end of the route as well as along it, accurate enough, and believable after the reading before, so a parallel road or one GPS jump doesn't end the trip. When the place is away from the road, the card says you are at the nearest road point
@@ -59,7 +60,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 
 Be clear-eyed about these before comparing it with Google Maps or Apple Maps:
 
-- **Travel times do not use live traffic.** The traffic colours are only a picture on the map. Routes and arrival times use typical speeds, not current conditions.
+- **Live traffic is counted for driving only, and not always.** Two-wheeler, walking and cycling times are typical ones: jam times for cars are wrong for a scooter. A driving time is a typical one when TomTom has no answer, doesn't know the road, or the day's free questions are used up. Disha says so each time.
 - **No public-transit routing.** There is a railway-lines overlay, but no timetables or trip planning.
 - **No reviews, user photos, popular times, Street View, or indoor maps.**
 - **Data is OpenStreetMap data.** Opening hours, phone numbers and so on appear only where mappers added them, and coverage varies a lot by region.
@@ -131,14 +132,14 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Search as you type; backup for nearby places | [Photon](https://photon.komoot.io) (Komoot) | Public instance, fair use. |
 | Full search and reverse geocoding | [Nominatim](https://nominatim.openstreetmap.org) | Used only on an explicit search submit and for reverse lookups, never for autocomplete, at most one request per second, per the [usage policy](https://operations.osmfoundation.org/policies/nominatim/). |
 | Routing | Valhalla at `valhalla1.openstreetmap.de` (FOSSGIS), OSRM as fallback | Community servers for light use, about one request per second from this app. |
-| Nearby places in India | [disha-places-data](https://github.com/satyam8h/disha-places-data) on GitHub Pages | Our own files, built weekly from OpenStreetMap (ODbL). |
+| Nearby places in India | [disha-live-data](https://github.com/satyam8h/disha-live-data/tree/main/places) on GitHub Pages | Our own files, built weekly from OpenStreetMap (ODbL). |
 | Place details; nearby places elsewhere, and backup | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
 | Landmark photos and summaries | Wikipedia REST API and Wikidata | Read-only, light use. |
 | Satellite imagery | Esri World Imagery | **Esri's terms apply.** Fine for development and personal use; for a public or commercial site, check their terms or swap in a provider you are licensed to use. |
 | World picture and sea under the map | None: files in [`world/`](world/README.md) | From NASA's Blue Marble and Natural Earth, public domain. |
 | Terrain | AWS Terrain Tiles (Terrarium) | Public dataset. |
 | Railway overlay | [OpenRailwayMap](https://www.openrailwaymap.org) | Light use. |
-| Live traffic | [TomTom](https://developer.tomtom.com/traffic-api) Traffic Flow, through a small relay (a Cloudflare Worker) | Only while someone has turned it on. The relay holds the key: see [Live traffic](#live-traffic). |
+| Live traffic | [TomTom](https://developer.tomtom.com/traffic-api) Traffic Flow and Routing, through a small relay (a Cloudflare Worker) | Colours only while someone has turned them on; times for driving. The relay holds the key: see [Live traffic](#live-traffic). |
 | Weather and air quality | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, no key. The area is rounded to a 0.1 degree grid (about 11 km) before it is sent. Turn it off in Settings. |
 | Live camera list | [disha-live-data](https://github.com/satyam8h/disha-live-data) on GitHub Pages | Rebuilt every 3 hours from official camera lists. Only the 4° squares you look at are downloaded. |
 | What is on air now | [YouTube Data API](https://developers.google.com/youtube/v3), through a small relay (a Cloudflare Worker) | Only while the on-air list is open, at most every 3 minutes. The relay holds the key: the steps are at the top of [`tools/onair/worker.js`](tools/onair/worker.js). |
@@ -152,9 +153,11 @@ The look of the map (theme, satellite, language, globe) is changed in place, nev
 
 ## Live traffic
 
-TomTom needs a key, and a key in a public web page can be read by anyone. So the page asks a small relay, a Cloudflare Worker with the code in [`tools/traffic/worker.js`](tools/traffic/worker.js), which adds the key and passes the picture on. The relay answers only map tiles, and refuses other web sites.
+TomTom needs a key, and a key in a public web page can be read by anyone. So the page asks a small relay, a Cloudflare Worker with the code in [`tools/traffic/worker.js`](tools/traffic/worker.js), which adds the key and passes the picture on. The relay answers only map tiles and questions about a road, and refuses other web sites.
 
 - The free plan gives 50,000 pictures a day for everyone together; a phone screen is about 15. That is why traffic is off by default, starts at zoom 9 and is loaded afresh only every 2 minutes, while Disha is on screen (`traffic` in `js/config.js`).
+- **Driving times** (`js/livetimes.js`) use a second allowance: 2,500 questions a day for everyone. A plan asks one for each route shown (3 at most), a drive one every 5 minutes. The routes stay Disha's own: TomTom only says how long a road takes and whether another is faster. That other road is asked for from Valhalla, pinned to the same streets, and used only if the answer is that road, so steps, languages and road choices work the same on it. A road TomTom doesn't recognise keeps its usual time and says so. After a refusal Disha doesn't ask for 15 minutes.
+- To see whether your relay does driving times, open its address with `/check` at the end.
 - If the service keeps refusing, Disha says so once and leaves it alone for 15 minutes.
 - Traffic pictures are never kept by the service worker: old traffic is worse than none.
 - **If you fork Disha,** set up your own relay: the steps are at the top of `worker.js`. The one here only answers `satyam8h.github.io`, so traffic also does not show on `localhost`.
@@ -204,7 +207,8 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 - A shared route link leaves out a start at "Your location" unless you choose to include it. A link that keeps the road (`rr`) contains the road itself, start included, so anyone it is forwarded to can see it.
 - A road tip contains the stretch of road, the date and anything the sender adds (the place, a note). A question contains the place and the question. Neither contains anyone's start, but anyone a link is forwarded to can read it, so don't put codes or private details in notes.
 - Weather and air quality (on by default, off in Settings) ask Open-Meteo about the middle of the map. The coordinates are rounded to a 0.1 degree grid, about 11 km, before they are sent, so the service never sees the exact spot.
-- Live traffic (off by default) asks the relay for the road pictures of the area on screen. The relay runs on Cloudflare, which sees your IP address and the area; TomTom sees the area, but not your IP address. The relay's code keeps nothing.
+- Driving times with traffic (on by default, off in Settings) send the route, its start and end included, to TomTom through the relay when you plan a drive, and the road still ahead every 5 minutes during one. The relay runs on Cloudflare, which sees your IP address; TomTom does not. No name or account goes with it, and the relay's code keeps nothing.
+- The traffic colours (off by default) ask the relay for the road pictures of the area on screen. The relay runs on Cloudflare, which sees your IP address and the area; TomTom sees the area, but not your IP address. The relay's code keeps nothing.
 - Your parked car is stored only on the device, in `localStorage`, and removed by "Clear all data".
 - Voice search: Disha never records or keeps audio. The listening is done by the phone's speech service in the Android app and by the browser's speech service in a browser, and those may send the audio to their maker (Chrome and most Android phones use Google's). What they hear comes back as text, and that text is searched like anything you type.
 - Your language choice is a setting in `localStorage`; no language is requested from any server.
@@ -223,7 +227,8 @@ js/
   config.js           services, limits, defaults
   map.js, mapstyle.js MapLibre wrapper, camera fitting, style patching
   tiles.js            loading tiles from coarse to sharp, ahead of a flight, and again after a failure
-  traffic.js          live traffic: loading it, when to load it afresh, and stopping at the limit
+  livetimes.js        driving times with live traffic, and a faster way around a jam
+  traffic.js          traffic colours: loading them, when to load it afresh, and stopping at the limit
   search.js, places.js  geocoding, place details, link building
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine
   routelock.js        keeping a chosen road in a share link, and checking it when the link opens

@@ -1,5 +1,5 @@
 // Disha's own places for India: files built every week from OpenStreetMap by
-// github.com/satyam8h/disha-places-data and served by GitHub Pages. A search loads only the one to
+// github.com/satyam8h/disha-live-data (places) and served by GitHub Pages. A search loads only the one to
 // four small files around the person, so it needs no search server that could be busy.
 //
 // index.json says which squares have a file for each category ("<level>_<x>_<y>", each level half

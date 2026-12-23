@@ -58,6 +58,8 @@ export const CONFIG = {
   // turns it on, starts at city zoom, and is loaded afresh every 2 minutes, only while on screen.
   traffic: {
     tiles: 'https://disha-traffic.sellerscalpel.workers.dev/flow/{z}/{x}/{y}.png',
+    // How long a road takes now (js/livetimes.js). 2,500 questions a day, for everyone together.
+    times: 'https://disha-traffic.sellerscalpel.workers.dev/times',
     minzoom: 9,
     maxzoom: 18,
     refreshMs: 2 * 60 * 1000,
@@ -89,9 +91,9 @@ export const CONFIG = {
   nearby: { providers: ['disha', 'overpass', 'photon'], patienceMs: 8000, retryAfterMs: 2 * 60000 },
 
   // Disha's own places for India (js/ownplaces.js), built every week from OpenStreetMap by
-  // github.com/satyam8h/disha-places-data. `area` is a rough box [west, south, east, north] around
+  // github.com/satyam8h/disha-live-data (places). `area` is a rough box [west, south, east, north] around
   // India: outside it these files are not asked at all.
-  places: { data: 'https://satyam8h.github.io/disha-places-data/v1/', area: [68, 6, 97.5, 37.5] },
+  places: { data: 'https://satyam8h.github.io/disha-live-data/places/v1/', area: [68, 6, 97.5, 37.5] },
 
   // Photos and descriptions for landmarks.
   wikipedia: 'https://{lang}.wikipedia.org/api/rest_v1/page/summary/',
@@ -136,6 +138,8 @@ export const CONFIG = {
     arriveFixes: 2,           // readings in a row that must each look like arriving
     arriveMaxAccuracy: 50,    // a reading less precise than this (metres) cannot confirm arriving
     nearestRoadMeters: 40,    // a destination this far from where the route ends is "near", not reached
+    liveEveryMs: 5 * 60 * 1000, // ask for the traffic ahead this often while driving
+    liveSoonestMs: 90 * 1000,  // and after a reroute, but never sooner than this
     recenterAfterMs: 12000,   // go back to follow mode this long after the user stops panning
   },
 };

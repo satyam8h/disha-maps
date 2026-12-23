@@ -82,7 +82,8 @@ export function overpass(body) {
  * A route from first to last location with one turn: east then north, or (northFirst) north then east,
  * which is the alternative. Each is a different road, as a real alternative would be.
  */
-function makeTrip(locs, { lengthScale = 1, speed = 8, via = 'Church Street', northFirst = false } = {}) {
+function makeTrip(locs, { lengthScale = 1, speed = 8, via = 'Church Street', northFirst = false, early = false } = {}) {
+  if (early) return earlyTrip(locs, speed);
   const a = locs[0], b = locs[locs.length - 1];
   const corner = northFirst ? { lat: b.lat, lon: a.lon } : { lat: a.lat, lon: b.lon };
   const dense = (p, q, n) => Array.from({ length: n }, (_, i) => [p.lon + (q.lon - p.lon) * (i / n), p.lat + (q.lat - p.lat) * (i / n)]);
@@ -106,6 +107,46 @@ function makeTrip(locs, { lengthScale = 1, speed = 8, via = 'Church Street', nor
       ],
     }],
   };
+}
+
+/** The way round a jam: east for 60% of the way, then north, then east again. */
+export function earlyLine(a, b) {
+  const lon = a.lon + (b.lon - a.lon) * 0.6;
+  const c = [[a.lon, a.lat], [lon, a.lat], [lon, b.lat], [b.lon, b.lat]];
+  return c.flatMap((p, i) => (i === c.length - 1 ? [p] : Array.from({ length: 10 }, (_, k) => [p[0] + (c[i + 1][0] - p[0]) * k / 10, p[1] + (c[i + 1][1] - p[1]) * k / 10])));
+}
+const lineLength = (pts) => pts.reduce((s, p, i) => (i ? s + haversine(pts[i - 1][1], pts[i - 1][0], p[1], p[0]) : 0), 0);
+function earlyTrip(locs, speed) {
+  const pts = earlyLine(locs[0], locs[locs.length - 1]);
+  const names = ['Church Street', 'Brigade Road', 'Residency Road'];
+  const maneuvers = names.map((name, i) => {
+    const d = lineLength(pts.slice(i * 10, (i + 1) * 10 + 1));
+    return { type: i === 0 ? 1 : i === 1 ? 15 : 10, instruction: `${i ? 'Turn onto' : 'Drive on'} ${name}.`, street_names: [name], length: d / 1000, time: Math.round(d / speed), begin_shape_index: i * 10, end_shape_index: (i + 1) * 10 };
+  });
+  maneuvers.push({ type: 4, instruction: 'You have arrived at your destination.', length: 0, time: 0, begin_shape_index: 30, end_shape_index: 30 });
+  const len = lineLength(pts);
+  return { summary: { time: Math.round(len / speed), length: len / 1000 }, legs: [{ shape: encodePolyline(pts, 6), maneuvers }] };
+}
+
+/**
+ * The traffic relay's answer about a road, in TomTom's shape. The first 60% of the way flows; the rest is
+ * jammed when `jam` is set, and then there is a faster way. TomTom's map lies some metres beside ours.
+ */
+export function trafficTimes(body, { jam = false } = {}) {
+  const q = JSON.parse(body);
+  const beside = (pts) => pts.map(([x, y]) => [x + 0.00005, y + 0.00005]);
+  const answer = (pts, slowAfter) => {
+    const total = lineLength(pts);
+    let d = 0, s = 0;
+    const progress = pts.map((p, i) => {
+      if (i) { const step = lineLength([pts[i - 1], p]); s += step / (d / total >= slowAfter ? 2 : 9); d += step; }
+      return { pointIndex: i, distanceInMeters: Math.round(d), travelTimeInSeconds: Math.round(s) };
+    });
+    return { summary: { lengthInMeters: Math.round(total), travelTimeInSeconds: Math.round(s), trafficDelayInSeconds: Math.round(s - total / 9) }, legs: [{ encodedPolyline: encodePolyline(beside(pts), 5), encodedPolylinePrecision: 5 }], progress };
+  };
+  const routes = [answer(decodePolyline(q.line, 5), jam ? 0.5 : 2)];
+  if (jam && q.better) routes.push(answer(earlyLine({ lat: q.from[0], lon: q.from[1] }, { lat: q.to[0], lon: q.to[1] }), 2));
+  return { routes };
 }
 
 /** Is every point within `tol` metres of this trip's line? (The router honours pins and exclusions.) */
@@ -137,7 +178,8 @@ export function valhallaRoute(url) {
   const alt = makeTrip(stops, { speed: speed * 0.9, lengthScale: 1.12, via: 'Richmond Road', northFirst: true });
   const allowed = [main, alt].filter((tr) => !excluded.some((p) => passes(tr, [p], 15)));
   if (!allowed.length) return { __status: 400, body: { error_code: 442, error: 'No path could be found for input', status_code: 400, status: 'Bad Request' } };
-  const trip = (pins.length && allowed.find((tr) => passes(tr, pins))) || allowed[0];
+  const early = makeTrip(stops, { speed, early: true });
+  const trip = (pins.length && [...allowed, early].find((tr) => passes(tr, pins))) || allowed[0];
   const out = { trip: { ...trip, status: 0, units: 'kilometers', language: 'en-US' } };
   if ((req.alternates || 0) > 0 && mode === 'auto' && !pins.length && !excluded.length && allowed.includes(alt)) out.alternates = [{ trip: alt }];
   return out;

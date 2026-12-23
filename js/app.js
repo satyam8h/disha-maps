@@ -24,6 +24,7 @@ import { parseLinkParams, fetchById } from './places.js';
 import { reverseGeocode, searchText } from './search.js';
 import { haversine, sliceLine } from './geo.js';
 import { differences } from './roadchoice.js';
+import { LiveTimes } from './livetimes.js';
 import { fmtDistance } from './format.js';
 import { getSettings, setSetting, on, addRecent, getLastView, setLastView, getJSON, setJSON, pinId, getParking, setParking, getHome, getWork } from './storage.js';
 import { parkingPlace } from './parking.js';
@@ -77,6 +78,7 @@ export async function initApp() {
   const ctx = {
     settings: getSettings,
     loc: new Locator(),
+    liveTimes: new LiveTimes(),
     state: { place: null },
     dir: null,
     navActive: false,
@@ -332,6 +334,7 @@ export async function initApp() {
     }
     // A road picked over the first suggestion, kept from a link or chosen on the map: rerouting
     // keeps to it where it can, stays off avoided roads, and says so when it cannot.
+    const byTraffic = !!route.byTraffic && route === d.routes[0];
     const chosen = route !== d.routes[0] || !!route.shared || !!route.byChoice;
     const keeps = [...(route.keeps || [])];
     const avoids = [...(route.avoids || [])];
@@ -339,7 +342,7 @@ export async function initApp() {
     else if (route !== d.routes[0] && !route.byChoice) {
       for (const x of differences(d.routes[0], route)) keeps.push(sliceLine(route.coords, route.cum, x.b.from, x.b.to));
     }
-    ctx.navigator.start({ route, waypoints: d.waypoints.map((w) => ({ ...w })), mode: d.mode, simulate, chosen, keeps, avoids });
+    ctx.navigator.start({ route, waypoints: d.waypoints.map((w) => ({ ...w })), mode: d.mode, simulate, chosen, keeps, avoids, byTraffic });
   };
 
   ctx.pickPlace = (mode) => ctx.search.pick(mode);
