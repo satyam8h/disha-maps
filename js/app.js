@@ -57,7 +57,7 @@ function applyTheme(setting) {
 function styleOptions(s, theme) {
   return {
     theme, basemap: s.basemap, lang: s.mapLang, buildings3d: s.buildings3d, hillshade: s.hillshade,
-    terrain3d: s.terrain3d, rail: s.rail, globe: s.globe,
+    terrain3d: s.terrain3d, rail: s.rail, traffic: s.traffic, globe: s.globe,
   };
 }
 
@@ -145,6 +145,7 @@ export async function initApp() {
     if (getSettings().basemap === 'satellite') attrib.append(h('span', { class: 'extra' }, ' · Imagery © Esri, Maxar · NASA'));
     if (getSettings().hillshade || getSettings().terrain3d) attrib.append(h('span', { class: 'extra' }, ' · Terrain © Mapzen, USGS'));
     if (getSettings().rail) attrib.append(h('span', { class: 'extra' }, ' · © OpenRailwayMap'));
+    if (getSettings().traffic) attrib.append(h('span', { class: 'extra' }, ' · Traffic © TomTom'));
   };
   refreshAttrib();
 
@@ -476,6 +477,9 @@ export async function initApp() {
     if (place) ctx.openPlace(place, { fly: 'focus', remember: false });
   });
   map.on('maperror', () => toast(t("Having trouble loading the map. Check your connection."), { ms: 5000 }));
+  map.on('trafficstop', ({ limit }) => toast(limit
+    ? t('Live traffic has reached its limit for now. Disha will try again in a while.')
+    : t('Live traffic isn’t available right now. Disha will try again in a while.'), { ms: 6000 }));
 
   // ---- controls ----
   $('#c-layers').addEventListener('click', () => openLayers(ctx));
@@ -596,7 +600,7 @@ export async function initApp() {
     if (!key) { applyAll(); return; }
     if (key === 'theme') { const t = applyTheme(s.theme); map.setStyleOptions({ theme: t }); }
     else if (key === 'mapLang') map.setStyleOptions({ lang: s.mapLang });
-    else if (['basemap', 'buildings3d', 'hillshade', 'terrain3d', 'rail', 'globe'].includes(key)) { map.setStyleOptions({ [key]: s[key] }); refreshAttrib(); }
+    else if (['basemap', 'buildings3d', 'hillshade', 'terrain3d', 'rail', 'traffic', 'globe'].includes(key)) { map.setStyleOptions({ [key]: s[key] }); refreshAttrib(); }
     else if (key === 'units') { map.setUnits(s.units); ctx.router.refresh(); }
   });
   darkQuery.addEventListener?.('change', () => { if (getSettings().theme === 'system') applyAll(); });

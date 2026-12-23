@@ -1,7 +1,7 @@
 // Disha configuration. Every online service used by the app is listed here, so you can point
 // it at your own servers (or a paid provider) without touching the rest of the code.
 //
-// All defaults are free, keyless public services built on OpenStreetMap data. They are shared
+// All defaults except live traffic are free, keyless public services built on OpenStreetMap data. They are shared
 // community infrastructure: please keep traffic modest and read the usage policies in README.md.
 
 export const CONFIG = {
@@ -51,6 +51,17 @@ export const CONFIG = {
     tiles: ['https://a.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', 'https://b.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png'],
     maxzoom: 19,
     attribution: '© OpenRailwayMap',
+  },
+  // Live traffic colours on the roads (TomTom Traffic Flow). It needs a key, which must not be in a
+  // public page, so the pictures come through a small relay that has it: see tools/traffic/worker.js.
+  // The free plan gives 50,000 pictures a day for everyone together. So traffic is off until someone
+  // turns it on, starts at city zoom, and is loaded afresh every 2 minutes, only while on screen.
+  traffic: {
+    tiles: 'https://disha-traffic.sellerscalpel.workers.dev/flow/{z}/{x}/{y}.png',
+    minzoom: 9,
+    maxzoom: 18,
+    refreshMs: 2 * 60 * 1000,
+    attribution: 'Traffic © TomTom',
   },
 
   // Search (geocoding). Photon is used for search-as-you-type, Nominatim as a fallback.

@@ -317,6 +317,24 @@ try {
       assert.ok(log.includes('layout:building-3d:visibility=none'), log.join(','));
       assert.ok(/Railway/.test(await text(page, '#attrib')), 'railway attribution');
     });
+    await step('live traffic: off at first, on from Map layers, credited, remembered', async () => {
+      const layer = () => page.evaluate(() => window.__stub.maps[0].getLayer('disha-traffic').layout.visibility);
+      assert.equal(await layer(), 'none');
+      assert.ok(!/TomTom/.test(await text(page, '#attrib')));
+      const set = await page.evaluate(() => window.__stub.calls.setStyle || 0);
+      await page.evaluate(() => document.querySelector('#c-layers').click());
+      await page.locator('#modal .setting', { hasText: 'Live traffic' }).click();
+      await settle(page, 200);
+      assert.equal(await layer(), 'visible');
+      assert.ok(/TomTom/.test(await text(page, '#attrib')), 'credit');
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('disha:settings')).traffic), true);
+      assert.equal(await page.evaluate(() => window.__stub.calls.setStyle || 0), set, 'changed in place');
+      await shot(page, '08b-traffic-switch');
+      await page.locator('#modal .setting', { hasText: 'Live traffic' }).click();
+      assert.equal(await layer(), 'none');
+      await page.locator('#modal .btn', { hasText: 'Done' }).click();
+      await settle(page, 400);
+    });
     await step('theme set to Auto follows the system colour scheme', async () => {
       await page.locator('#panel .segmented button', { hasText: 'Auto' }).first().click();
       await page.emulateMedia({ colorScheme: 'light' }); await settle(page, 300);
@@ -1337,7 +1355,7 @@ try {
 
     // English that is data and not interface: names from the fixtures, the services' own names and
     // units. Any other Latin word on screen in Hindi is a sentence that was never translated.
-    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
+    const DATA = /\b(?:OpenStreetMap contributors|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|TomTom|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b\d+(?:st|nd|rd|th)\b/gi;
     const leftovers = (page, { skip = '' } = {}) => page.evaluate(([dataSrc, skipSel]) => {
       const data = new RegExp(dataSrc, 'gi');
       const out = new Set();

@@ -49,6 +49,7 @@ export function settingDefaults() {
     hillshade: false,
     terrain3d: false,
     rail: false,
+    traffic: false,             // live traffic colours; off, because everyone shares one daily limit
     globe: false,
     avoidTolls: false,
     avoidHighways: false,
