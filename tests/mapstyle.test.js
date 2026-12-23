@@ -17,7 +17,7 @@ test('every variant yields a coherent style', () => {
   }
 });
 
-const LOOKS = [{}, { theme: 'dark' }, { basemap: 'satellite' }, { theme: 'dark', basemap: 'satellite' }, { lang: 'en' }, { lang: 'local', rail: true, hillshade: true, buildings3d: false }, { globe: true }];
+const LOOKS = [{}, { theme: 'dark' }, { basemap: 'satellite' }, { theme: 'dark', basemap: 'satellite' }, { lang: 'en' }, { lang: 'local', rail: true, traffic: true, hillshade: true, buildings3d: false }, { globe: true }];
 
 test('layers that differ only in colour are drawn as one, by the same rules', () => {
   const b = base();
@@ -134,13 +134,15 @@ test('satellite hides the drawn map but keeps labels, imagery and main roads', (
 });
 
 test('optional layers follow their flags', () => {
-  const a = byId(buildStyle(base(), { hillshade: true, rail: true, buildings3d: false }));
+  const a = byId(buildStyle(base(), { hillshade: true, rail: true, traffic: true, buildings3d: false }));
+  assert.equal(a['disha-traffic'].layout.visibility, 'visible');
   assert.equal(a['disha-hillshade'].layout.visibility, 'visible');
   assert.equal(a['disha-rail'].layout.visibility, 'visible');
   assert.equal(a['building-3d'].layout.visibility, 'none');
   const b = byId(buildStyle(base(), {}));
   assert.equal(b['disha-hillshade'].layout.visibility, 'none');
   assert.equal(b['disha-rail'].layout.visibility, 'none');
+  assert.equal(b['disha-traffic'].layout.visibility, 'none', 'traffic is off until someone turns it on');
   assert.notEqual(b['building-3d'].layout.visibility, 'none');
 });
 
@@ -156,6 +158,8 @@ test('label language options rewrite text-field only for name labels', () => {
 test('labelAnchor finds the first label layer, below which overlays are inserted', () => {
   const s = buildStyle(base(), { rail: true });
   assert.equal(labelAnchor(s.layers), 'waterway_line_label');
+  const ids = s.layers.map((l) => l.id);
+  assert.deepEqual(ids.slice(ids.indexOf('waterway_line_label') - 2, ids.indexOf('waterway_line_label')), ['disha-rail', 'disha-traffic'], 'traffic lies on the roads, under the labels (and so under a route)');
 });
 
 test('the world from the app lies at the very bottom: a picture for satellite, the sea for the map', () => {

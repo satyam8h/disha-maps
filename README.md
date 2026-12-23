@@ -1,6 +1,6 @@
 # Disha
 
-A free, open-source maps app for the web. Search, places, directions and turn-by-turn navigation with voice, on top of OpenStreetMap. No API keys, no account, no tracking, no build step.
+A free, open-source maps app for the web. Search, places, directions and turn-by-turn navigation with voice, on top of OpenStreetMap. No API keys to run it, no account, no tracking, no build step.
 
 *Disha* (दिशा) means "direction" in Hindi.
 
@@ -12,6 +12,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Vector map (OpenFreeMap / OpenMapTiles) with light and dark themes, automatic or manual
 - Satellite imagery, terrain shading, 3D terrain, 3D buildings, railway lines, globe view
 - The map, satellite and the globe go from coarse to sharp, so moving into a new place shows a simpler or blurred map first and never empty squares. The end of a long flight loads while it is in the air. A small picture of the world comes with the app, so the globe also shows with no connection, once the app has been opened twice
+- Live traffic colours on the roads (TomTom), from Map layers: green is moving, orange is slow, red is jammed. Off until you turn it on, shown from city zoom, and loaded afresh every 2 minutes while Disha is on screen
 - Tilt, rotate, compass, scale bar, zoom buttons on desktop
 - "My location" with four modes: off, free, follow, follow with heading. It opens where you are: with location allowed the map starts at your position; on a first visit a card asks once, and nothing is requested until you tap it
 - Temperature and air-quality (US AQI) chips for the middle of the map, with a details card; turn them off in Settings
@@ -57,7 +58,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 
 Be clear-eyed about these before comparing it with Google Maps or Apple Maps:
 
-- **No live traffic.** Travel times use typical speeds, not current conditions.
+- **Travel times do not use live traffic.** The traffic colours are only a picture on the map. Routes and arrival times use typical speeds, not current conditions.
 - **No public-transit routing.** There is a railway-lines overlay, but no timetables or trip planning.
 - **No reviews, user photos, popular times, Street View, or indoor maps.**
 - **Data is OpenStreetMap data.** Opening hours, phone numbers and so on appear only where mappers added them, and coverage varies a lot by region.
@@ -121,7 +122,7 @@ A phone can still stop a navigation app in extreme battery-saver modes. If guida
 
 ## Services and usage policies
 
-Everything the app talks to is listed in [`js/config.js`](js/config.js). Every request goes straight from your browser to the service; Disha has no server of its own. The app rate-limits itself per service.
+Everything the app talks to is listed in [`js/config.js`](js/config.js). Every request goes straight from your browser to the service, except live traffic, which goes through a small relay; Disha has no other server of its own. The app rate-limits itself per service.
 
 | Purpose | Default service | Notes |
 |---|---|---|
@@ -136,6 +137,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | World picture and sea under the map | None: files in [`world/`](world/README.md) | From NASA's Blue Marble and Natural Earth, public domain. |
 | Terrain | AWS Terrain Tiles (Terrarium) | Public dataset. |
 | Railway overlay | [OpenRailwayMap](https://www.openrailwaymap.org) | Light use. |
+| Live traffic | [TomTom](https://developer.tomtom.com/traffic-api) Traffic Flow, through a small relay (a Cloudflare Worker) | Only while someone has turned it on. The relay holds the key: see [Live traffic](#live-traffic). |
 | Weather and air quality | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, no key. The area is rounded to a 0.1 degree grid (about 11 km) before it is sent. Turn it off in Settings. |
 | Live camera list | [disha-live-data](https://github.com/satyam8h/disha-live-data) on GitHub Pages | Rebuilt every 3 hours from official camera lists. Only the 4° squares you look at are downloaded. |
 | Camera pictures and video | Each camera's owner (road agencies, YouTube for official streams) | Loaded only when you open Live. Each source's licence and credit is shown with its cameras. hls.js (jsDelivr) is loaded only for a live stream on a browser that can't play it itself. |
@@ -145,6 +147,15 @@ These are shared resources run by volunteers and small teams. If you expect real
 MapLibre GL JS is loaded from jsDelivr (with an unpkg fallback): the current version, or version 5 for phones that cannot run it (no WebGL 2, or a browser from before 2022). To change a version, change it in `index.html`, `js/config.js` and `sw.js` (a test checks that they agree) and run `tests/engine` first. To remove the dependency, vendor the files into the repository and change the loader in `index.html`.
 
 The look of the map (theme, satellite, language, globe) is changed in place, never rebuilt, so the map does not go blank. For that, every look must have the same layers in the same order: `buildStyle()` in `js/mapstyle.js` may recolour or hide a layer, but not leave it out in one look only (a test checks this).
+
+## Live traffic
+
+TomTom needs a key, and a key in a public web page can be read by anyone. So the page asks a small relay, a Cloudflare Worker with the code in [`tools/traffic/worker.js`](tools/traffic/worker.js), which adds the key and passes the picture on. The relay answers only map tiles, and refuses other web sites.
+
+- The free plan gives 50,000 pictures a day for everyone together; a phone screen is about 15. That is why traffic is off by default, starts at zoom 9 and is loaded afresh only every 2 minutes, while Disha is on screen (`traffic` in `js/config.js`).
+- If the service keeps refusing, Disha says so once and leaves it alone for 15 minutes.
+- Traffic pictures are never kept by the service worker: old traffic is worse than none.
+- **If you fork Disha,** set up your own relay: the steps are at the top of `worker.js`. The one here only answers `satyam8h.github.io`, so traffic also does not show on `localhost`.
 
 ## Deep links
 
@@ -185,12 +196,13 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 
 ## Privacy
 
-- No account, no analytics, no cookies, no backend. Saved places, lists, recents and settings stay in your browser's `localStorage`.
+- No account, no analytics, no cookies, no backend that stores anything. Saved places, lists, recents and settings stay in your browser's `localStorage`.
 - Your browser contacts the services above directly, so they see your IP address and what they need to answer: the text you type in search plus a rounded position (your location if you allowed it, otherwise the map centre) to rank nearby results; the endpoints of a route (including "Your location" if you route from it); the point you search around for nearby places (your location if it is on screen, otherwise the map centre; in India only which files around it are loaded from GitHub, not the point itself); and the map area you view for tiles.
 - Road choices (roads you chose to use or avoid) stay in `localStorage` on this device. They are never sent anywhere, except as points in the routing requests of trips they apply to, and "Clear all data" removes them.
 - A shared route link leaves out a start at "Your location" unless you choose to include it. A link that keeps the road (`rr`) contains the road itself, start included, so anyone it is forwarded to can see it.
 - A road tip contains the stretch of road, the date and anything the sender adds (the place, a note). A question contains the place and the question. Neither contains anyone's start, but anyone a link is forwarded to can read it, so don't put codes or private details in notes.
 - Weather and air quality (on by default, off in Settings) ask Open-Meteo about the middle of the map. The coordinates are rounded to a 0.1 degree grid, about 11 km, before they are sent, so the service never sees the exact spot.
+- Live traffic (off by default) asks the relay for the road pictures of the area on screen. The relay runs on Cloudflare, which sees your IP address and the area; TomTom sees the area, but not your IP address. The relay's code keeps nothing.
 - Your parked car is stored only on the device, in `localStorage`, and removed by "Clear all data".
 - Voice search: Disha never records or keeps audio. The listening is done by the phone's speech service in the Android app and by the browser's speech service in a browser, and those may send the audio to their maker (Chrome and most Android phones use Google's). What they hear comes back as text, and that text is searched like anything you type.
 - Your language choice is a setting in `localStorage`; no language is requested from any server.
@@ -208,6 +220,7 @@ js/
   config.js           services, limits, defaults
   map.js, mapstyle.js MapLibre wrapper, camera fitting, style patching
   tiles.js            loading tiles from coarse to sharp, ahead of a flight, and again after a failure
+  traffic.js          live traffic: loading it, when to load it afresh, and stopping at the limit
   search.js, places.js  geocoding, place details, link building
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine
   routelock.js        keeping a chosen road in a share link, and checking it when the link opens
@@ -225,7 +238,7 @@ android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
 world/                a small picture of the world and its seas, kept on the phone
 tests/                unit tests, a headless browser smoke test, and checks inside the real map engine
-tools/                stamp-sw.mjs: writes the app version into sw.js; world/: makes the files in world/
+tools/                stamp-sw.mjs: writes the app version into sw.js; world/: makes the files in world/; traffic/: the relay for live traffic
 ```
 
 No framework, no bundler. Dynamic text is always inserted with `textContent`, because map data is untrusted.
@@ -280,4 +293,4 @@ Issues and pull requests are welcome. Please keep the app dependency-free and ke
 
 Disha's own code is released under the [MIT License](LICENSE).
 
-Built with [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Tiles and style by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema. Satellite imagery © Esri, Maxar, Earthstar Geographics. Terrain © Mapzen, Tilezen, SRTM, USGS. Railway overlay © OpenRailwayMap. World picture based on NASA's Blue Marble: Next Generation; coarse seas and lakes made with Natural Earth. Search by Photon (Komoot) and Nominatim; routing by Valhalla and OSRM on FOSSGIS servers. Place photos and summaries from Wikipedia and Wikidata.
+Built with [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Tiles and style by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema. Satellite imagery © Esri, Maxar, Earthstar Geographics. Terrain © Mapzen, Tilezen, SRTM, USGS. Traffic © TomTom. Railway overlay © OpenRailwayMap. World picture based on NASA's Blue Marble: Next Generation; coarse seas and lakes made with Natural Earth. Search by Photon (Komoot) and Nominatim; routing by Valhalla and OSRM on FOSSGIS servers. Place photos and summaries from Wikipedia and Wikidata.

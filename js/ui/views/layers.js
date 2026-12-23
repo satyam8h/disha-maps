@@ -25,6 +25,7 @@ export function openLayers(ctx) {
   const body = h('div', null,
     h('div', { class: 'layer-grid' }, opt('map', t('Default'), 'map'), opt('sat', t('Satellite'), 'sat'), opt('terrain', t('Terrain'), 'terrain')),
     h('div', { style: { margin: '14px -18px 0' } },
+      ctx.map.plain || ctx.map.degraded ? null : switchRow({ icon: 'traffic', title: t('Live traffic'), sub: t('Green is moving, orange is slow, red is jammed. Zoom in to a city to see it.'), checked: s.traffic, onChange: (v) => setSetting('traffic', v) }),
       switchRow({ icon: 'train', title: t('Transit lines'), checked: s.rail, onChange: (v) => setSetting('rail', v) }),
       switchRow({ icon: 'cube', title: t('3D buildings'), checked: s.buildings3d, onChange: (v) => setSetting('buildings3d', v) })),
     h('div', { style: { marginTop: '10px' } }, segmented([['system', t('Auto')], ['light', t('Light')], ['dark', t('Dark')]], s.theme, (v) => setSetting('theme', v))),
