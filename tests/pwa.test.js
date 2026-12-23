@@ -137,6 +137,7 @@ function runWorker({ network, stores = {}, source = swSource }) {
     saved: (url) => Object.values(stores).some((s) => s.has(url)),
   };
 }
+const libraryFiles = () => [...vm.runInNewContext(swSource.match(/const MAPLIBRE = (\[[\s\S]*?\]);/)[1])];
 const tile = (version, place = '14/11705/6832') => `https://tiles.openfreemap.org/planet/${version}/${place}.pbf`;
 const SAVED_TILE = 'https://tiles.openfreemap.org/planet/14/11705/6832.pbf';
 /** A network that answers with "<address> #<how often>", and keeps count. */
@@ -214,10 +215,10 @@ test('service worker: an answer that is not a tile is passed on as it is', async
 
 test('an app update keeps the saved map, and brings along what the previous versions saved', async () => {
   const old = (text) => new Response(text, { headers: { 'content-encoding': 'gzip' } });
-  const LIB = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js';
+  const [LIB, ...rest] = libraryFiles();
   const stores = {
     'disha-shell-h000': new Map([['https://disha.test/js/app.js', old('old app')]]),
-    'disha-map-h000': new Map([[LIB, old('the library')]]),
+    'disha-map-h000': new Map([[LIB, old('the library')], ...rest.map((u) => [u, old('more of it')])]),
     'disha-tiles-h000': new Map([
       ['https://tiles.openfreemap.org/styles/liberty', old('style')],
       [tile('20261220_080001_pt'), old('newer')],
@@ -252,9 +253,48 @@ test('an app update keeps the saved map, and brings along what the previous vers
   assert.equal(await next.use(LIB), 'the library');
 });
 
-test('the name of the library store goes with the library, so a new library is not mixed up with the old', () => {
-  const version = swSource.match(/const MAPFILES = 'disha-map-([\d.]+)'/)[1];
-  for (const m of swSource.matchAll(/npm\/maplibre-gl@([\d.]+)/g)) assert.equal(m[1], version);
+test('the page, the settings and the service worker all mean the same versions of the map library', async () => {
+  const { CONFIG } = await import('../js/config.js');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, new RegExp(`var V = '${CONFIG.maplibreVersion}', OLD = '${CONFIG.maplibreOld}';`));
+  const styles = [...html.matchAll(/maplibre-gl@([\d.]+)\/dist\/maplibre-gl\.css/g)].map((m) => m[1]);
+  assert.deepEqual(styles, Array(3).fill(CONFIG.maplibreVersion));
+  assert.equal(swSource.match(/const MAPFILES = 'disha-map-([\d.]+)'/)[1], CONFIG.maplibreVersion, 'a new library gets a store of its own');
+  const files = libraryFiles();
+  for (const f of files) assert.ok(f.includes(`/maplibre-gl@${CONFIG.maplibreVersion}/dist/`), f);
+  assert.deepEqual(files.map((f) => f.split('/').pop()).sort(), ['maplibre-gl-worker.mjs', 'maplibre-gl.css', 'maplibre-gl.mjs'], 'everything the page asks for');
+});
+
+test('an update is only taken together with its map library; until then the phone keeps what works', async () => {
+  const stores = { 'disha-shell-h000': new Map([['https://disha.test/js/app.js', new Response('old app')]]), 'disha-map-5.24.0': new Map([['https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js', new Response('old library')]]) };
+  const before = [...Object.keys(stores)];
+  const { network } = echo({ down: (u) => /jsdelivr|unpkg/.test(u) });
+  const sw = runWorker({ network, stores });
+  await assert.rejects(sw.install()); // so the browser throws this version away, and asks again another time
+  for (const name of before) assert.equal(stores[name].size, 1, `${name} is untouched`);
+});
+
+test('the map library is saved from the second address when the first one does not answer', async () => {
+  let internet = true;
+  const { asked, network } = echo({ down: (u) => !internet || /jsdelivr/.test(u) });
+  const sw = runWorker({ network });
+  await sw.install();
+  internet = false;
+  for (const f of libraryFiles()) assert.match(await sw.use(f), /^https:\/\/unpkg\.com\/maplibre-gl@[\d.]+\/dist\/maplibre-gl.* #1$/);
+  assert.equal(asked.filter((u) => /unpkg/.test(u)).length, libraryFiles().length);
+});
+
+test('a phone that needs the old map library has it saved after using it once', async () => {
+  const { CONFIG } = await import('../js/config.js');
+  const { asked, network } = echo();
+  const sw = runWorker({ network });
+  const url = `https://cdn.jsdelivr.net/npm/maplibre-gl@${CONFIG.maplibreOld}/dist/maplibre-gl.js`;
+  await sw.use(url);
+  await sw.use(url);
+  assert.equal(asked.length, 1);
+  // The browser hides from the service worker what a plain script tag gets, so that could not be saved.
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /createElement\('script'\);[\s\S]{0,200}s\.crossOrigin = 'anonymous';/);
 });
 
 test('a new version of the map data: the saved tile is used at once, and renewed afterwards', async () => {

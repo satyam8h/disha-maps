@@ -397,12 +397,35 @@ try {
     await step('a real touch long-press (560 ms) drops a pin too', async () => {
       await page.goBack(); await settle(page, 300);
       await page.evaluate(() => {
+        window.__pins = 0; window.__disha.map.on('longpress', () => { window.__pins++; });
         const el = document.querySelector('#map .maplibregl-canvas-container');
         const t = new Touch({ identifier: 7, target: el, clientX: 150, clientY: 260 });
         el.dispatchEvent(new TouchEvent('touchstart', { touches: [t], targetTouches: [t], changedTouches: [t], bubbles: true, cancelable: true }));
       });
       await settle(page, 900);
       await page.locator('#panel .view-title', { hasText: 'Dropped pin' }).waitFor({ timeout: 3000 });
+      assert.equal(await page.evaluate(() => window.__pins), 1, 'the map library reports a held finger as well: still one pin');
+      // Letting go after a second is not a tap on the shop underneath, also if the browser calls it a click.
+      await page.evaluate(() => {
+        const el = document.querySelector('#map .maplibregl-canvas-container');
+        const c = window.__disha.map.view().center;
+        window.__stub.features = (geom, layers) => (layers.includes('disha-poi') ? [{ layer: { id: 'disha-poi' }, geometry: { type: 'Point', coordinates: c }, properties: { class: 'cafe', name: 'Shop Underneath' } }] : []);
+        el.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [], bubbles: true }));
+        el.dispatchEvent(new MouseEvent('click', { clientX: 150, clientY: 260, bubbles: true }));
+      });
+      await settle(page, 300);
+      await page.evaluate(() => { window.__stub.features = null; });
+      assert.match(await text(page, '#panel .view-title'), /Dropped pin/);
+    });
+    await step('holding a finger on a pin does not drop another one', async () => {
+      await page.evaluate(() => {
+        const el = document.querySelector('.mk .mk-pin');
+        const t = new Touch({ identifier: 8, target: el, clientX: 150, clientY: 260 });
+        el.dispatchEvent(new TouchEvent('touchstart', { touches: [t], targetTouches: [t], changedTouches: [t], bubbles: true, cancelable: true }));
+      });
+      await settle(page, 900);
+      await page.evaluate(() => { document.querySelector('.mk .mk-pin').dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [], bubbles: true })); });
+      assert.equal(await page.evaluate(() => window.__pins), 1);
       await page.goBack(); await settle(page, 300);
     });
     await step('a category chip searches near me and lists results with pins', async () => {
@@ -1755,7 +1778,7 @@ try {
       ['Hindi', { locale: 'hi-IN' }, new RegExp(HI["The map couldn't be loaded. Check your internet connection and try again."]), new RegExp(HI['Try again'])],
     ]) {
       await step(`map library unreachable (${label}): start-up error with a retry button, nothing thrown`, async () => {
-        const st = newState(); st.fail.maplib = 2;
+        const st = newState(); st.fail.maplib = 99;
         const m = await open(browser, base, { state: st, ...opts });
         await m.page.locator('#boot-error:not([hidden])').waitFor({ timeout: 8000 });
         const msg = await text(m.page, '#boot-error');
@@ -2066,6 +2089,31 @@ try {
         assert.deepEqual(o.errors, []);
       });
       await o.context.close();
+    }
+    // Which version of the map library a phone gets. `asks`: what must (not) have been downloaded.
+    const NO_WEBGL2 = `(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...a) { return type === 'webgl2' ? null : /webgl/.test(String(type)) ? {} : g.call(this, type, ...a); }; })();`;
+    const OLD_BROWSER = `(() => { const F = window.Function; window.Function = new Proxy(F, { construct(t, a) { if (/static \\{/.test(a.at(-1))) throw new SyntaxError('Unexpected token {'); return new F(...a); } }); })();`;
+    const WEBGL2 = `(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...a) { return /webgl/.test(String(type)) ? {} : g.call(this, type, ...a); }; })();`;
+    for (const [name, { init = WEBGL2, fail = {}, engine, asks = [], never = [] }] of Object.entries({
+      'a phone of today gets the current map library, with its worker handed over': { engine: 'new', asks: [/jsdelivr.*maplibre-gl\.mjs/, /jsdelivr.*-worker\.mjs/], never: [/unpkg/, /maplibre-gl\.js/] },
+      'the first address does not answer: the second one does': { fail: { 'cdn.jsdelivr.net': 99 }, engine: 'new', asks: [/unpkg.*maplibre-gl\.mjs/, /unpkg.*-worker\.mjs/], never: [/maplibre-gl\.js/] },
+      'the current version cannot be had anywhere: the old one runs': { fail: { maplibNew: 99 }, engine: 'old', asks: [/jsdelivr.*maplibre-gl\.js/] },
+      'a phone with only the old WebGL gets the old version, not the simple map': { init: NO_WEBGL2, engine: 'old', asks: [/jsdelivr.*maplibre-gl\.js/] },
+      'a browser from before 2022 gets the old version, and does not download the current one': { init: WEBGL2 + OLD_BROWSER, engine: 'old', asks: [/jsdelivr.*maplibre-gl\.js/], never: [/\.mjs/] },
+    })) {
+      await step(name, async () => {
+        const state = newState(); Object.assign(state.fail, fail);
+        const o = await open(browser, base, { init, state });
+        await waitBoot(o.page); await settle(o.page, 300);
+        const got = await o.page.evaluate(() => ({ engine: window.__stub.engine, version: window.__disha.map.version, worker: String(window.__stub.workerUrl || ''), simple: document.getElementById('map').classList.contains('plain-map'), asked: !!window.__stub.maps[0]._missingImage, listens: !!window.__stub.maps[0]._l.styleimagemissing }));
+        assert.deepEqual([got.engine, got.simple, got.version], [engine, false, `stub ${engine}`]);
+        if (engine === 'new') { assert.match(got.worker, /^blob:/); assert.equal(got.asked, true, 'the badges are supplied'); } else assert.equal(got.listens, true, 'the badges are supplied');
+        const lib = state.requests.filter((r) => /jsdelivr|unpkg/.test(r) && /\.m?js$/.test(r));
+        for (const re of asks) assert.ok(lib.some((r) => re.test(r)), `${re} in ${lib}`);
+        for (const re of never) assert.ok(!lib.some((r) => re.test(r)), `${re} in ${lib}`);
+        assert.deepEqual(o.errors.filter((e) => /^pageerror/.test(e)), []);
+        await o.context.close();
+      });
     }
     {
       // A phone without WebGL: the simple map.

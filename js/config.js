@@ -7,8 +7,11 @@
 export const CONFIG = {
   name: 'Disha',
 
-  // MapLibre GL JS is loaded from a CDN in index.html (with an automatic fallback CDN).
-  maplibreVersion: '5.24.0',
+  // MapLibre GL JS is loaded from a CDN in index.html (with an automatic fallback CDN). The old
+  // version is for phones that cannot run the current one: no WebGL 2, or a browser from before 2022.
+  // The versions are also in index.html and sw.js; tests/pwa.test.js checks that they agree.
+  maplibreVersion: '6.23.1',
+  maplibreOld: '5.24.0',
 
   // Vector basemap. OpenFreeMap serves OpenMapTiles-schema tiles and the "Liberty" style
   // with no key or sign-up. The app restyles it for its own light, dark and satellite looks.

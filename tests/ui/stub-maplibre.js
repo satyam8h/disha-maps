@@ -4,6 +4,9 @@
 // unproject, padding, bearing), DOM markers placed with project(), the same events, sources,
 // layers and images bookkeeping, and the errors MapLibre throws for bad layer ids. It does NOT
 // draw map data: the canvas shows a labelled placeholder. Tests reach in through window.__stub.
+//
+// It stands in for both versions Disha uses. The harness sets window.__stubEngine: 'new' when it
+// serves this as the current version, a module, and 'old' for the old one, a plain script.
 
 (() => {
   const TILE = 512;
@@ -37,7 +40,7 @@
     getWest() { return this.w; } getSouth() { return this.s; } getEast() { return this.e; } getNorth() { return this.n; }
   }
 
-  const stub = window.__stub = { maps: [], markers: new Set(), features: null, log: [], calls: {} };
+  const stub = window.__stub = { engine: window.__stubEngine, maps: [], markers: new Set(), features: null, log: [], calls: {} };
   const note = (name, arg) => { stub.calls[name] = (stub.calls[name] || 0) + 1; stub.log.push([name, arg]); if (stub.log.length > 400) stub.log.shift(); };
 
   class Marker extends Evented {
@@ -228,6 +231,11 @@
         const p = pt(e);
         this.fire('contextmenu', { lngLat: this.unproject(p), point: p, originalEvent: e });
       });
+      if (stub.engine === 'new') { // a finger held down is a contextmenu here too, half a second after it lands
+        let held = 0;
+        el.addEventListener('touchstart', (e) => { clearTimeout(held); const p = pt(e.touches[0]); held = setTimeout(() => this.fire('contextmenu', { lngLat: this.unproject(p), point: p, originalEvent: e }), 500); });
+        for (const t of ['touchmove', 'touchend', 'touchcancel']) el.addEventListener(t, () => clearTimeout(held));
+      }
       el.addEventListener('mousemove', (e) => { const p = pt(e); this.fire('mousemove', { lngLat: this.unproject(p), point: p, originalEvent: e }); });
     }
 
@@ -270,5 +278,8 @@
     }
   }
 
-  window.maplibregl = { Map, Marker, LngLat, LngLatBounds, version: 'stub' };
+  // The new version asks a function for a missing image; the old one fires an event.
+  if (stub.engine === 'new') Map.prototype.setMissingStyleImageResolver = function (fn) { this._missingImage = fn; return this; };
+
+  window.maplibregl = { Map, Marker, LngLat, LngLatBounds, version: 'stub', getVersion: () => `stub ${stub.engine}`, setWorkerUrl: (url) => { stub.workerUrl = url; } };
 })();

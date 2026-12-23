@@ -26,6 +26,15 @@ const FADE_MS = 500;
 
 const manager = (map, source) => map?.style?.tileManagers?.[source];
 
+/** The camera the engine last picked its tiles for: { center, zoom, width, height, ... }. */
+const camera = (tm) => tm.projectedCamera || tm.transform; // the second one: MapLibre 5
+
+/** Let the engine pick its tiles again, for the same camera. */
+function refresh(tm) {
+  if (tm.projectedCamera) tm.update(tm.projectedCamera, tm.worldCoordinateHelper, tm.terrain);
+  else if (tm.transform) tm.update(tm.transform, tm.terrain);
+}
+
 /** The nearest of these levels that is clearly coarser than zoom z. One level less saves too little. */
 const clearlyCoarser = (z, levels) => levels.filter((l) => z - l > 1).sort((a, b) => a - b).at(-1);
 
@@ -52,7 +61,7 @@ export function keepCoarse(map, source, levels, { light = levels, quick = levels
   if (tm.disha) return true;
   const own = tm.disha = { levels: [...levels].sort((a, b) => a - b), light, quick, ahead: [], around: [], onScreen: new Set() };
   if (shapes) holdShapes(tm, own); else holdPictures(tm, own);
-  if (tm.transform) tm.update(tm.transform, tm.terrain); // the engine has already picked its tiles
+  refresh(tm); // the engine may have picked its tiles already
   return true;
 }
 
@@ -212,18 +221,17 @@ export function loadMore(map, source) {
   const tm = manager(map, source);
   const own = tm?.disha;
   if (!own?.wanted?.size) return false;
-  const refresh = () => tm.update(tm.transform, tm.terrain);
-  const { center, zoom, width, height } = tm.transform;
+  const { center, zoom, width, height } = camera(tm);
   const level = clearlyCoarser(Math.floor(zoom), own.light);
   const further = 2 * Math.max(width, height);
   own.around = level ? tilesInView({ center: [center.lng, center.lat], zoom, width: width + further, height: height + further }, { tileSize: 512, maxzoom: level }) : [];
-  refresh(); // takes back what the engine still has, so that a download really is one
+  refresh(tm); // takes back what the engine still has, so that a download really is one
   const missing = [...own.wanted.values()].filter((id) => !tm.getTileByID(id.key));
   if (!missing.length) return false;
   const small = missing.filter((id) => own.light.includes(id.overscaledZ));
   const nearest = Math.max(...missing.map((id) => id.overscaledZ));
   for (const id of small.length ? small : missing.filter((id) => id.overscaledZ === nearest)) tm._addTile(id);
-  refresh(); // files the new ones as out of sight
+  refresh(tm); // files the new ones as out of sight
   return true;
 }
 
@@ -333,11 +341,13 @@ export function retryFailed(map, failed) {
   const asked = [];
   for (const [source, tm] of Object.entries(map?.style?.tileManagers || {})) {
     const tiles = tm._inViewTiles?.getAllTiles?.();
-    if (!tiles || !tm.transform || typeof tm._removeTile !== 'function') continue;
+    if (!tiles || !camera(tm) || typeof tm._removeTile !== 'function') continue;
     const again = tiles.filter((t) => t.state === 'errored').map((t) => t.tileID.key).filter((key) => failed.has(`${source}/${key}`));
     if (!again.length) continue;
-    for (const key of again) { tm._removeTile(key); asked.push(`${source}/${key}`); }
-    tm.update(tm.transform, tm.terrain); // what is still needed is added, and so loaded, afresh
+    for (const key of again) tm._removeTile(key);
+    refresh(tm); // what is still needed is added, and so loaded, afresh
+    // Not so for the coarser tiles that the engine tried instead of the sharp ones that failed.
+    asked.push(...again.filter((key) => tm.getTileByID(key)).map((key) => `${source}/${key}`));
   }
   return asked;
 }

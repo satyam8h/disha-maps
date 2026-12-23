@@ -4,9 +4,10 @@
 //   node tests/engine/tiles.mjs
 //
 // Needs Playwright and Chrome, like tests/ui (CHROME_PATH), and the engine itself: from the address
-// in index.html, or from a file named in MAPLIBRE_JS. No map server is used. Every tile is one
-// plain colour that says how detailed it is, so a pixel tells what is drawn there. First pictures
-// (like satellite), then shapes and labels (like the normal map).
+// in index.html, or from a folder named in MAPLIBRE_DIR. Both versions that Disha uses are tested: the
+// current one, and the old one for phones that cannot run it. No map server is used. Every tile is
+// one plain colour that says how detailed it is, so a pixel tells what is drawn there. First
+// pictures (like satellite), then shapes and labels (like the normal map).
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -54,14 +55,21 @@ const pbf = (z) => Buffer.from([
 
 // ---- the page ----
 const { url: base, close } = await serve();
-const engineUrl = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/'(https:\/\/cdn[^']+maplibre-gl@)'/)[1] + CONFIG.maplibreVersion + '/dist/maplibre-gl.js';
-const engine = process.env.MAPLIBRE_JS ? fs.readFileSync(process.env.MAPLIBRE_JS, 'utf8') : await (await fetch(engineUrl)).text();
+const cdn = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/'(https:\/\/cdn[^']+maplibre-gl@)'/)[1];
+const engineFile = async (version, name) => (process.env.MAPLIBRE_DIR ? fs.readFileSync(path.join(process.env.MAPLIBRE_DIR, name), 'utf8') : (await fetch(`${cdn}${version}/dist/${name}`)).text());
+const ENGINES = {
+  [CONFIG.maplibreVersion]: { files: ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs'], html: '<script type="module">import * as ml from "/engine/maplibre-gl.mjs"; window.maplibregl = ml;</script>' },
+  [CONFIG.maplibreOld]: { files: ['maplibre-gl.js'], html: '<script src="/engine/maplibre-gl.js"></script>' },
+};
+const code = {};
+for (const [version, { files }] of Object.entries(ENGINES)) for (const f of files) code[f] = await engineFile(version, f);
+let engine; // the one being tested
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const context = await browser.newContext({ viewport: { width: 400, height: 400 } });
 const net = { hold: 99, waiting: [], fail: false, log: [] };
 const letGo = () => { net.hold = 99; for (const go of net.waiting.splice(0)) go(); };
-await context.route('**/engine-page', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><style>html,body,#m{margin:0;height:100%}</style><div id="m"></div><script src="/engine.js"></script>' }));
-await context.route('**/engine.js', (r) => r.fulfill({ contentType: 'text/javascript', body: engine }));
+await context.route('**/engine-page', (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html><style>html,body,#m{margin:0;height:100%}</style><div id="m"></div>${ENGINES[engine].html}` }));
+await context.route(/\/engine\/[\w.-]+(\?.*)?$/, (r) => r.fulfill({ contentType: 'text/javascript', body: code[new URL(r.request().url()).pathname.split('/').pop()] }));
 await context.route('https://tiles.test/**', async (r) => {
   const { pathname } = new URL(r.request().url());
   const [z, x, y] = pathname.match(/\d+/g).map(Number);
@@ -93,11 +101,12 @@ async function start({ sources, layers }, { center = [77.2, 28.6], zoom = 13, pr
   await page.evaluate(async ({ center, zoom, projection, sources, layers }) => {
     window.tiles = await import('/js/tiles.js');
     const map = window.map = new maplibregl.Map({
-      container: 'm', center, zoom, fadeDuration: 100, attributionControl: false,
+      container: 'm', center, zoom, fadeDuration: 100, attributionControl: false, zoomLevelsToOverscale: undefined,
       style: { version: 8, projection: { type: projection }, sources, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#ff00ff' } }, ...layers] },
     });
     map.on('error', () => {});
-    map.on('styleimagemissing', () => { if (!map.hasImage('dot')) map.addImage('dot', { width: 8, height: 8, data: new Uint8Array(256).fill(255) }); });
+    const dot = () => { if (!map.hasImage('dot')) map.addImage('dot', { width: 8, height: 8, data: new Uint8Array(256).fill(255) }); };
+    if (map.setMissingStyleImageResolver) map.setMissingStyleImageResolver(dot); else map.on('styleimagemissing', dot);
     // what is drawn in the next frame, near the middle of the screen (in the middle itself there can be a spot)
     window.middle = () => new Promise((done) => {
       map.once('render', () => { const gl = map.painter.context.gl, p = new Uint8Array(4); gl.readPixels(gl.drawingBufferWidth / 2 + 60, gl.drawingBufferHeight / 2 + 60, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); done([p[0], p[1], p[2]]); });
@@ -145,9 +154,8 @@ async function step(name, fn) {
 }
 
 // ---- the checks ----
-console.log(`MapLibre ${CONFIG.maplibreVersion}${process.env.MAPLIBRE_JS ? ` (${process.env.MAPLIBRE_JS})` : ''}`);
-for (const projection of ['mercator', 'globe']) {
-  console.log(projection);
+for (engine of Object.keys(ENGINES)) for (const projection of ['mercator', 'globe']) {
+  console.log(`MapLibre ${engine}, ${projection}`);
   await step('the hooks fit this engine', async () => {
     net.hold = 14;
     assert.equal(await open({ projection }), true);
@@ -246,8 +254,8 @@ for (const projection of ['mercator', 'globe']) {
 const inView = () => page.evaluate(() => { const tm = window.map.style.tileManagers.shapes; return { held: tm._inViewTiles.getAllTiles().map((t) => t.tileID.overscaledZ).sort((a, b) => a - b), drawn: [...new Set(tm.getRenderableIds().map((k) => tm.getTileByID(k).tileID.overscaledZ))] }; });
 const spots = () => page.evaluate(() => [...new Set(window.map.queryRenderedFeatures({ layers: ['spots'] }).map((f) => f.properties.z))].sort((a, b) => a - b));
 const allLoaded = () => page.evaluate(async () => { const { map, tiles } = window; const quiet = () => (map.loaded() && !map.isMoving() ? null : new Promise((r) => map.once('idle', r))); await quiet(); let n = 0; while (tiles.loadMore(map, 'shapes')) { n++; await quiet(); } return n; });
-for (const projection of ['mercator', 'globe']) {
-  console.log(`${projection}, shapes`);
+for (engine of Object.keys(ENGINES)) for (const projection of ['mercator', 'globe']) {
+  console.log(`MapLibre ${engine}, ${projection}, shapes`);
   await step('the hooks fit this engine', async () => assert.equal(await openShapes({ projection }, 14), true));
   await step('one small coarse tile comes along and stands in, with its labels', async () => {
     await openShapes({ projection }, 14); // sharp here is zoom 14
@@ -283,6 +291,25 @@ for (const projection of ['mercator', 'globe']) {
   await step('afterwards everything is sharp again, with only the sharp labels', async () => {
     letGo(); await idle(); await becomes(colour(5), 'sharp tile'); await page.waitForTimeout(400);
     assert.deepEqual(await spots(), [5]);
+  });
+  await step('no connection for a while: it all comes back, and nothing is left waiting that is not needed', async () => {
+    await openShapes({ projection }); await idle();
+    net.fail = true;
+    await page.evaluate(() => { window.failing = new Set(); const { map } = window; map.on('error', (e) => { if (e.tile) window.failing.add(`shapes/${e.tile.tileID.key}`); }); map.jumpTo({ center: [-60.1, -10.1] }); });
+    for (let i = 0; i < 4; i++) { await page.waitForTimeout(250); await page.evaluate(() => window.map.panBy([1, 0], { duration: 0 })); } // the engine tries coarser ones instead
+    assert.ok(await page.evaluate(() => window.failing.size > 3));
+    net.fail = false;
+    const left = await page.evaluate(async () => {
+      const { map, tiles } = window;
+      const asked = tiles.retryFailed(map, window.failing);
+      const wait = new Set(asked);
+      map.on('sourcedata', (e) => { if (e.tile) wait.delete(`shapes/${e.tile.tileID.key}`); });
+      await new Promise((r) => setTimeout(r, 1500));
+      return { asked: asked.length, wait: [...wait] };
+    });
+    assert.ok(left.asked > 0);
+    assert.deepEqual(left.wait, []);
+    await becomes(colour(14), 'sharp tile');
   });
   await step('a flight only loads where it is going, and arrives at a sharp map', async () => {
     await openShapes({ projection }); await allLoaded();

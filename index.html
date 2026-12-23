@@ -18,8 +18,8 @@
 <link rel="dns-prefetch" href="https://photon.komoot.io">
 <link rel="stylesheet" href="css/app.css">
 <!-- The map's own stylesheet comes from a CDN. Loading it without blocking lets the splash screen paint first. -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css" media="print" onload="this.media='all'" onerror="this.onerror=null;this.href='https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css'">
-<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css"></noscript>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl.css" media="print" onload="this.media='all'" onerror="this.onerror=null;this.href='https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css'">
+<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl.css"></noscript>
 <!-- Fetch every app file at once instead of discovering them one level at a time. i18n-hi.js is left out: only Hindi needs it. -->
 <link rel="modulepreload" href="js/main.js">
 <link rel="modulepreload" href="js/app.js">
@@ -71,22 +71,41 @@
 <link rel="modulepreload" href="js/ui/views/settings.js">
 <link rel="modulepreload" href="js/ui/views/layers.js">
 <script>
-  // Load MapLibre GL JS from jsDelivr, falling back to unpkg. main.js waits for this promise.
+  // Load the map library, MapLibre GL JS, from jsDelivr, falling back to unpkg. main.js waits for this
+  // promise. Browsers from before 2022 cannot read the current version, and phones without WebGL 2
+  // cannot run it (map.js finds that out). Those get the last version that still works there.
   (function () {
-    var V = '5.24.0';
-    var urls = ['https://cdn.jsdelivr.net/npm/maplibre-gl@' + V + '/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@' + V + '/dist/maplibre-gl.js'];
-    window.__ml = new Promise(function (resolve, reject) {
-      var i = 0;
-      (function next() {
-        if (i >= urls.length) return reject(new Error('Could not load the map library'));
+    var V = '6.23.1', OLD = '5.24.0';
+    var cdns = ['https://cdn.jsdelivr.net/npm/maplibre-gl@', 'https://unpkg.com/maplibre-gl@'];
+    function first(load) { return load(cdns[0]).catch(function () { return load(cdns[1]); }); }
+
+    function loadNew(cdn) {
+      var file = cdn + V + '/dist/maplibre-gl';
+      // Its worker is a second file. Handing it over ourselves saves a wait, and makes sure that the
+      // saved copy is used when there is no internet.
+      var worker = fetch(file + '-worker.mjs').then(function (r) { if (!r.ok) throw new Error('No worker'); return r.blob(); });
+      return Promise.all([import(file + '.mjs'), worker]).then(function (got) {
+        got[0].setWorkerUrl(URL.createObjectURL(new Blob([got[1]], { type: 'text/javascript' })));
+        return got[0];
+      });
+    }
+    function loadOld(cdn) {
+      return new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = urls[i++];
+        s.src = cdn + OLD + '/dist/maplibre-gl.js';
         s.async = true;
-        s.onload = function () { window.maplibregl ? resolve(window.maplibregl) : next(); };
-        s.onerror = function () { s.remove(); next(); };
+        s.crossOrigin = 'anonymous'; // otherwise it cannot be saved for use without internet
+        s.onload = function () { window.maplibregl ? resolve(window.maplibregl) : reject(new Error('Could not load the map library')); };
+        s.onerror = function () { s.remove(); reject(new Error('Could not load the map library')); };
         document.head.appendChild(s);
-      })();
-    });
+      });
+    }
+    var old;
+    window.__mlOld = function () { return old = old || first(loadOld); };
+
+    var readable = true;
+    try { new Function('class A { static {} }'); } catch (e) { readable = false; } // the newest thing it uses
+    window.__ml = readable ? first(loadNew).catch(window.__mlOld) : window.__mlOld();
     window.__ml.catch(function () {});
 
     // Start downloading the map style now, in parallel with the app code. map.js uses this answer.

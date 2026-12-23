@@ -39,6 +39,7 @@ export async function launch() {
 }
 
 const STUB_JS = fs.readFileSync(path.join(HERE, 'stub-maplibre.js'), 'utf8');
+const STUB_MODULE = `window.__stubEngine = 'new';\n${STUB_JS}\nexport const { Map, Marker, LngLat, LngLatBounds, setWorkerUrl, getVersion } = window.maplibregl;\ndelete window.maplibregl;`;
 const MAPLIBRE_CSS = '.maplibregl-map{overflow:hidden;position:relative}.maplibregl-canvas-container{position:absolute;inset:0}.maplibregl-canvas{position:absolute;left:0;top:0}.maplibregl-marker{position:absolute;top:0;left:0;will-change:transform}';
 
 // Instruction speech is recorded instead of played.
@@ -69,7 +70,12 @@ async function installMocks(context, state) {
     const fail = (key) => state.fail[key] && state.fail[key] > 0 && (state.fail[key]--, true);
     if (state.delay) await new Promise((r) => setTimeout(r, state.delay));
 
-    if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.js')) return fail('maplib') ? route.abort() : route.fulfill({ contentType: 'text/javascript', body: STUB_JS });
+    // The map library: the current version is a module and its worker, the old one a plain script.
+    if (/jsdelivr|unpkg/.test(host) && /\.m?js$/.test(url.pathname)) {
+      const now = url.pathname.endsWith('.mjs');
+      if (fail('maplib') || fail(host) || (now && fail('maplibNew'))) return route.abort();
+      return route.fulfill({ contentType: 'text/javascript', headers: cors, body: !now ? `window.__stubEngine = 'old';\n${STUB_JS}` : url.pathname.endsWith('-worker.mjs') ? '/* worker */' : STUB_MODULE });
+    }
     if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.css')) return route.fulfill({ contentType: 'text/css', body: MAPLIBRE_CSS });
     if (host === 'tiles.openfreemap.org') return fail('style') ? route.fulfill({ status: 503, body: 'down' }) : json(fx.LIBERTY_STYLE());
     if (host === 'photon.komoot.io') {

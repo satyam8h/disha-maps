@@ -35,12 +35,12 @@ function routePalette(theme, satellite) {
 
 const lineWidth = (a, b, c, d) => ['interpolate', ['linear'], ['zoom'], 5, a, 11, b, 15, c, 19, d];
 
-/** Can this browser draw with WebGL at all? (MapLibre needs it.) */
-function webglWorks() {
+/** Which WebGL this phone can draw with: 2, only the old 1, or 0 for none. */
+function webglVersion() {
   try {
     const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch { return false; }
+    return c.getContext('webgl2') ? 2 : c.getContext('webgl') ? 1 : 0;
+  } catch { return 0; }
 }
 
 export class MapView extends Emitter {
@@ -55,6 +55,7 @@ export class MapView extends Emitter {
   constructor(ml, container, opts) {
     super();
     this.ml = ml;
+    this.version = ml.getVersion();
     this.container = container;
     this.opts = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, terrain3d: false, rail: false, globe: false, ...(opts.style || {}) };
     this.getInsets = opts.getInsets || (() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
@@ -115,26 +116,43 @@ export class MapView extends Emitter {
       // Edge smoothing (antialias) is off, which is MapLibre's default: on a phone screen it costs
       // frames for almost no visible gain. The pixel ratio is capped for the same reason.
       canvasContextAttributes: { antialias: false },
+      // Past zoom 14 there is no more detailed map data. A tile is then drawn bigger as a whole, as
+      // before MapLibre 6. Its new way, cutting it into small tiles that are prepared one by one, leaves
+      // gaps while moving through a street.
+      zoomLevelsToOverscale: undefined,
       pixelRatio: pixelRatioFor(window.devicePixelRatio, this.perf.level),
       dragRotate: true,
       touchPitch: true,
       pitchWithRotate: true,
     };
-    // A phone that cannot draw the full map (no WebGL, or MapLibre fails to start) gets the simple
-    // one: routes and places without streets, and every step still listed in Directions.
+    // A phone with only the old WebGL gets the last MapLibre that works with it. One that cannot draw
+    // the full map at all (no WebGL, or MapLibre fails to start) gets the simple map: routes and places
+    // without streets, and every step still listed in Directions.
     let map;
-    if (!webglWorks()) map = await this._plain(options);
+    const webgl = webglVersion();
+    if (!webgl) map = await this._plain(options);
     else {
-      try { map = new this.ml.Map(options); } catch (e) { console.warn(e); map = await this._plain(options); }
+      try {
+        if (webgl === 1) { this.ml = await window.__mlOld(); this.version = this.ml.getVersion(); }
+        map = new this.ml.Map(options);
+      } catch (e) { console.warn(e); map = await this._plain(options); }
     }
     this.map = map;
     this.canvas = map.getCanvasContainer();
+    // Disha's map has no sky. MapLibre 6 would still paint a transparent one over the whole screen in
+    // every frame, which costs time and shows nothing.
+    const paint = map.painter?.drawFunctions;
+    if (typeof paint?.sky === 'function') paint.sky = () => {};
 
     map.on('style.load', () => this._onStyleLoad());
     this._watchSmoothness(map);
-    map.on('styleimagemissing', (e) => this._onImageMissing(e.id));
+    // POI badges are drawn when the map asks for one. (The old MapLibre asks with an event.)
+    if (map.setMissingStyleImageResolver) map.setMissingStyleImageResolver((id) => this._onImageMissing(id));
+    else map.on('styleimagemissing', (e) => this._onImageMissing(e.id));
     map.on('click', (e) => this._onClick(e));
-    map.on('contextmenu', (e) => this._emitLongPress(e.lngLat, e.point));
+    // A right-click. MapLibre also says this for a finger that is held down, but that is for
+    // _bindLongPress(), which leaves the pins alone.
+    map.on('contextmenu', (e) => { if (!this.touching) this._emitLongPress(e.lngLat, e.point); });
     map.on('movestart', (e) => { if (e.originalEvent) this.emit('userinteract'); });
     map.on('moveend', () => this.emit('moveend', this.view()));
     const rotate = frameThrottle(() => { this._refreshPuck(); this._updateScale(); this.emit('rotate', { bearing: map.getBearing(), pitch: map.getPitch() }); });
@@ -179,7 +197,7 @@ export class MapView extends Emitter {
     map.on('movestart', () => this.sampler.start());
     map.on('moveend', () => this.sampler.stop());
     map.on('render', () => this.sampler.tick(performance.now()));
-    this.overlay = new FpsOverlay(() => `${this.sampler.fps()} fps  step ${this.perf.level}/${MAX_LEVEL}\npx ${window.devicePixelRatio} -> ${pixelRatioFor(window.devicePixelRatio, this.perf.level)}`);
+    this.overlay = new FpsOverlay(() => `${this.sampler.fps()} fps  step ${this.perf.level}/${MAX_LEVEL}\npx ${window.devicePixelRatio} -> ${pixelRatioFor(window.devicePixelRatio, this.perf.level)}\nMapLibre ${this.version}${this.plain ? ' (simple map)' : ''}`);
     this.overlay.set(this.perf.fps);
     window.addEventListener('disha-fps', () => { this.perf = loadPerf(); this.overlay.set(this.perf.fps); });
   }
@@ -425,14 +443,18 @@ export class MapView extends Emitter {
     const el = this.canvas;
     let lp = null;
     const cancel = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
+    const lift = (e) => { cancel(); this.touching = e.touches.length > 0; };
     el.addEventListener('touchstart', (e) => {
       cancel();
+      this.touching = true;
+      this.held = false;
       if (e.touches.length !== 1 || e.target.closest('.mk')) return;
       const t = e.touches[0];
       lp = { x: t.clientX, y: t.clientY, t: setTimeout(() => {
         const r = el.getBoundingClientRect();
         const pt = [lp.x - r.left, lp.y - r.top];
         lp = null;
+        this.held = true; // letting go is not a tap: see _onClick()
         this._emitLongPress(this.map.unproject(pt), { x: pt[0], y: pt[1] });
       }, 560) };
     }, { passive: true });
@@ -441,8 +463,8 @@ export class MapView extends Emitter {
       const t = e.touches[0];
       if (Math.hypot(t.clientX - lp.x, t.clientY - lp.y) > 9 || e.touches.length > 1) cancel();
     }, { passive: true });
-    el.addEventListener('touchend', cancel, { passive: true });
-    el.addEventListener('touchcancel', cancel, { passive: true });
+    el.addEventListener('touchend', lift, { passive: true });
+    el.addEventListener('touchcancel', lift, { passive: true });
   }
 
   _emitLongPress(lngLat, point) {
@@ -469,6 +491,7 @@ export class MapView extends Emitter {
   }
 
   _onClick(e) {
+    if (this.held) { this.held = false; return; }
     if (Date.now() - (this._markerClick || 0) < 120 || Date.now() - (this._lastLong || 0) < 400) return;
     const { lng, lat } = e.lngLat;
     if (this.measuring) { this.emit('measure-point', { lon: lng, lat }); return; }

@@ -131,7 +131,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 
 These are shared resources run by volunteers and small teams. If you expect real traffic, run your own tile, geocoding and routing servers, or use a commercial provider, and change the URLs in `js/config.js`. The routing code expects Valhalla's JSON API (with OSRM as the fallback shape); the search code expects Photon's GeoJSON.
 
-MapLibre GL JS is loaded from jsDelivr (with an unpkg fallback). To remove that dependency, vendor the files into the repository and change the loader in `index.html`.
+MapLibre GL JS is loaded from jsDelivr (with an unpkg fallback): the current version, or version 5 for phones that cannot run it (no WebGL 2, or a browser from before 2022). To change a version, change it in `index.html`, `js/config.js` and `sw.js` (a test checks that they agree) and run `tests/engine` first. To remove the dependency, vendor the files into the repository and change the loader in `index.html`.
 
 ## Deep links
 
@@ -233,7 +233,7 @@ It drives the real UI through search, places, directions, navigation, shared roa
 `js/tiles.js` hooks into parts of MapLibre that are not public, so it has a test of its own inside the real engine:
 
 ```bash
-node tests/engine/tiles.mjs  # the same needs, plus the engine: from the CDN, or MAPLIBRE_JS=path/to/maplibre-gl.js
+node tests/engine/tiles.mjs  # the same needs, plus both engines: from the CDN, or MAPLIBRE_DIR=folder/with/their/files
 ```
 
 Run it first when changing the MapLibre version. It uses plain coloured tiles from no server, and checks what is drawn on the flat map and on the globe, for pictures (satellite) and for shapes and labels (the normal map): coarse tiles while sharp ones load, only the sharp ones after, no blur over places already seen, no double labels, the end of a flight loaded early and nothing on the way, and recovery after a lost connection.

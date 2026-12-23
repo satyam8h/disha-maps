@@ -14,10 +14,10 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'h21a1191cb3';
+const VERSION = 'hbe7e3f40dc';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
-const MAPFILES = 'disha-map-5.24.0'; // the map library: change it together with MAPLIBRE
+const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
 const TILES = 'disha-tiles-1'; // the normal map
 const LOOK = 'disha-look-1'; // its style, description, letters and icons
 const EXTRA = 'disha-extra-1'; // heights and railway lines
@@ -42,9 +42,11 @@ const APP_FILES = [
   'js/ui/views/saved.js', 'js/ui/views/settings.js', 'js/ui/views/layers.js',
 ];
 
+// The old version for phones that cannot run this one (see index.html) is saved when it is asked for.
 const MAPLIBRE = [
-  'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js',
-  'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css',
+  'https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl.mjs',
+  'https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl-worker.mjs',
+  'https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl.css',
 ];
 
 const TILE_HOSTS = new Set(['tiles.openfreemap.org', 's3.amazonaws.com', 'tiles.openrailwaymap.org', 'a.tiles.openrailwaymap.org', 'b.tiles.openrailwaymap.org', 'c.tiles.openrailwaymap.org', 'elevation-tiles-prod.s3.amazonaws.com']);
@@ -59,16 +61,27 @@ self.addEventListener('install', (event) => {
       if (!res.ok) throw new Error(`Could not save ${f}`);
       await shell.put(f, res);
     }));
-    // The CDN copy is best effort: if it is unreachable now, it is cached the first time it loads.
+    // This app needs this map library. If it cannot be had now, the phone stays with the version of
+    // the app that it has, which works, and tries again another time.
     const libs = await caches.open(MAPFILES);
-    await Promise.allSettled(MAPLIBRE.map(async (u) => { const have = await caches.match(u); await (have ? libs.put(u, have) : libs.add(u)); }));
-    // So is the world: a file that is missing now is saved the first time the map asks for it.
+    await Promise.all(MAPLIBRE.map(async (u) => libs.put(u, await library(u))));
+    // The world is best effort: a file that is missing now is saved the first time the map asks for it.
     const world = await caches.open(WORLD);
     await Promise.allSettled(WORLD_FILES.map(async (f) => { if (!(await world.match(f))) await world.add(f); }));
     await bringAlong().catch(() => {});
     await self.skipWaiting();
   })());
 });
+
+/** A file of the map library: what an earlier version saved, or else from the first CDN that answers. */
+async function library(address) {
+  const saved = await caches.match(address);
+  if (saved) return saved;
+  for (const from of [address, address.replace('cdn.jsdelivr.net/npm', 'unpkg.com')]) {
+    try { const res = await fetch(from); if (res.ok) return res; } catch { /* try the other one */ }
+  }
+  throw new Error(`Could not save ${address}`);
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
