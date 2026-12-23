@@ -1760,8 +1760,21 @@ try {
       await page.locator('#panel .notice.err button').click();
       await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
     });
-    await step('Overpass down: Photon finds the places', async () => {
+    await step('in India our own files answer first, and no search service is asked', async () => {
       await page.goBack(); await settle(page, 300); await page.goBack(); await settle(page, 300);
+      const bits = Buffer.alloc(17500, 255).toString('base64');
+      state.ownPlaces = (p) => (p === 'index.json'
+        ? { v: 1, grid: { base: 2, levels: 6 }, cover: { west: 60, south: 5, east: 100, north: 40, step: 0.1, cols: 400, rows: 350, bits }, leaves: { cafes: '0_128_51' } }
+        : p === 'cafes/0_128_51.json' ? { p: [['n77', 12.9720, 77.5950, { amenity: 'cafe', name: 'Our Own Cafe' }]] } : null);
+      const before = state.requests.length;
+      await page.locator('#chips .chip', { hasText: 'Coffee' }).click();
+      await page.locator('#panel .item', { hasText: 'Our Own Cafe' }).waitFor({ timeout: 6000 });
+      assert.deepEqual(state.requests.slice(before).filter((r) => /overpass|photon/.test(r)), []);
+      state.ownPlaces = null;
+      await page.evaluate(async () => { (await import('/js/ownplaces.js')).forgetOwnPlaces(); });
+    });
+    await step('Overpass down: Photon finds the places', async () => {
+      await page.goBack(); await settle(page, 300);
       state.fail.overpass = 3;
       await page.locator('#chips .chip', { hasText: 'Coffee' }).click();
       await page.locator('#panel .item', { hasText: 'Third Wave Coffee' }).waitFor({ timeout: 15000 });
