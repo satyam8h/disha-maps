@@ -1042,7 +1042,7 @@ export default {
   "No internet. The map shows only what you have looked at before.": "इंटरनेट नहीं है। नक्शे में सिर्फ़ वही दिखेगा जो आप पहले देख चुके हैं।",
   "No internet, so satellite pictures can’t load.": "इंटरनेट नहीं है, इसलिए सैटेलाइट तस्वीरें नहीं खुल सकतीं।",
   "Normal map": "सामान्य नक्शा",
-  "More": "और",
+  "More": "और देखें",
   "Yes": "हाँ",
   "No": "नहीं",
   "Electronics & mobiles": "इलेक्ट्रॉनिक्स और मोबाइल",
