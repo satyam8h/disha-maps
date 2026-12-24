@@ -458,7 +458,7 @@ export class RoadNet {
   }
 
   /** The roads around a place, the closest first, as spots with their distance in metres. */
-  near(lon, lat, ok, reach = 500) {
+  near(lon, lat, ok, reach = 3000) {
     const X = xOf(lon), Y = yOf(lat), m = metresAt(Y);
     let hits = [];
     for (let r = 60; ; r *= 2.5) {

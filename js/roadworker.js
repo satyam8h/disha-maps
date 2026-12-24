@@ -49,8 +49,12 @@ export function answer(roads, { waypoints, mode, options = {}, lang, alternative
   const legs = [], stops = waypoints.filter((p) => !p.through);
   let starts = spotsNear(roads, w, waypoints[0]), part = null, first = null;
   for (let i = 1; i < waypoints.length; i++) {
-    const p = waypoints[i], goals = spotsNear(roads, w, p, { strict: !!p.through });
-    const way = findWay(roads, w, starts, goals, { avoid });
+    const p = waypoints[i];
+    let goals = spotsNear(roads, w, p, { strict: !!p.through }), way = findWay(roads, w, starts, goals, { avoid });
+    if (!way && !p.through && !waypoints[i - 1].through) { // both on a part that hangs together with nothing else?
+      starts = spotsNear(roads, w, waypoints[i - 1], { any: true }); goals = spotsNear(roads, w, p, { any: true });
+      way = findWay(roads, w, starts, goals, { avoid });
+    }
     if (!way) return [];
     if (waypoints.length === 2) first = { way, starts, goals };
     part = part ? { runs: [...part.runs, ...way.runs.slice(1)], from: part.from, to: way.to } : way;

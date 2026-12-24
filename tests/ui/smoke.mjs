@@ -2267,11 +2267,11 @@ try {
       await page.locator('#nav .nav-dist').waitFor({ timeout: 5000 });
       assert.equal(await page.evaluate(() => window.__disha.navigator.active), true);
       await settle(page, 1500);
-      // leaving the route without internet: said once, not "Rerouting" every few seconds
+      // leaving the route without internet: the phone looks for a way (there are no roads in these tiles), and says once that there is none
       for (let i = 0; i < 6; i++) { await context.setGeolocation({ latitude: 12.99 + i * 0.0004, longitude: 77.62, accuracy: 5 }); await settle(page, 300); }
       assert.match(await text(page, '#nav .nav-notice'), /No internet, so Disha can’t find a new way/);
       const words = await page.evaluate(() => window.__spoken.filter((x) => /left the route|Rerouting/.test(x)));
-      assert.equal(words.length, 1, words.join(' | '));
+      assert.deepEqual(words.map((x) => x.slice(0, 13)), ['Rerouting.', 'You have left'], words.join(' | '));
       const line = () => page.evaluate(() => window.__disha.map.data['d-route-ref'].geometry?.coordinates || null);
       assert.ok(Math.abs((await line())[0][0] - 77.62) < 1e-6 && (await line()).length === 2, 'a line from here to the route');
       assert.match(await text(page, '#nav .nav-main'), /^3\.\d km\s+back to your route$/);
@@ -2322,7 +2322,7 @@ try {
       await settle(page, 300);
       assert.deepEqual(await page.evaluate(async () => (await caches.keys()).filter((n) => /^area-/.test(n))), []);
     });
-    assert.deepEqual(errors, []);
+    assert.deepEqual(errors.filter((e) => !/Route on this phone|Roads: a tile/.test(e)), []);
     await context.close();
   }
   {

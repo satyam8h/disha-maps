@@ -58,7 +58,18 @@ export function weigh(net, { mode = 'drive', options = {}, speeds = null } = {})
     cost[e] = sec[e] * k;
     if (!no && len[e] > 30 && len[e] / cost[e] > fast) fast = len[e] / cost[e];
   }
-  return { mode, motor, sec, cost, dir, fast: fast || 10, bar: motor ? shut : 0 };
+  return { mode, motor, sec, cost, dir, fast: fast || 10, bar: motor ? shut : 0, island: islands(net, cost) };
+}
+
+/** Which roads hang together with nothing but a few others? A path in a park, or a road that is cut off by the edge of the saved map. */
+function islands(net, cost) {
+  const up = new Int32Array(net.N).map((_, i) => i), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, size = new Float32Array(net.N), out = new Uint8Array(net.E);
+  for (let e = 0; e < net.E; e++) if (cost[e] < Infinity) { const a = root(net.from[e]), b = root(net.to[e]); if (a !== b) up[a] = b; }
+  let all = 0;
+  for (let e = 0; e < net.E; e++) if (cost[e] < Infinity) { size[root(net.from[e])] += net.len[e]; all += net.len[e]; }
+  const least = Math.min(20000, all * 0.03);
+  for (let e = 0; e < net.E; e++) if (cost[e] < Infinity && size[root(net.from[e])] < least) out[e] = 1;
+  return out;
 }
 
 /** May this run be taken at all? */
@@ -113,9 +124,10 @@ class Queue {
 /**
  * Where a way may begin or end near a place: [{ s: the run, t: how far along that run (0 to 1), x, y, off: metres
  * from the place }]. With a heading (degrees), runs that go another way come last, or not at all if `strict`.
+ * Roads that lead nowhere (see islands) only count with `any`.
  */
-export function spotsNear(net, w, { lat, lon, heading }, { strict = false } = {}) {
-  const hits = net.near(lon, lat, (e) => w.cost[e] < Infinity);
+export function spotsNear(net, w, { lat, lon, heading }, { strict = false, any = false } = {}) {
+  const hits = net.near(lon, lat, (e) => w.cost[e] < Infinity && (any || !w.island[e]));
   if (!hits.length) return [];
   const aimed = Number.isFinite(heading), out = [], to = aimed ? (heading / 360) * 256 : 0;
   for (const h of hits.slice(0, 40)) {
