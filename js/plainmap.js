@@ -340,6 +340,20 @@ export class Map extends Evented {
         }
         ctx.restore();
       };
+      // the outline of a selected area
+      const area = this._sources['d-area']?.data?.features?.[0]?.geometry;
+      if (area) {
+        ctx.save();
+        ctx.strokeStyle = lineColor(this.getLayer('d-area-line'), '#d93025');
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        for (const ring of area.type === 'Polygon' ? area.coordinates : area.coordinates.flat()) {
+          ring.forEach((c, i) => { const p = this.project(c); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
       line('d-route-alt', 'd-route-alt', { color: '#b5b0a6', width: 5, casing: dark ? '#2a2927' : '#ffffff' });
       line('d-route-ref', 'd-route-ref', { color: '#a15c00', width: 4, dash: [7, 6] });
       line('d-route', 'd-route', { color: '#b4145a', width: 6, casing: dark ? '#2a0f1b' : '#ffffff' });

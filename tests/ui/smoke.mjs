@@ -477,6 +477,85 @@ try {
       assert.equal(await page.evaluate(() => window.__pins), 1);
       await page.goBack(); await settle(page, 300);
     });
+    // ---- far away, a press means the area under the finger ----
+    const press = async (zoom, [lon, lat], label = null) => {
+      await page.evaluate(({ zoom, lon, lat, label }) => {
+        window.__stub.features = label && ((geom, layers) => (layers.includes(label.layer) ? [{ layer: { id: label.layer }, geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { name: label.name, name_en: label.name } }] : []));
+        window.__stub.maps[0].jumpTo({ center: [lon, lat], zoom });
+      }, { zoom, lon, lat, label });
+      await settle(page, 300);
+      const p = await mapPoint(page, lon, lat);
+      await page.evaluate(({ x, y }) => document.querySelector('#map .maplibregl-canvas-container').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, bubbles: true, cancelable: true })), p);
+    };
+    const onMap = () => page.evaluate(() => {
+      const map = window.__stub.maps[0], of = (id) => map.getSource(id)._s.data.features;
+      return { outline: of('d-area').length, name: of('d-area-name')[0]?.properties.text || '', shown: map.getLayer('d-area-line').layout.visibility, zoom: map.getZoom() };
+    });
+    for (const [zoom, title, kind, sees] of [[4.65, 'Bihar', 'State', [5, 6.6]], [8, 'Patna', 'District', [7, 9]], [11.4, 'Patna', 'City', [9.5, 11.4]]]) {
+      await step(`a long press at zoom ${zoom} selects the ${kind.toLowerCase()}: outline and name, no pin, all of it in view`, async () => {
+        await press(zoom, [85.18, 25.6]);
+        await page.locator('#panel .view-title', { hasText: title }).waitFor({ timeout: 6000 });
+        await settle(page, 400);
+        const m = await onMap();
+        assert.deepEqual([m.outline, m.name, m.shown], [1, title, 'visible']);
+        assert.ok(m.zoom > sees[0] && m.zoom < sees[1], `zoom ${m.zoom}`);
+        assert.equal(await page.locator('.mk-pin:not(.sm)').count(), 0);
+        const card = await text(page, '#panel');
+        assert.ok(card.includes(kind) && /बिहार|पटना/.test(card) && /Pin exact spot/.test(card), card);
+        assert.equal(/Plus code/.test(card), kind === 'City', 'a code for one spot is not for a whole state');
+        assert.equal(await page.inputValue('#q'), title);
+        await shot(page, `11-area-${kind.toLowerCase()}`);
+      });
+    }
+    await step('"Pin exact spot" pins the spot that was pressed, close enough to see it', async () => {
+      await page.locator('#panel .pill', { hasText: 'Pin exact spot' }).click();
+      await page.locator('#panel .view-title', { hasText: 'Dropped pin' }).waitFor({ timeout: 4000 });
+      await page.waitForFunction(() => /25\.6\d+° N, 85\.1[78]\d+° E/.test(document.querySelector('#panel-scroll')?.innerText), null, { timeout: 4000 });
+      const m = await onMap();
+      assert.deepEqual([m.outline, m.name, m.shown], [0, '', 'none']);
+      assert.ok(m.zoom > 16);
+      assert.equal(await page.locator('.mk-pin:not(.sm)').count(), 1);
+    });
+    await step('a tap on the name of a state selects the state and does not dive down to a street', async () => {
+      await press(4.65, [85.91, 25.64], { layer: 'label_state', name: 'Bihar' });
+      await page.locator('#panel .view-title', { hasText: 'Bihar' }).waitFor({ timeout: 6000 });
+      await page.goBack(); await settle(page, 400);
+      await page.evaluate(() => window.__stub.maps[0].jumpTo({ center: [85.91, 25.64], zoom: 4.65 }));
+      await settle(page, 300);
+      const p = await mapPoint(page, 85.91, 25.64);
+      await page.touchscreen.tap(p.x, p.y);
+      await page.locator('#panel .view-title', { hasText: 'Bihar' }).waitFor({ timeout: 6000 });
+      await page.waitForFunction(() => window.__stub.maps[0].getSource('d-area')._s.data.features.length === 1, null, { timeout: 6000 });
+      await settle(page, 400);
+      const m = await onMap();
+      assert.ok(m.zoom > 5 && m.zoom < 6.6, `zoom ${m.zoom}`);
+      assert.equal(await page.locator('.mk-pin:not(.sm)').count(), 0);
+      assert.ok(!/Pin exact spot/.test(await text(page, '#panel')));
+      await page.evaluate(() => { window.__stub.features = null; });
+    });
+    await step('Back from directions finds the area as it was, and closing it clears the map', async () => {
+      await page.evaluate(() => window.__disha.router.open('saved', {}));
+      await settle(page, 300);
+      assert.equal((await onMap()).outline, 0);
+      await page.goBack(); await settle(page, 500);
+      assert.match(await text(page, '#panel .view-title'), /Bihar/);
+      assert.equal((await onMap()).outline, 1);
+      await page.goBack(); await settle(page, 300);
+      const m = await onMap();
+      assert.deepEqual([m.outline, m.name], [0, '']);
+    });
+    await step('a press on the sea, or without an answer, is a pin as before', async () => {
+      await press(5, [66, 15]);
+      await page.locator('#panel .view-title', { hasText: 'Dropped pin' }).waitFor({ timeout: 6000 });
+      assert.equal(await page.locator('.mk-pin:not(.sm)').count(), 1);
+      state.fail.nominatim = 1;
+      await press(5, [84.2, 26.1]);
+      await page.locator('.toast', { hasText: 'here is the exact spot' }).waitFor({ timeout: 6000 });
+      assert.match(await text(page, '#panel .view-title'), /Dropped pin/);
+      await page.goBack(); await settle(page, 300);
+      await page.evaluate(({ c }) => window.__stub.maps[0].jumpTo({ center: [c.lon, c.lat], zoom: 17 }), { c: { lon: 77.5948, lat: 12.9722 } });
+      await settle(page, 300);
+    });
     await step('a category chip searches near me and lists results with pins', async () => {
       await page.locator('#chips .chip', { hasText: 'Coffee' }).click();
       await page.locator('#panel .view-title', { hasText: 'Coffee' }).waitFor({ timeout: 6000 });

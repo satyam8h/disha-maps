@@ -48,8 +48,24 @@ export function photonNear(url) {
   return { type: 'FeatureCollection', features: PLACES.filter((p) => tags.includes(`${p.key}:${p.value}`)).map(photonFeature) };
 }
 
+/** Areas as Nominatim answers them, by the zoom that is asked for. (Rough outlines.) */
+const area = (osm_id, place_rank, name, hi, lat, lon, ring, address = {}) => {
+  const lons = ring.map((c) => c[0]), lats = ring.map((c) => c[1]);
+  return {
+    osm_type: 'relation', osm_id, lat: String(lat), lon: String(lon), category: 'boundary', type: 'administrative', place_rank, name, display_name: name,
+    boundingbox: [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)].map(String), geojson: { type: 'Polygon', coordinates: [[...ring, ring[0]]] },
+    address: { state: 'Bihar', 'ISO3166-2-lvl4': 'IN-BR', country: 'India', country_code: 'in', ...address }, namedetails: { name, 'name:hi': hi }, extratags: { wikipedia: `en:${name}` },
+  };
+};
+export const AREAS = {
+  5: area(3001, 8, 'Bihar', 'बिहार', 25.64, 85.91, [[83.32, 24.5], [84.1, 24.55], [85.1, 24.4], [86.0, 24.75], [87.1, 24.6], [87.8, 25.2], [88.2, 26.3], [87.1, 26.5], [86.0, 26.65], [85.1, 26.85], [84.1, 27.45], [83.9, 27.1], [84.4, 26.6], [84.0, 25.75], [83.6, 25.3]]),
+  7: area(3002, 10, 'Patna', 'पटना', 25.6, 85.14, [[84.75, 25.3], [85.3, 25.25], [86.05, 25.2], [86.0, 25.42], [85.4, 25.6], [84.9, 25.75]]),
+  10: area(3003, 16, 'Patna', 'पटना', 25.609, 85.124, [[85.02, 25.57], [85.12, 25.55], [85.27, 25.56], [85.26, 25.6], [85.15, 25.63], [85.03, 25.65]], { state_district: 'Patna' }),
+};
+
 export function nominatimReverse(url) {
-  const lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon');
+  const lat = +url.searchParams.get('lat'), lon = +url.searchParams.get('lon'), zoom = +url.searchParams.get('zoom');
+  if (zoom < 18) return lat > 24 && lat < 28 && AREAS[zoom] ? AREAS[zoom] : { error: 'Unable to geocode' };
   return {
     place_id: 555, osm_type: 'way', osm_id: 7001, lat: String(lat), lon: String(lon), category: 'highway', type: 'residential', name: '',
     display_name: '27, 2nd Cross Road, Shivajinagar, Bengaluru, Karnataka, 560001, India',

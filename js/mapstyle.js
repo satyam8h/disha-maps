@@ -130,6 +130,9 @@ const PHOTO_COLORS = { 'raster-saturation': -0.28, 'raster-hue-rotate': -3, 'ras
 const photoColors = () => Object.fromEntries(Object.entries(PHOTO_COLORS).map(([k, v]) => [k, ['interpolate', ['linear'], ['zoom'], 8, v, 12.5, +(v * 0.35).toFixed(4)]]));
 const SEA_TINT = { 'fill-color': 'rgb(26,64,150)', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.36, 9.5, 0], 'fill-antialias': false };
 
+/** From this zoom on states have their names: when a big one of India fills a phone. (Liberty: from 5.) */
+const STATE_NAMES = 4;
+
 function restyleLayer(layer, P, o, sat) {
   const id = layer.id;
   layer.paint = layer.paint || {};
@@ -142,6 +145,7 @@ function restyleLayer(layer, P, o, sat) {
 
   if (layer.type === 'symbol') {
     setLang(layer, o.lang);
+    if (id === 'label_state') layer.minzoom = Math.min(layer.minzoom ?? STATE_NAMES, STATE_NAMES);
     if (/^road_one_way_arrow/.test(id)) { paint['icon-opacity'] = sat ? 0 : 0.35; return; }
     if (/shield/.test(id)) { if (sat) hide(); else if (dark) paint['icon-opacity'] = 0.85; return; }
     let color = P.text.place, halo = P.halo;
