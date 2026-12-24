@@ -11,7 +11,7 @@ import { getJSON } from './net.js';
 import { buildStyle, changeLayers, restHidden, labelAnchor, QUIET_LABELS, FALLBACK_STYLE } from './mapstyle.js';
 import { GROUP_COLORS, KINDS, OMT_CLASS_TO_KIND, kindInfo, labelFor, poiImages } from './kinds.js';
 import { makeBadge, makeRouteArrow, icon } from './ui/icons.js';
-import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, snapToRoute, pointAlong, sliceLine, fitCamera } from './geo.js';
+import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, snapToRoute, pointAlong, sliceLine, fitCamera, decodePolyline, clamp } from './geo.js';
 import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
@@ -342,6 +342,7 @@ export class MapView extends Emitter {
       'd-iso': { type: 'geojson', data: EMPTY },
       'd-measure': { type: 'geojson', data: EMPTY },
       'd-acc': { type: 'geojson', data: EMPTY },
+      'd-area': { type: 'geojson', data: EMPTY },
     };
     for (const [id, def] of Object.entries(sources)) if (!map.getSource(id)) map.addSource(id, def);
     const before = this._before();
@@ -356,6 +357,8 @@ export class MapView extends Emitter {
     const round = { 'line-join': 'round', 'line-cap': 'round' };
 
     layers.push({ id: 'd-acc-fill', type: 'fill', source: 'd-acc', paint: { 'fill-color': '#1a6df0', 'fill-opacity': 0.12 } });
+    layers.push({ id: 'd-area-fill', type: 'fill', source: 'd-area', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#1a6df0', 'fill-opacity': 0.07 } });
+    layers.push({ id: 'd-area-line', type: 'line', source: 'd-area', layout: round, paint: { 'line-color': '#1a6df0', 'line-width': 2.4, 'line-opacity': 0.9 } });
     layers.push({ id: 'd-iso-fill', type: 'fill', source: 'd-iso', paint: { 'fill-color': ['get', '_c'], 'fill-opacity': 0.2 } });
     layers.push({ id: 'd-iso-line', type: 'line', source: 'd-iso', layout: round, paint: { 'line-color': ['get', '_c'], 'line-width': 2.2, 'line-opacity': 0.95 } });
     layers.push({ id: 'd-route-ref', type: 'line', source: 'd-route-ref', layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': C.ref, 'line-width': lineWidth(2.5, 4, 6, 8), 'line-dasharray': [1.4, 1.1], 'line-opacity': 0.9 } });
@@ -583,6 +586,15 @@ export class MapView extends Emitter {
     const b = this.map.getBounds();
     const c = this.map.getCenter();
     return { center: [c.lng, c.lat], zoom: this.map.getZoom(), bearing: this.map.getBearing(), pitch: this.map.getPitch(), bbox: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] };
+  }
+
+  /** What is under a part of the screen (a rectangle in page pixels), as [west, south, east, north]. Null in space. */
+  boxOf({ left, top, right, bottom }) {
+    const at = this.container.getBoundingClientRect();
+    const corners = [[left, top], [right, top], [right, bottom], [left, bottom]].map(([x, y]) => this.map.unproject([x - at.left, y - at.top]));
+    if (!corners.every((c) => Number.isFinite(c?.lng) && Number.isFinite(c?.lat))) return null;
+    const box = bboxOf(corners.map((c) => [c.lng, c.lat]));
+    return box[2] - box[0] < 180 ? box.map((v, i) => (i % 2 ? clamp(v, -85, 85) : clamp(v, -180, 179.99))) : null;
   }
 
   padding(extra = {}) {
@@ -942,6 +954,12 @@ export class MapView extends Emitter {
     const mins = [...new Set(feats.map((f) => f.properties?.contour))].sort((a, b) => a - b);
     for (const f of feats) f.properties = { ...f.properties, _c: ISO_COLORS[Math.min(mins.indexOf(f.properties?.contour), ISO_COLORS.length - 1)] };
     this._setData('d-iso', { type: 'FeatureCollection', features: feats });
+  }
+
+  /** Outlines of the maps that are saved for use without internet (js/offline.js), and the roads of saved trips. */
+  setAreas(maps) {
+    const ring = ([w, s, e, n]) => [[[w, s], [e, s], [e, n], [w, n], [w, s]]];
+    this._setData('d-area', { type: 'FeatureCollection', features: maps.map((m) => ({ type: 'Feature', properties: {}, geometry: m.line ? { type: 'LineString', coordinates: decodePolyline(m.line, 5) } : { type: 'Polygon', coordinates: ring(m.box) } })) });
   }
 
   /** Points of the measuring tool; draws the dashed line and numbered handles. */

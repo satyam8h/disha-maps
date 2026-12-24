@@ -91,7 +91,15 @@ async function installMocks(context, state) {
     if (host === 'stream.example') return route.fulfill({ status: 404, headers: cors, body: '' });
     if (host === 'www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: fx.FAKE_YOUTUBE }); // answers like YouTube's player
     if (/jsdelivr|unpkg/.test(host) && url.pathname.endsWith('.css')) return route.fulfill({ contentType: 'text/css', body: MAPLIBRE_CSS });
-    if (host === 'tiles.openfreemap.org') return fail('style') ? route.fulfill({ status: 503, body: 'down' }) : json(fx.LIBERTY_STYLE());
+    if (host === 'tiles.openfreemap.org') {
+      if (/^\/(planet\/|fonts\/|sprites\/)/.test(url.pathname)) { // tiles, letters and icons: only a map that is being saved asks for these here
+        if (state.tileDelay) await new Promise((r) => setTimeout(r, state.tileDelay));
+        if (state.tilesDown) return route.abort().catch(() => {});
+        return route.fulfill({ contentType: 'application/x-protobuf', headers: cors, body: Buffer.alloc(20000, 1) }).catch(() => {});
+      }
+      if (url.pathname === '/planet') return json({ tiles: ['https://tiles.openfreemap.org/planet/20261220_080001_pt/{z}/{x}/{y}.pbf'], maxzoom: 14 });
+      return fail('style') ? route.fulfill({ status: 503, body: 'down' }) : json(fx.LIBERTY_STYLE());
+    }
     if (host === 'photon.komoot.io') {
       if (fail('photon')) return json({ message: 'boom' }, 500);
       return url.pathname.startsWith('/api') ? json(fx.photon(url)) : json(fx.photonNear(url));

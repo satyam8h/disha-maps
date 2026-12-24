@@ -118,7 +118,7 @@ function runWorker({ network, stores = {}, source = swSource }) {
   };
   const caches = {
     open, keys: async () => Object.keys(stores), delete: async (n) => delete stores[n],
-    match: async (r) => Object.values(stores).map((s) => s.get(key(r))).find(Boolean)?.clone(),
+    match: async (r, { cacheName } = {}) => (cacheName ? [stores[cacheName]] : Object.values(stores)).map((s) => s?.get(key(r))).find(Boolean)?.clone(),
   };
   const self = { addEventListener: (type, fn) => { handlers[type] = fn; }, location: new URL('https://disha.test/sw.js'), skipWaiting: async () => {}, clients: { claim: async () => {} } };
   class Req extends Request { constructor(r, o) { super(typeof r === 'string' ? new URL(r, 'https://disha.test/').href : r, o); } }
@@ -129,10 +129,10 @@ function runWorker({ network, stores = {}, source = swSource }) {
   return {
     stores,
     /** What the page gets for this address, and a promise for the work that goes on after it. */
-    ask(url) {
+    ask(url, options) {
       const kept = [];
       let answer;
-      handlers.fetch({ request: new Request(url), respondWith: (p) => { answer = p; }, waitUntil: (p) => kept.push(p) });
+      handlers.fetch({ request: new Request(url, options), respondWith: (p) => { answer = p; }, waitUntil: (p) => kept.push(p) });
       return { answer, after: async () => { for (const p of kept) await p; } };
     },
     async use(url) { const { answer, after } = this.ask(url); const text = await (await answer).text(); await after(); return text; },
@@ -431,4 +431,52 @@ test('when the browser store does not work, the map still loads', async () => {
   const sw = runWorker({ network, source: `caches = { ...caches, open: async () => { throw new Error('no store'); } };${swSource}` });
   assert.match(await sw.use(TILE), /#1$/);
   assert.match(await sw.use('https://tiles.openfreemap.org/styles/liberty'), /#1$/);
+});
+
+// ---- maps that someone saved for use without internet: js/offline.js puts them there ----
+const savedTile = (text, version) => new Response(text, { headers: { 'x-disha-map': version, 'content-type': 'application/x-protobuf' } });
+const withArea = (version = '20261220_080001_pt') => ({ 'area-look': new Map([['https://tiles.openfreemap.org/styles/liberty', new Response('the style')], ['https://tiles.openfreemap.org/fonts/Noto%20Sans%20Bold/0-255.pbf', new Response('letters')]]), 'area-abc': new Map([[SAVED_TILE, savedTile('saved', version)]]) });
+
+test('a saved map works without internet, also after an app update', async () => {
+  const stores = withArea();
+  const { asked, network } = echo({ down: () => true });
+  const sw = runWorker({ network, stores });
+  assert.equal(await sw.use(tile('20261220_080001_pt')), 'saved');
+  assert.equal(await sw.use('https://tiles.openfreemap.org/styles/liberty'), 'the style');
+  assert.equal(await sw.use('https://tiles.openfreemap.org/fonts/Noto Sans Bold/0-255.pbf'), 'letters');
+  await assert.rejects(sw.use(tile('20261220_080001_pt', '14/1/1')), 'what is not saved still needs the internet');
+  const next = runWorker({ network, stores, source: swSource.replace(/const VERSION = '[^']*'/, "const VERSION = 'hnext'") });
+  await next.activate();
+  assert.deepEqual(Object.keys(stores).filter((n) => n.startsWith('area-')), ['area-look', 'area-abc']);
+  assert.equal(await next.use(tile('20261220_080001_pt')), 'saved');
+  assert.deepEqual(asked, []);
+});
+
+test('the worker only reads saved maps: an old tile is renewed in its own store, and tidying passes them by', async () => {
+  const stores = withArea('20261213_001001_pt');
+  const { asked, network } = echo();
+  const sw = runWorker({ network, stores });
+  const url = tile('20261220_080001_pt');
+  assert.equal(await sw.use(url), 'saved', 'at once');
+  assert.deepEqual(asked, [url]);
+  assert.equal(await sw.use(url), `${url} #1`, 'the new one, from now on');
+  assert.equal(await stores['area-abc'].get(SAVED_TILE).clone().text(), 'saved');
+  stores['area-big'] = new Map(Array.from({ length: 2000 }, (_, i) => [`https://tiles.openfreemap.org/planet/14/${i}/1.pbf`, savedTile('x', '1')]));
+  await sw.quiet();
+  assert.equal(stores['area-big'].size, 2000);
+});
+
+test('a map that is being saved goes past the worker, which would keep a second copy', () => {
+  const sw = runWorker({ network: echo().network });
+  assert.equal(sw.ask(TILE, { cache: 'no-store' }).answer, undefined);
+  assert.ok(sw.ask(TILE).answer);
+});
+
+test('"Clear all data" and the worker know the saved maps by the same name', () => {
+  const pwa = fs.readFileSync(path.join(root, 'js/pwa.js'), 'utf8'), offline = fs.readFileSync(path.join(root, 'js/offline.js'), 'utf8');
+  assert.match(offline, /const PREFIX = 'area-';/);
+  assert.match(swSource, /startsWith\('area-'\)/);
+  const named = new RegExp(pwa.match(/names\.filter\(\(n\) => \/(.+?)\/\.test/)[1]);
+  for (const n of ['area-abc', 'area-look', 'disha-tiles-1', 'disha-extra-1']) assert.ok(named.test(n), n);
+  for (const n of ['disha-shell-h1', 'disha-map-6.23.1', 'other-area-1']) assert.ok(!named.test(n), n);
 });

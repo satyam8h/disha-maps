@@ -16,7 +16,10 @@ import { routeOptions } from '../dialogs.js';
 import { setSetting, getRoadChoices, saveRoadChoice } from '../../storage.js';
 import { compareRoutes, differences, makeChoice, readChoice, planWithChoices } from '../../roadchoice.js';
 import { askLink, tipChoice, tipAge, OLD_DAYS, QUESTION_MAX } from '../../roadtip.js';
-import { t, tn, placeName } from '../../i18n.js';
+import { RULES, partsOf, tilesOf, tooLong } from '../../offline.js';
+import { packTrip, tripMap } from '../../savedtrip.js';
+import { canSave, loadSizes, mapName, nameStop, percent, saveMap } from './offline.js';
+import { t, tn, placeName, formatLocale } from '../../i18n.js';
 
 const SPEED = { walk: 1.35, bike: 4.4, drive: 11, moto: 10 }; // m/s, for the "≈" estimates
 
@@ -205,6 +208,7 @@ export default function directionsView(ctx, params) {
     liveCtl?.abort();
     s.live = null;
     s.picked = false;
+    s.savedAt = 0; // (a new plan is no longer the route that was saved)
     ctl = new AbortController();
     const mine = ctl;
     const wps = s.waypoints;
@@ -733,6 +737,54 @@ export default function directionsView(ctx, params) {
     update();
   }
 
+  // ---- saving the trip for use without internet ----
+  let saveBtn = null;
+  const theTrip = () => (selected() ? tripMap({ route: selected(), waypoints: s.waypoints, mode: s.mode }) : null);
+
+  /** The button says how far the download is, once this trip is being saved. */
+  function paintSave() {
+    if (!saveBtn?.isConnected) return;
+    const key = theTrip()?.key;
+    const m = key && ctx.offline.byKey(key);
+    const words = m?.job ? t('Saving: {n}%', { n: percent(ctx.offline, m) }) : m?.store ? t('Saved offline') : t('Save offline');
+    if (saveBtn.lastChild.textContent === words) return;
+    saveBtn.replaceChildren(ic(m?.store && !m.job ? 'check' : 'download', { size: 16 }), h('span', null, words));
+  }
+
+  async function saveTrip() {
+    const r = selected();
+    if (!r) return;
+    const map = theTrip();
+    const m = ctx.offline.byKey(map.key);
+    if (m) { ctx.router.open('offline'); return; } // it is there, or on its way
+    saveBtn.disabled = true;
+    const tiles = tilesOf(map);
+    let mb = 0;
+    try { mb = (await loadSizes()).of(tiles, { road: true }) || 0; } catch { /* then without a size */ }
+    const from = s.waypoints[0], to = s.waypoints[s.waypoints.length - 1];
+    map.name = to.isMe ? '' : await nameStop(to);
+    map.from = from.isMe ? '' : await nameStop(from);
+    saveBtn.disabled = false;
+    if (tooLong(tiles.length, mb)) { toast(t('This trip is too long to save. Save it in parts: plan it to a town on the way, then from there.'), { ms: 8000 }); return; }
+    const parts = partsOf(tiles.length, mb);
+    const ok = await openModal(h('div', null,
+      h('p', { class: 'modal-body' }, t('This saves the map for about 3 km on both sides of the road, and this route with all its steps. You can then drive it without internet. Only a new route still needs it.')),
+      h('p', { class: 'modal-body' }, h('b', null, mb ? t('About {mb} to download', { mb: t('{n} MB', { n: Math.max(1, Math.round(mb)) }) }) : t('The size isn’t known here. A download stops at {mb}.', { mb: t('{n} MB', { n: RULES.bytes / 1e6 }) })), parts > 1 ? ` · ${t('in two downloads')}` : ''),
+      h('div', { class: 'modal-actions' },
+        h('button', { type: 'button', class: 'btn', onClick: () => closeModal(false) }, t('Cancel')),
+        h('button', { type: 'button', class: 'btn primary', onClick: () => closeModal(true) }, t('Save')))), { title: mapName(map) });
+    if (!ok) return;
+    if (await saveMap(ctx, { ...map, mb: +mb.toFixed(1), trip: packTrip({ route: r, waypoints: s.waypoints, mode: s.mode }) })) toast(t('Saving this trip. You can start driving meanwhile.'), { action: { label: t('Show'), onClick: () => ctx.router.open('offline') } });
+  }
+
+  /** A route from the saved trips: say so, and offer to plan it again. */
+  function savedNote() {
+    if (!s.savedAt) return null;
+    let date = '';
+    try { date = new Date(s.savedAt).toLocaleDateString(formatLocale(), { day: 'numeric', month: 'short' }); } catch { date = ''; }
+    return notice('info', t('The route you saved on {date}.', { date }), ctx.net.offline ? [] : [h('button', { type: 'button', onClick: () => plan({ fit: false }) }, t('Plan it again'))]);
+  }
+
   function drawBody() {
     bodyHost.replaceChildren();
     if (s.status === 'idle') {
@@ -771,12 +823,12 @@ export default function directionsView(ctx, params) {
       h('button', { type: 'button', class: 'btn', onClick: () => shareRoute(), 'aria-label': t('Share route') }, ic('share', { size: 20 })));
     bodyHost.append(go);
     if (r.byTraffic && r === s.routes[0]) bodyHost.append(notice('ok', t('The usual way is slower right now. This one is about {min} min faster.', { min: Math.max(1, Math.round(r.saves / 60)) })));
-    const sharedNote = sharedNotice();
+    const sharedNote = sharedNotice() || savedNote();
     if (sharedNote) bodyHost.append(sharedNote);
     for (const n of tipNotices()) bodyHost.append(n);
     for (const n of choiceNotices()) bodyHost.append(n);
     // With one way to go and nothing chosen, say so rather than invent an alternative.
-    if (s.routes.length === 1 && s.waypoints.length === 2 && !r.shared && !r.byChoice && !r.byTip && r.provider === 'valhalla') {
+    if (s.routes.length === 1 && s.waypoints.length === 2 && !s.savedAt && !r.shared && !r.byChoice && !r.byTip && r.provider === 'valhalla') {
       bodyHost.append(notice('info', t('Disha found only one route for this trip.')));
     }
     if (s.mode === 'moto') bodyHost.append(h('div', { class: 'notice', style: { marginTop: '4px' } }, ic('info', { size: 20 }), h('span', null, t('Two-wheeler routes use scooter-friendly roads. Times are estimates.'))));
@@ -794,10 +846,13 @@ export default function directionsView(ctx, params) {
     const live = { asking: t('Checking live traffic…'), live: t('Times count the traffic right now. Traffic © TomTom'), off: t('Usual times. Live traffic isn’t available right now.') }[s.live];
     if (live) bodyHost.append(h('div', { class: 'live-note', role: 'status' }, live));
     const dest = s.waypoints[s.waypoints.length - 1];
+    saveBtn = canSave(ctx) ? h('button', { type: 'button', class: 'btn sm', id: 'save-trip', onClick: () => saveTrip() }, ic('download', { size: 16 }), h('span', null, t('Save offline'))) : null;
     bodyHost.append(h('div', { class: 'choose-row' },
+      saveBtn,
       h('button', { type: 'button', class: 'btn sm', onClick: () => pickRoad() }, ic('route', { size: 16 }), t('Choose a road')),
       dest && !dest.isMe ? h('button', { type: 'button', class: 'btn sm', onClick: () => askSomeone() }, ic('share', { size: 16 }), t('Ask someone who knows')) : null,
       h('button', { type: 'button', class: 'btn sm', onClick: () => shareTip() }, ic('share', { size: 16 }), t('Send a road tip'))));
+    paintSave();
 
     const toggle = h('button', { type: 'button', class: 'setting', onClick: () => { stepsOpen = !stepsOpen; drawBody(); } },
       ic('route', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Steps')), h('div', { class: 's-sub' }, tn(r.steps.length, '{n} instruction', '{n} instructions'))), ic(stepsOpen ? 'chev-up' : 'chev-down', { size: 20 }));
@@ -805,6 +860,7 @@ export default function directionsView(ctx, params) {
   }
 
   // ---- events ----
+  unsubs.push(ctx.offline.on('change', paintSave));
   unsubs.push(ctx.map.on('route-click', (id) => selectRoute(id)));
   unsubs.push(ctx.map.on('wp-drag', ({ index, lon, lat }) => {
     const prev = s.waypoints[index];

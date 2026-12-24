@@ -18,6 +18,7 @@ import { isAbort } from '../../net.js';
 import { button } from '../dom.js';
 import { kindBadge, pill, statusEl, iconBadge } from '../parts.js';
 import { listPicker } from '../dialogs.js';
+import { canSave } from './offline.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { t, placeName } from '../../i18n.js';
 
@@ -93,6 +94,10 @@ export default function placeView(ctx, params) {
       }
     } }));
     pills.append(pill({ icon: 'share', label: t('Share'), onClick: () => shareLink({ title: place.name || t('Place on Disha'), text: [place.name, place.address].filter(Boolean).join(', '), url: placeLink(place) }) }));
+    if (['city', 'town', 'village', 'suburb', 'locality'].includes(place.kind) && !place.isPin && canSave(ctx)) {
+      const span = 0.1; // degrees around a place whose size we do not know: about 20 km
+      pills.append(pill({ icon: 'download', label: t('Offline map'), title: t('Save the map around here for use without internet'), onClick: () => ctx.router.open('area', { box: place.extent || [place.lon - span, place.lat - span, place.lon + span, place.lat + span] }) }));
+    }
     if (place.isPin) pills.append(pill({ icon: 'parking', label: t('Park here'), title: t('Remember that the car is parked here'), onClick: () => ctx.parkHere(place) }));
     if (info?.phone) pills.append(h('a', { class: 'pill', href: `tel:${info.phone.replace(/[^\d+]/g, '')}` }, ic('phone', { size: 19 }), h('span', null, t('Call'))));
     if (info?.website) pills.append(h('a', { class: 'pill', href: info.website, target: '_blank', rel: 'noopener noreferrer' }, ic('globe', { size: 19 }), h('span', null, t('Website'))));

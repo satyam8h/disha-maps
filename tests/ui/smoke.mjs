@@ -1804,6 +1804,33 @@ try {
         await page.evaluate(() => window.__disha.router.home());
         await settle(page, 300);
       });
+      await step('offline maps are in Hindi: the list, a map being saved, its menu, choosing an area, and no internet', async () => {
+        await page.evaluate(() => window.__disha.router.open('offline'));
+        await page.locator('#panel .item[data-city="Bengaluru"]').waitFor({ timeout: 5000 });
+        const t = await hiText(page);
+        for (const want of [HI['Offline maps'], HI['The map without internet'], HI['Choose an area'], 'बेंगालुरू', 'कर्नाटक', '32 एमबी']) assert.ok(t.includes(want), `missing "${want}" in ${t}`);
+        await noEnglish(page, 'offline maps');
+        await page.locator('#panel .item[data-city="Hosur"]').click();
+        await page.waitForFunction(() => window.__disha.offline.maps[0]?.store, null, { timeout: 30000 });
+        await settle(page, 300);
+        await noEnglish(page, 'a saved map');
+        await page.locator('#panel .omap .icon-btn').click();
+        await page.locator('#modal .choice').first().waitFor({ timeout: 3000 });
+        await noEnglish(page, 'the menu of a saved map');
+        await page.locator('#modal .btn').first().click();
+        await settle(page, 300);
+        await page.evaluate(() => window.__disha.router.open('area'));
+        await settle(page, 1000);
+        await noEnglish(page, 'choosing an area');
+        await page.goBack(); await settle(page, 300);
+        await o.context.setOffline(true);
+        await page.locator('#panel .notice').waitFor({ timeout: 5000 });
+        await noEnglish(page, 'offline maps without internet');
+        await o.context.setOffline(false);
+        await page.waitForFunction(() => !window.__disha.net.offline, null, { timeout: 5000 });
+        await page.evaluate(() => window.__disha.router.home());
+        await settle(page, 300);
+      });
       await step('saving gives a Hindi message and the list picker is in Hindi', async () => {
         await searchAndOpen(page, 'third', 'Third Wave Coffee');
         await pill(page, HI.Save).click();
@@ -1919,7 +1946,7 @@ try {
         const strips = [...document.querySelectorAll('#chips, #panel .pills, #panel .opt-row, #panel .segmented')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1); }).map((el) => `strip ${el.id || el.className}`);
         return { where: w, page: document.documentElement.scrollWidth - window.innerWidth, wide: [...wide, ...strips].slice(0, 6) };
       }, where);
-      await step('at 320 px wide nothing runs off the screen: explore, place, directions, settings', async () => {
+      await step('at 320 px wide nothing runs off the screen: explore, place, directions, settings, offline maps', async () => {
         const bad = [];
         const check = async (w) => { const r = await fits(w); if (r.page > 1 || r.wide.length) bad.push(JSON.stringify(r)); };
         await check('explore');
@@ -1937,11 +1964,252 @@ try {
         await page.locator('#panel .view-title', { hasText: HI.Settings }).waitFor({ timeout: 3000 });
         await check('settings');
         await shot(page, '43-hindi-320-settings');
+        await page.evaluate(() => window.__disha.router.open('offline'));
+        await page.locator('#panel .item[data-city]').first().waitFor({ timeout: 5000 });
+        await page.locator('#panel .item[data-city]').first().click();
+        await page.locator('#panel .omap .bar').waitFor({ timeout: 5000 });
+        await check('offline maps');
+        await shot(page, '88-hindi-320-offline');
+        await page.evaluate(() => window.__disha.router.open('area'));
+        await settle(page, 900);
+        await check('choosing an area');
         assert.deepEqual(bad, []);
       });
       assert.deepEqual(o.errors, []);
       await o.context.close();
     }
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · offline maps');
+  {
+    const state = newState();
+    const { page, errors, context } = await fresh(browser, base, { state });
+    const maps = () => page.evaluate(() => window.__disha.offline.maps.map(({ line, ...m }) => m));
+    const saved = (n = 1, ms = 30000) => page.waitForFunction((k) => window.__disha.offline.maps.filter((m) => m.store && !m.job).length >= k, n, { timeout: ms });
+    const tilesAsked = () => state.requests.filter((r) => /openfreemap\.org\/planet\/.*pbf/.test(r)).length;
+    const row = (name) => page.locator('#panel .omap', { hasText: name });
+    const choose = (label) => page.locator('#modal .choice', { hasText: label }).click();
+    await step('the home screen leads to it, and with nothing saved it says what it is for', async () => {
+      await page.evaluate(() => window.__disha.panel.setSnap('full'));
+      await page.locator('#panel .setting', { hasText: 'Offline maps' }).click();
+      await page.locator('#panel .view-title', { hasText: 'Offline maps' }).waitFor({ timeout: 3000 });
+      await page.locator('#panel .item[data-city="Bengaluru"]').waitFor({ timeout: 5000 });
+      assert.match(await text(page, '#panel'), /The map without internet/);
+      assert.equal(await page.locator('#panel .item[data-city]').first().getAttribute('data-city'), 'Bengaluru', 'the nearest city first');
+      assert.match(await page.locator('#panel .item[data-city="Bengaluru"]').innerText(), /Karnataka\s+32 MB/);
+      await shot(page, '80-offline-maps');
+    });
+    await step('finding a city: as you type, by an old name, and a hint when it is not there', async () => {
+      const field = page.locator('#panel input[type=search]');
+      await field.fill('jaip');
+      assert.deepEqual(await page.locator('#panel .item[data-city]').evaluateAll((els) => els.map((e) => e.dataset.city)), ['Jaipur']);
+      await field.fill('vizag');
+      assert.equal(await page.locator('#panel .item[data-city]').first().getAttribute('data-city'), 'Visakhapatnam');
+      await field.fill('nowhereville');
+      assert.match(await text(page, '#panel'), /Not in the list/);
+      await field.fill('jaip');
+    });
+    await step('one tap saves it: progress in the list, then it is there', async () => {
+      state.tileDelay = 30;
+      await page.locator('#panel .item[data-city="Jaipur"]').click();
+      await page.waitForFunction(() => /Saving: [1-9]\d?% of about 7 MB/.test(document.querySelector('.omap')?.innerText || ''), null, { timeout: 8000 });
+      assert.match(await page.locator('#panel .item[data-city="Jaipur"] .get').innerText(), /^\d+%$/);
+      const width = await page.evaluate(() => parseFloat(document.querySelector('.omap .bar i').style.width));
+      assert.ok(width > 0 && width < 100, `${width}`);
+      await page.evaluate(() => { document.getElementById('panel-scroll').scrollTop = 0; });
+      await shot(page, '81-offline-saving');
+      await saved();
+      const [m] = await maps();
+      assert.equal(m.name, 'Jaipur');
+      assert.equal(tilesAsked(), m.count);
+      const stores = await page.evaluate(async () => Object.fromEntries(await Promise.all((await caches.keys()).map(async (n) => [n, (await (await caches.open(n)).keys()).length]))));
+      assert.equal(stores[m.store], m.count);
+      assert.ok(stores['area-look'] > 10, JSON.stringify(stores));
+      await settle(page, 300);
+      assert.match(await row('Jaipur').innerText(), /6 MB · saved/);
+      assert.equal(await page.locator('#panel .item[data-city="Jaipur"] .get').getAttribute('aria-label'), 'Saved');
+      assert.equal(await page.locator('#toasts .toast').count(), 0, 'the list says it all');
+    });
+    await step('its menu: show on the map, rename, update', async () => {
+      await page.locator('#panel input[type=search]').fill('');
+      await row('Jaipur').locator('.icon-btn').click();
+      await page.locator('#modal .choice').first().waitFor({ timeout: 3000 });
+      await shot(page, '82-offline-menu');
+      await choose('Show on the map');
+      await settle(page, 1200);
+      const v = await page.evaluate(() => window.__disha.map.view());
+      assert.ok(Math.abs(v.center[0] - 75.8) < 0.2 && Math.abs(v.center[1] - 26.9) < 0.3 && v.zoom > 8, JSON.stringify(v));
+      assert.equal(await page.evaluate(() => window.__disha.panel.snap), 'peek');
+      assert.equal(await page.evaluate(() => window.__disha.map.data['d-area'].features.length), 1, 'its outline');
+      await page.evaluate(() => window.__disha.panel.setSnap('full'));
+      await row('Jaipur').locator('.icon-btn').click();
+      await choose('Rename');
+      await page.fill('#modal input', 'My city');
+      await page.locator('#modal .btn.primary').click();
+      await row('My city').waitFor({ timeout: 3000 });
+      const before = (await maps())[0].store;
+      await row('My city').locator('.icon-btn').click();
+      await choose('Update');
+      await page.waitForFunction((old) => window.__disha.offline.maps[0].store !== old, before, { timeout: 30000 });
+      assert.equal(await page.evaluate((old) => caches.has(old), before), false, 'the old one is gone');
+    });
+    await step('pause, go on, and cancel', async () => {
+      state.tileDelay = 120;
+      await page.locator('#panel .item[data-city="Hosur"]').click();
+      await page.waitForFunction(() => (window.__disha.offline.maps[0].job?.got || 0) > 5, null, { timeout: 8000 });
+      await row('Hosur').locator('button[aria-label="Pause"]').click();
+      await page.waitForFunction(() => /Paused at \d+%/.test(document.querySelector('.omap').innerText), null, { timeout: 3000 });
+      await settle(page, 400);
+      const n = tilesAsked();
+      await settle(page, 500);
+      assert.equal(tilesAsked(), n, 'nothing more is asked for');
+      await row('Hosur').locator('button[aria-label="Go on"]').click();
+      await page.waitForFunction((k) => (window.__disha.offline.maps[0].job?.got || 0) > k, (await maps())[0].job.got + 5, { timeout: 8000 });
+      await row('Hosur').locator('button[aria-label="Cancel"]').click();
+      await page.waitForFunction(() => window.__disha.offline.maps.length === 1, null, { timeout: 5000 });
+      assert.equal(await page.evaluate(async () => (await caches.keys()).filter((k) => /^area-(?!look)/.test(k)).length), 1);
+      state.tileDelay = 0;
+    });
+    await step('an area of one’s own: too large says so, and it gets the name of the town in it', async () => {
+      await page.locator('#panel .setting', { hasText: 'Choose an area' }).click();
+      await page.locator('.area-frame').waitFor({ timeout: 3000 });
+      await settle(page, 1200);
+      assert.equal(await page.evaluate(() => document.getElementById('top').hidden), true, 'no search bar in the way');
+      const box = await page.evaluate(() => { const f = document.querySelector('.area-frame').getBoundingClientRect(), p = document.getElementById('panel').getBoundingClientRect(); return { gap: p.top - f.bottom, top: f.top, left: f.left, right: innerWidth - f.right }; });
+      assert.ok(box.gap > 30 && box.top > 5 && box.left > 5 && box.right > 5, JSON.stringify(box));
+      await page.evaluate(() => window.__disha.map.map.jumpTo({ center: [74.64, 26.45], zoom: 6 }));
+      await settle(page, 300);
+      assert.match(await text(page, '#panel .view-sub'), /Too large to save at once/);
+      assert.equal(await page.locator('#panel .btn.primary').isDisabled(), true);
+      await page.evaluate(() => window.__disha.map.map.jumpTo({ center: [74.64, 26.45], zoom: 10.4 }));
+      await settle(page, 300);
+      assert.match(await text(page, '#panel .view-sub'), /^About [3-5] MB to download$/);
+      await shot(page, '83-offline-area');
+      await page.locator('#panel .btn.primary').click();
+      await page.locator('#panel .view-title', { hasText: 'Offline maps' }).waitFor({ timeout: 5000 });
+      await saved(2);
+      const [m] = await maps();
+      assert.deepEqual([m.kind, m.name, m.near], ['area', 'Ajmer', false]);
+      assert.ok(m.box[0] < 74.64 && m.box[2] > 74.64 && m.box[1] < 26.45 && m.box[3] > 26.45, JSON.stringify(m.box));
+      assert.equal(await page.locator('.area-frame').count(), 0);
+      assert.equal(await page.evaluate(() => document.getElementById('top').hidden), false);
+    });
+    await step('without internet: the list stays, saving more is put off, and it comes back by itself', async () => {
+      await context.setOffline(true);
+      await page.locator('#panel .notice', { hasText: 'Connect to save more maps' }).waitFor({ timeout: 5000 });
+      assert.equal(await page.locator('#panel .omap').count(), 2);
+      await shot(page, '84-offline-no-internet');
+      await context.setOffline(false);
+      await page.locator('#panel .item[data-city]').first().waitFor({ timeout: 8000 });
+    });
+    await step('the connection drops while saving: it waits, and goes on when it is back', async () => {
+      state.tileDelay = 60;
+      await page.locator('#panel .item[data-city="Hoskote"]').click();
+      await page.waitForFunction(() => (window.__disha.offline.maps[0].job?.got || 0) > 8, null, { timeout: 8000 });
+      state.tilesDown = true;
+      await context.setOffline(true);
+      await page.waitForFunction(() => /no internet\. It goes on/.test(document.querySelector('.omap').innerText), null, { timeout: 40000 });
+      const { got } = (await maps())[0].job;
+      state.tileDelay = 0;
+      state.tilesDown = false;
+      await context.setOffline(false);
+      await saved(3);
+      assert.ok(got > 8);
+    });
+    await step('delete: asks first, then the store is gone', async () => {
+      const { store } = (await maps()).find((m) => m.name === 'My city');
+      await row('My city').locator('.icon-btn').click();
+      await choose('Delete');
+      await page.locator('#modal .btn.danger').click();
+      await page.waitForFunction(() => window.__disha.offline.maps.length === 2, null, { timeout: 5000 });
+      assert.equal(await page.evaluate((s) => caches.has(s), store), false);
+    });
+    await step('the page of a town offers its map, with the frame around it', async () => {
+      await page.evaluate(() => window.__disha.router.home());
+      await settle(page, 300);
+      await page.evaluate(() => window.__disha.openPlace({ id: 'n1', name: 'Pushkar', lat: 26.4899, lon: 74.5511, kind: 'town', label: 'Town', extent: [74.53, 26.47, 74.57, 26.51] }));
+      await pill(page, 'Offline map').click();
+      await page.locator('.area-frame').waitFor({ timeout: 3000 });
+      await settle(page, 1200);
+      const v = await page.evaluate(() => window.__disha.map.view());
+      assert.ok(Math.abs(v.center[0] - 74.55) < 0.1 && v.zoom > 10 && v.zoom < 12.5, JSON.stringify(v));
+      await page.goBack();
+      await settle(page, 300);
+      assert.equal(await view(page), 'place');
+    });
+    await step('a trip: the button on the route, what it saves, and how it goes', async () => {
+      await page.evaluate(() => window.__disha.router.home());
+      await settle(page, 300);
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      await page.evaluate(() => window.__disha.panel.setSnap('full'));
+      state.tileDelay = 20;
+      await page.locator('#save-trip').click();
+      await page.locator('#modal .modal-title', { hasText: 'Trip to Cubbon Park' }).waitFor({ timeout: 5000 });
+      assert.match(await text(page, '#modal'), /about 3 km on both sides[\s\S]*About \d+ MB to download/);
+      await shot(page, '85-offline-trip');
+      await page.locator('#modal .btn.primary').click();
+      await page.waitForFunction(() => /Saving: \d+%/.test(document.getElementById('save-trip').innerText), null, { timeout: 5000 });
+      await page.waitForFunction(() => /Saved offline/.test(document.getElementById('save-trip').innerText), null, { timeout: 30000 });
+      const [m] = await maps();
+      assert.deepEqual([m.kind, m.name, m.from], ['trip', 'Cubbon Park', '']);
+    });
+    await step('that trip opens without internet with its own route, and can be driven', async () => {
+      const steps = await page.evaluate(() => window.__disha.dir.routes[0].steps.map((x) => x.text));
+      await page.evaluate(() => window.__disha.router.home());
+      await settle(page, 300);
+      await context.setOffline(true);
+      await page.evaluate(() => window.__disha.router.open('offline'));
+      // looking at a part of the map that is not saved is explained once, with a way to what is
+      const fail = (key) => page.evaluate((k) => window.__stub.maps[0].fire('error', { sourceId: 'openmaptiles', tile: { tileID: { key: k } }, error: new Error('Failed to fetch') }), key);
+      for (const key of ['p', 'q', 'r', 's', 't', 'u']) await fail(key);
+      await page.locator('#toasts .toast', { hasText: 'This part of the map isn’t saved on your phone.' }).waitFor({ timeout: 3000 });
+      await row('Trip to Cubbon Park').locator('.item').click();
+      await page.locator('#panel .route').first().waitFor({ timeout: 5000 });
+      assert.match(await text(page, '#panel'), /The route you saved on/);
+      assert.ok(!/Plan it again/.test(await text(page, '#panel')), 'that needs internet');
+      assert.deepEqual(await page.evaluate(() => window.__disha.dir.routes[0].steps.map((x) => x.text)), steps);
+      await shot(page, '86-offline-trip-open');
+      await page.locator('#panel .btn.go').click();
+      await page.locator('#nav .nav-dist').waitFor({ timeout: 5000 });
+      assert.equal(await page.evaluate(() => window.__disha.navigator.active), true);
+      await settle(page, 1500);
+      await page.evaluate(() => window.__disha.navigator.end());
+      await settle(page, 600);
+      await context.setOffline(false);
+      await page.waitForFunction(() => !window.__disha.net.offline, null, { timeout: 5000 });
+    });
+    await step('"Clear all data" clears saved maps too', async () => {
+      await page.evaluate(() => window.__disha.router.home());
+      await settle(page, 300);
+      await page.click('#sb-menu');
+      await page.locator('#panel .setting', { hasText: 'Offline maps' }).waitFor({ timeout: 3000 });
+      assert.match(await page.locator('#panel .setting', { hasText: 'Offline maps' }).innerText(), /3 maps saved · \d+ MB/);
+      await page.locator('#panel .setting', { hasText: 'Clear all data' }).click();
+      await page.locator('#modal .btn.danger').click();
+      await page.waitForFunction(() => window.__disha.offline.maps.length === 0, null, { timeout: 5000 });
+      await settle(page, 300);
+      assert.deepEqual(await page.evaluate(async () => (await caches.keys()).filter((n) => /^area-/.test(n))), []);
+    });
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  {
+    // the phone has deleted what was saved, and there is no internet either
+    const list = [{ id: 'a1', key: 'city:Jaipur:Rajasthan', kind: 'city', name: 'Jaipur', hi: 'जयपुर', box: [75.65, 26.75, 75.95, 27.03], mb: 7, count: 315, store: 'area-gone', bytes: 1e7, at: Date.now() - 9e8 }];
+    const { page, errors, context } = await fresh(browser, base, { init: `if (!localStorage.getItem('disha:offline')) localStorage.setItem('disha:offline', '${JSON.stringify(list)}')` });
+    await step('a map the phone has deleted is noticed when Disha opens, and can be saved again', async () => {
+      await page.locator('#toasts .toast', { hasText: 'Your phone deleted Jaipur to free up space.' }).waitFor({ timeout: 6000 });
+      await page.locator('#toasts .toast-action').click();
+      await page.locator('#panel .omap', { hasText: 'Your phone deleted this map' }).waitFor({ timeout: 3000 });
+      await shot(page, '87-offline-deleted');
+      await page.locator('#panel .omap .item').click();
+      await page.waitForFunction(() => window.__disha.offline.maps[0].store && !window.__disha.offline.maps[0].lost, null, { timeout: 30000 });
+    });
+    assert.deepEqual(errors, []);
+    await context.close();
   }
 
   // ============================================================================================
@@ -2019,6 +2287,7 @@ try {
       for (let i = 0; i < 12; i++) await fail('a');
       assert.equal(await messages(), 0);
       for (const key of ['b', 'c', 'd']) await fail(key);
+      await page.locator('#toasts .toast', { hasText: 'trouble loading the map' }).waitFor({ timeout: 3000 }); // (it first looks whether there is internet at all)
       assert.equal(await messages(), 1);
     });
     await step('no uncaught errors while services were failing', async () => {

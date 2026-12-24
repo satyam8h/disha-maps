@@ -7,11 +7,14 @@ import { CATEGORIES } from '../../kinds.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { iconBadge, placeRow, section } from '../parts.js';
 import { toast } from '../dom.js';
+import { canSave, summary } from './offline.js';
 import { t } from '../../i18n.js';
 
 export default function explore(ctx) {
   const el = h('div', { class: 'view' });
-  const unsubs = [on('saved', render), on('recents', render), on('parking', render)];
+  const saving = h('div', { class: 's-sub' }); // the row of the offline maps says how a download is going
+  const paintSaving = () => { const words = summary(ctx.offline); if (saving.textContent !== words) saving.textContent = words; };
+  const unsubs = [on('saved', render), on('recents', render), on('parking', render), ctx.offline.on('change', paintSaving)];
 
   const quick = (name, label, onClick, { soft = true, set = true } = {}) =>
     h('button', { type: 'button', onClick, 'aria-label': label },
@@ -70,9 +73,12 @@ export default function explore(ctx) {
       el.append(h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, t('Recent')), clear), list));
     }
 
+    const row = (view, icon, title, sub) => h('button', { type: 'button', class: 'setting', style: { margin: '0 -16px', width: 'calc(100% + 32px)' }, onClick: () => ctx.router.open(view) },
+      ic(icon, { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, title), sub), ic('chev-right', { size: 20 }));
+    paintSaving();
     el.append(h('div', { class: 'sec' },
-      h('button', { type: 'button', class: 'setting', style: { margin: '0 -16px', width: 'calc(100% + 32px)' }, onClick: () => ctx.router.open('settings') },
-        ic('settings', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Settings')), h('div', { class: 's-sub' }, t('Theme, units, voice, map details, data'))), ic('chev-right', { size: 20 }))));
+      canSave(ctx) ? row('offline', 'download', t('Offline maps'), saving) : null,
+      row('settings', 'settings', t('Settings'), h('div', { class: 's-sub' }, t('Theme, units, voice, map details, data')))));
   }
 
   render();

@@ -15,6 +15,7 @@ import placeView from './ui/views/place.js';
 import directionsView, { toWaypoint } from './ui/views/directions.js';
 import saved from './ui/views/saved.js';
 import settingsView from './ui/views/settings.js';
+import offlineView, { areaView, mapName } from './ui/views/offline.js';
 import tipView from './ui/views/tip.js';
 import markView from './ui/views/mark.js';
 import { h, ic, toast, dismissToast, closeModal, isDesktopLayout, frameThrottle } from './ui/dom.js';
@@ -26,6 +27,9 @@ import { reverseGeocode, searchText } from './search.js';
 import { haversine, sliceLine } from './geo.js';
 import { differences } from './roadchoice.js';
 import { LiveTimes } from './livetimes.js';
+import { OfflineMaps } from './offline.js';
+import { unpackTrip } from './savedtrip.js';
+import { Connection } from './connection.js';
 import { fmtDistance } from './format.js';
 import { getSettings, setSetting, on, addRecent, getLastView, setLastView, getJSON, setJSON, pinId, getParking, setParking, getHome, getWork } from './storage.js';
 import { parkingPlace } from './parking.js';
@@ -80,6 +84,8 @@ export async function initApp() {
     settings: getSettings,
     loc: new Locator(),
     liveTimes: new LiveTimes(),
+    net: new Connection(),
+    offline: new OfflineMaps(),
     state: { place: null },
     dir: null,
     navActive: false,
@@ -118,10 +124,12 @@ export async function initApp() {
 
   // ---- map ----
   const startView = homeView();
+  // Satellite pictures cannot be saved. When Disha opens without internet, the normal map stands in for them.
+  let standIn = ctx.net.offline && settings0.basemap === 'satellite';
   let map;
   try {
     map = await MapView.create($('#map'), {
-      style: styleOptions(settings0, theme0),
+      style: { ...styleOptions(settings0, theme0), ...(standIn ? { basemap: 'map' } : {}) },
       getInsets: () => ctx.insets(),
       center: startView.center,
       zoom: startView.zoom,
@@ -163,6 +171,8 @@ export async function initApp() {
   ctx.router.register('directions', directionsView);
   ctx.router.register('saved', saved);
   ctx.router.register('settings', settingsView);
+  ctx.router.register('offline', offlineView);
+  ctx.router.register('area', areaView);
   ctx.router.register('tip', tipView);
   ctx.router.register('mark', markView);
 
@@ -210,7 +220,7 @@ export async function initApp() {
     const active = name === 'results' ? inst.categoryId : null;
     for (const [id, el] of chipEls) el.classList.toggle('on', id === active);
     // These screens have their own header and hide the search bar themselves (a tap there would leave them).
-    if (!['directions', 'tip', 'mark'].includes(name) && !ctx.navActive) ctx.setTopVisible(true);
+    if (!['directions', 'tip', 'mark', 'area'].includes(name) && !ctx.navActive) ctx.setTopVisible(true);
     if (name !== 'place') ctx.state.place = null;
     liveMod?.onView(ctx, name);
     $('#c-live').classList.toggle('on', !!liveMod?.LIVE_VIEWS.has(name));
@@ -330,6 +340,21 @@ export async function initApp() {
     const replace = ctx.router.viewName === 'directions';
     ctx.router.open('directions', {}, { replace });
     if (!to) setTimeout(() => ctx.router.cur?.inst?.editWaypoint?.(1), 60);
+  };
+
+  /** A trip saved for use without internet: its own route, at once. If that is gone, the same trip planned anew. */
+  ctx.openTrip = async (saved) => {
+    const trip = unpackTrip(await ctx.offline.trip(saved.id).catch(() => null));
+    const replace = ctx.router.viewName === 'directions';
+    if (trip) {
+      const { route, mode, waypoints } = trip;
+      ctx.dir = { waypoints, mode, routes: [route], selectedId: route.id, status: 'ready', est: { [mode]: { duration: route.duration, distance: route.distance } }, autoStart: false, savedAt: saved.at || Date.now() };
+    } else {
+      const stops = (saved.spots || []).map(([lon, lat], i, all) => toWaypoint({ lat, lon, name: i === 0 ? saved.from || '' : i === all.length - 1 ? saved.name : '', kind: 'generic', id: pinId(lat, lon) }));
+      if (stops.length < 2) return;
+      ctx.dir = { waypoints: stops, mode: saved.key?.split(':')[1] || 'drive', routes: [], selectedId: null, status: 'idle', est: {}, autoStart: false };
+    }
+    ctx.router.open('directions', {}, { replace });
   };
 
   ctx.startNavigation = ({ simulate = false } = {}) => {
@@ -489,7 +514,17 @@ export async function initApp() {
     const place = parkingPlace(getParking());
     if (place) ctx.openPlace(place, { fly: 'focus', remember: false });
   });
-  map.on('maperror', () => toast(t("Having trouble loading the map. Check your connection."), { ms: 5000 }));
+  // Something on the screen cannot be loaded. Without internet that is no surprise wherever the map isn't
+  // saved, so it is said once, with a way to the maps that are.
+  let toldOffline = false;
+  map.on('maperror', async () => {
+    if (await ctx.net.check()) { toast(t('Having trouble loading the map. Check your connection.'), { ms: 5000 }); return; }
+    if (toldOffline) return;
+    toldOffline = true;
+    const openMaps = ctx.navActive ? null : { label: t('Offline maps'), onClick: () => ctx.router.open('offline') };
+    if (getSettings().basemap === 'satellite' && !standIn) toast(t('No internet, so satellite pictures can’t load.'), { ms: 7000, action: { label: t('Normal map'), onClick: () => setSetting('basemap', 'map') } });
+    else toast(t('No internet. This part of the map isn’t saved on your phone.'), { ms: 6000, action: openMaps });
+  });
   map.on('trafficstop', ({ limit }) => toast(limit
     ? t('Live traffic has reached its limit for now. Disha will try again in a while.')
     : t('Live traffic isn’t available right now. Disha will try again in a while.'), { ms: 6000 }));
@@ -672,6 +707,36 @@ export async function initApp() {
     toast(t('A new version of Disha is ready.'), { ms: 20000, action: { label: t('Update'), onClick: () => location.reload() } });
   };
   ctx.pwa = (await import('./pwa.js')).setupPWA(ctx.map?.map, { onUpdate: ctx.offerUpdate });
+
+  // ---- offline maps ----
+  const say = (text, opts = {}) => { if (!ctx.navActive) toast(text, { ms: 6000, ...opts }); };
+  const toOffline = () => (ctx.router.viewName === 'offline' ? null : { label: t('Offline maps'), onClick: () => ctx.router.open('offline') });
+  ctx.offline.on('saved', (m) => { if (ctx.router.viewName !== 'offline') say(t('{name} is saved. It now works without internet.', { name: mapName(m) }), { action: toOffline() }); }); // (there you see it)
+  ctx.offline.on('stopped', async (m) => {
+    const why = m.job?.why;
+    if (why === 'full') say(t('Your phone is almost full, so the map couldn’t be saved.'), { action: toOffline() });
+    if (why === 'part') say(t('The first part of {name} is saved.', { name: mapName(m) }), { ms: 12000, action: { label: t('Get the rest'), onClick: () => ctx.offline.go(m.id) } });
+    // Only a weak moment, or is the internet gone? When it comes back, `change` below tells.
+    if (why === 'net' && await ctx.net.check()) setTimeout(() => ctx.offline.back(), 15000);
+  });
+  ctx.net.on('change', (offline) => {
+    if (offline) return;
+    toldOffline = false;
+    ctx.offline.back();
+    if (standIn) { standIn = false; map.setStyleOptions({ basemap: getSettings().basemap }); }
+  });
+  window.addEventListener('storage', (e) => { if (e.key === 'disha:offline') ctx.offline.sync(); }); // from another page of Disha
+  setTimeout(async () => {
+    const lost = await ctx.offline.start().catch((e) => { console.warn(e); return []; });
+    if (lost.length) { say(t('Your phone deleted {name} to free up space.', { name: lost.map(mapName).join(', ') }), { ms: 9000, action: toOffline() }); return; }
+    if (!ctx.offline.maps.length && !standIn && !ctx.net.offline) return; // (nobody here needs to know)
+    if (await ctx.net.check()) return;
+    toldOffline = true;
+    if (getSettings().basemap === 'satellite' && !standIn) { standIn = true; map.setStyleOptions({ basemap: 'map' }); }
+    const names = ctx.offline.maps.filter((m) => m.store).map(mapName);
+    say(names.length ? t('No internet. Saved on this phone: {names}.', { names: names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : '') }) : t('No internet. The map shows only what you have looked at before.'), { ms: 8000, action: names.length ? toOffline() : null });
+  }, 1200);
+
   // A handle for the browser tests and for poking around in the console while developing.
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__disha = ctx;
   return ctx;

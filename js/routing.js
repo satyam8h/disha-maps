@@ -55,7 +55,8 @@ function viaName(steps) {
   return best;
 }
 
-function finishRoute({ coords, steps, distance, duration, mode, provider, flags = {}, legs = [] }) {
+/** Fills in what follows from a route's line and steps. (Also for a route that was saved: savedtrip.js.) */
+export function finishRoute({ coords, steps, distance, duration, mode, provider, flags = {}, legs = [] }) {
   const cum = cumulative(coords);
   const total = cum[cum.length - 1] || 0;
   steps.forEach((s, i) => {

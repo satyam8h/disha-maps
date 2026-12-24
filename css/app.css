@@ -342,6 +342,22 @@ button.kv:hover { background: var(--surface-2); }
 .cats button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px; border-radius: 14px; font-size: 12px; font-weight: 600; text-align: center; line-height: 1.2; }
 .cats button:hover { background: var(--surface-2); }
 
+/* ------------------------------------------------------------------ offline maps */
+.omap { display: flex; align-items: center; padding-right: 8px; }
+.omap .item { flex: 1; min-width: 0; padding-right: 4px; }
+.omap .bar { height: 4px; margin: 8px 0 2px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.omap .bar i { display: block; width: 0; height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.3s linear; }
+.omap.still .bar i { background: var(--text-3); }
+.item-end.get { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.item-end.get .ico { color: var(--accent); }
+.sec .field[type="search"] { margin-bottom: 6px; }
+.fine { margin: 10px 16px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
+/* the frame that says what will be saved: it ends above the panel, the map's credit and its scale */
+.area-frame { position: absolute; z-index: 10; left: calc(16px + var(--safe-l)); right: calc(16px + var(--safe-r)); top: calc(16px + var(--safe-t)); bottom: calc(var(--ph) + 58px); border: 3px solid var(--accent); border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(10, 14, 20, 0.36); pointer-events: none; transition: bottom 0.3s var(--ease), border-color 0.2s; }
+.area-frame.large { border-color: var(--danger); }
+.framing #controls, .framing #wx { display: none; }
+.go-row .btn.round { flex: none; width: 48px; padding: 0; }
+
 /* ------------------------------------------------------------------ search suggestions */
 #suggest { position: absolute; z-index: 40; left: 0; right: 0; top: 0; bottom: 0; padding-top: calc(var(--safe-t) + 70px); background: var(--bg); overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--safe-b) + 20px); }
 #suggest .item.kbd { background: var(--accent-soft); }
@@ -664,6 +680,7 @@ textarea.field { height: auto; min-height: 64px; padding: 10px 12px; font: inher
   #toasts { bottom: 70px; left: 428px; }
   .search-area { top: 64px; }
   .map-banner { left: calc(50% + 202px); top: 16px; }
+  .area-frame { left: 430px; bottom: 40px; }
   .nav-top { left: 12px; right: auto; width: 420px; top: 12px; }
   .nav-bottom { left: 12px; right: auto; width: 420px; bottom: 16px; }
   .nav-low { left: 446px; bottom: 28px; }

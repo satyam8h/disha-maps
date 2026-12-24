@@ -27,7 +27,7 @@ async function keepFirstVisit(map) {
 async function forgetMap() {
   if (!('caches' in window)) return;
   const names = await caches.keys();
-  await Promise.all(names.filter((n) => /^disha-(tiles|extra)-/.test(n)).map((n) => caches.delete(n)));
+  await Promise.all(names.filter((n) => /^(disha-(tiles|extra)|area)-/.test(n)).map((n) => caches.delete(n)));
 }
 
 /** `onUpdate` is called when a newer version is ready to start, and again each time the app comes back. */

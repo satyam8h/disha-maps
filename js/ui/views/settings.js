@@ -7,6 +7,7 @@ import { t, tn, formatLocale } from '../../i18n.js';
 import { MODES } from '../../routing.js';
 import { readChoice } from '../../roadchoice.js';
 import { togglePerfOverlay } from '../../perf.js';
+import { canSave, summary } from './offline.js';
 
 // Seven quick taps on the credits line switch the hidden frame-rate meter on or off.
 function makeDevTap() {
@@ -122,6 +123,8 @@ export default function settingsView(ctx) {
       switchRow({ icon: 'train', title: t('Railway lines'), sub: t('Train, metro and tram tracks'), checked: s.rail, onChange: (v) => setSetting('rail', v) }),
       switchRow({ icon: 'globe', title: t('Globe view'), sub: t('Round Earth when zoomed far out'), checked: s.globe, onChange: (v) => setSetting('globe', v) }),
       switchRow({ icon: 'cloud-sun', title: t('Weather and air quality'), sub: t('Shows the temperature and AQI near the middle of the map. Sends that area, rounded to about 11 km, to Open-Meteo.'), checked: s.weather !== false, onChange: (v) => setSetting('weather', v) })),
+    canSave(ctx) ? block(t('Without internet'),
+      h('button', { type: 'button', class: 'setting', onClick: () => ctx.router.open('offline') }, ic('download', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Offline maps')), h('div', { class: 's-sub' }, summary(ctx.offline))), ic('chev-right', { size: 20 }))) : '',
     block(t('Navigation'),
       switchRow({ icon: 'volume', title: t('Voice guidance'), sub: t('Spoken turn-by-turn instructions'), checked: s.voice, onChange: (v) => setSetting('voice', v) }),
       blk(t('Instruction language'), voiceSelect),
@@ -156,7 +159,7 @@ export default function settingsView(ctx) {
       h('button', { type: 'button', class: 'setting', onClick: () => fileInput.click() }, ic('upload', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Import saved places')), h('div', { class: 's-sub' }, t('From a Disha export or any GeoJSON points file')))),
       fileInput,
       h('button', { type: 'button', class: 'setting', onClick: async () => {
-        if (await confirmDialog({ title: t('Clear all data?'), body: t('This removes saved places, lists, Home, Work, recents, road choices, settings and the saved map from this device.'), confirmLabel: t('Clear everything'), danger: true })) { clearAll(); await ctx.pwa?.forgetMap().catch(() => {}); toast(t('All data cleared')); ctx.router.refresh(); }
+        if (await confirmDialog({ title: t('Clear all data?'), body: t('This removes saved places, lists, Home, Work, recents, road choices, settings, offline maps and the rest of the saved map from this device.'), confirmLabel: t('Clear everything'), danger: true })) { await ctx.offline.clear().catch(() => {}); clearAll(); await ctx.pwa?.forgetMap().catch(() => {}); toast(t('All data cleared')); ctx.router.refresh(); }
       } }, ic('trash', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title', style: { color: 'var(--danger)' } }, t('Clear all data'))))),
     block(t('About'),
       installRow,

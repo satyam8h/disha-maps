@@ -95,12 +95,21 @@ export function leadOf(kind, speed) {
   return Math.min(most, Math.max(least, (Number.isFinite(speed) ? speed : 0) * sec));
 }
 
+/** A file from the internet, or else the copy that was saved with a trip (js/offline.js). */
+async function load(url) {
+  try { return await getJSON(url, { timeout: 12000 }); } catch (e) {
+    const saved = await globalThis.caches?.match(url).catch(() => null);
+    if (saved) return saved.json();
+    throw e;
+  }
+}
+
 async function loadIndex() {
   if (index && Date.now() - index.at < HOUR) return index;
   let error;
   for (const base of CONFIG.alerts.data) {
     try {
-      const d = await getJSON(`${base}index.json`, { timeout: 12000 });
+      const d = await load(`${base}index.json`);
       if (d?.v !== 1 || !(d.size > 0) || typeof d.squares !== 'string') throw new Error('Road alerts: unknown index');
       return (index = { at: Date.now(), base, size: d.size, squares: new Set(d.squares.split(' ')) });
     } catch (e) { error = e; }
@@ -108,12 +117,18 @@ async function loadIndex() {
   throw error;
 }
 
+/** The addresses of the files that loadPoints() needs for a road, to save them for a trip without internet. */
+export async function pointFiles(coords) {
+  const { base, size, squares } = await loadIndex();
+  return [`${base}index.json`, ...squaresOf(coords, size).filter((k) => squares.has(k)).map((k) => `${base}${k}.json`)];
+}
+
 /** All points in the squares of a stretch of road, as { x, t, b, r }. */
 export async function loadPoints(coords) {
   const { base, size, squares } = await loadIndex();
   const lists = await Promise.all(squaresOf(coords, size).filter((k) => squares.has(k)).map(async (key) => {
     const hit = files.get(key);
-    return hit || files.set(key, await getJSON(`${base}${key}.json`, { timeout: 12000 }));
+    return hit || files.set(key, await load(`${base}${key}.json`));
   }));
   const out = {};
   for (const k of Object.keys(KINDS)) out[k] = lists.flatMap((f) => (Array.isArray(f?.[k]) ? f[k] : []));

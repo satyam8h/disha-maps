@@ -7,7 +7,9 @@
 // - The map library from the CDN is kept, since it never changes for a given version.
 // - Map tiles, letters and the style you have already looked at are kept too (up to a limit), so
 //   places you viewed recently draw at once, and also offline. App updates keep them, and so does a
-//   new version of the map data: see mapTile(). Areas you never opened will not draw offline.
+//   new version of the map data: see mapTile().
+// - Maps that someone saved for use without internet (js/offline.js) are in stores of their own, named
+//   "area-…". They are read here for what is nowhere else, never written, and never tidied away.
 // - The small picture of the world in world/ is saved for good, and app updates keep it.
 // - The pictures of the globe view in globe/ are saved when the globe is first switched on.
 // - A map tile the map no longer wants (it moved on) stops downloading: see mapTile().
@@ -15,7 +17,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'h8a04de2fcf';
+const VERSION = 'hee4d0699ae';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
@@ -36,13 +38,13 @@ const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'js/main.js', 'js/app.js', 'js/pwa.js', 'js/updates.js', 'js/config.js', 'js/net.js', 'js/geo.js', 'js/format.js', 'js/olc.js', 'js/digipin.js',
-  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/planet.js', 'js/tiles.js', 'js/traffic.js', 'js/livetimes.js', 'js/roadalerts.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
+  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/planet.js', 'js/tiles.js', 'js/traffic.js', 'js/livetimes.js', 'js/roadalerts.js', 'js/offline.js', 'js/savedtrip.js', 'js/connection.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
   'js/search.js', 'js/nearby.js', 'js/ownplaces.js', 'js/places.js', 'js/parking.js', 'js/weather.js', 'js/startview.js',
   'js/perf.js', 'js/voicesearch.js', 'js/trip.js', 'js/i18n.js', 'js/i18n-hi.js', 'js/instructions.js', 'js/routing.js', 'js/routelock.js', 'js/roadchoice.js', 'js/roadtip.js', 'js/plainmap.js', 'js/navigation.js',
   'js/ui/dom.js', 'js/ui/icons.js', 'js/ui/sheet.js', 'js/ui/router.js', 'js/ui/parts.js', 'js/ui/sunbar.js', 'js/ui/dialogs.js',
   'js/ui/voice.js', 'js/ui/search-ui.js', 'js/ui/nav.js', 'js/ui/weather.js',
   'js/ui/views/explore.js', 'js/ui/views/results.js', 'js/ui/views/place.js', 'js/ui/views/directions.js', 'js/ui/views/tip.js', 'js/ui/views/mark.js',
-  'js/ui/views/saved.js', 'js/ui/views/settings.js', 'js/ui/views/layers.js',
+  'js/ui/views/saved.js', 'js/ui/views/offline.js', 'js/ui/views/settings.js', 'js/ui/views/layers.js',
   'js/live/data.js', 'js/live/keep.js', 'js/live/catalog.js', 'js/live/layer.js', 'js/live/player.js', 'js/live/youtube.js', 'js/live/onair.js', 'js/live/index.js',
   'js/ui/views/live.js', 'js/ui/views/camera.js', 'js/ui/views/onair.js',
 ];
@@ -115,9 +117,17 @@ async function find({ store, key }) {
   tidyTimer = setTimeout(() => tidy().catch(() => {}), 5000); // when it is quiet: it reads a lot
   try {
     const hit = await (await caches.open(store)).match(key);
-    if (hit) used.add(key);
-    return hit;
+    if (hit) { used.add(key); return hit; }
+    return store === EXTRA ? undefined : await inSavedMaps(key);
   } catch { return undefined; } // storage trouble: use the network
+}
+
+async function inSavedMaps(key) {
+  for (const cacheName of await caches.keys()) {
+    const hit = cacheName.startsWith('area-') && await caches.match(key, { cacheName });
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 /** The headers without the ones about packing: what we hand on or save is unpacked already. */
@@ -293,7 +303,7 @@ const changes = (url) => url.hostname.endsWith('openrailwaymap.org') || /^\/(pla
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET') return;
+  if (request.method !== 'GET' || request.cache === 'no-store') return; // (no-store: a map being saved by js/offline.js)
   const url = new URL(request.url);
 
   if (url.origin === self.location.origin) {
