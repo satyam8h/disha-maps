@@ -40,6 +40,12 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Share your arrival time while you drive (a message with the time and a link to where you are going), and at the end of a drive "I've parked here" or "Find parking nearby"
 - A simulated drive for trying navigation without moving
 
+**Offline maps**
+- Save a city or town, and its map opens with no internet at all. The list has 913 of them in India, with the size of each: a town takes 3 to 4 MB, Jaipur 7, Delhi 31. Or move the map and save what is in the frame, anywhere in the world
+- Save the road of a trip: the map for about 3 km on both sides, the route with its steps, and the crossings, tolls and speed breakers on it. It can then be driven without internet, with voice. Only a new route needs the internet, and off the road Disha says so once and waits until you are back on it
+- A download that is cut off goes on by itself, also after Disha was closed. In a browser it doesn't go on with mobile data if it began on Wi-Fi (the Android app can't tell the two apart)
+- Settings → Offline maps lists what is saved, with its size and date, to update, rename or delete. The old map works until its update is complete
+
 **Disha Live: public cameras**
 - The Live button shows public cameras on the map: road and weather cameras that road agencies publish for everyone (Finland, London, California, Hong Kong, British Columbia) and official live streams picked by hand (such as temple darshan streams), from the catalogue at [disha-live-data](https://github.com/satyam8h/disha-live-data)
 - Zoomed out, a count per area; zoomed in, the cameras themselves, grouped where they crowd. Filter by video or photos
@@ -71,7 +77,8 @@ Be clear-eyed about these before comparing it with Google Maps or Apple Maps:
 - **A web page cannot navigate in the background.** Most mobile browsers pause GPS updates and speech when the screen locks or the tab is hidden. Disha asks the browser to keep the screen on during navigation; for long drives, keep the phone unlocked and Disha in front.
 - **Compass heading and voice quality depend on your browser and device.**
 - **A phone that can't draw the full map** (no WebGL) gets a simple one: routes, places and your position on a plain background, with no streets. Directions still lists every step.
-- **Not offline maps.** The service worker keeps the app, a small picture of the whole world and recently seen map tiles, not whole regions. Satellite pictures are left to the browser's own short-term cache, as Esri's terms ask.
+- **Without internet there is a map, and saved trips, but no search.** Search, Explore nearby, new routes, live traffic and speed limits need the internet. So do satellite pictures: they are left to the browser's own short-term cache, as Esri's terms ask.
+- **A phone can delete saved maps.** A browser may throw away what a site has saved when the phone runs out of space. Disha asks it not to, notices when it happened, and offers to save the map again. About 2 GB of free space is enough to keep them safe.
 - **Shared community servers.** The default search, routing and data services are free public servers with no uptime guarantee. See [Services and usage policies](#services-and-usage-policies).
 
 ## Run it locally
@@ -132,7 +139,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 
 | Purpose | Default service | Notes |
 |---|---|---|
-| Map tiles and style | [OpenFreeMap](https://openfreemap.org) (OpenMapTiles schema) | Free, no key. Attribution is shown in the app. In quiet moments a few coarser tiles around the view are loaded too (`streets` in `js/config.js`), unless the phone is set to save data. |
+| Map tiles and style | [OpenFreeMap](https://openfreemap.org) (OpenMapTiles schema) | Free, no key. Attribution is shown in the app. In quiet moments a few coarser tiles around the view are loaded too (`streets` in `js/config.js`), unless the phone is set to save data. Offline maps keep to its [rules for downloads](https://openfreemap.org/tos): a person starts each one, with at most 4 requests at a time, 3,000 tiles and 50 MB (`RULES` in `js/offline.js`). A long trip takes two. |
 | Search as you type; backup for nearby places | [Photon](https://photon.komoot.io) (Komoot) | Public instance, fair use. |
 | Full search and reverse geocoding | [Nominatim](https://nominatim.openstreetmap.org) | Used only on an explicit search submit and for reverse lookups, never for autocomplete, at most one request per second, per the [usage policy](https://operations.osmfoundation.org/policies/nominatim/). |
 | Routing | Valhalla at `valhalla1.openstreetmap.de` (FOSSGIS), OSRM as fallback | Community servers for light use, about one request per second from this app. |
@@ -216,6 +223,7 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 - Driving times with traffic (on by default, off in Settings) send the route, its start and end included, to TomTom through the relay when you plan a drive, and the road still ahead every 5 minutes during one. The relay runs on Cloudflare, which sees your IP address; TomTom does not. No name or account goes with it, and the relay's code keeps nothing.
 - Road alerts load the files of the half-degree squares (about 55 km) a drive goes through from GitHub, which sees your IP address and those squares, not the route.
 - The traffic colours (off by default) ask the relay for the road pictures of the area on screen. The relay runs on Cloudflare, which sees your IP address and the area; TomTom sees the area, but not your IP address. The relay's code keeps nothing.
+- Offline maps and saved trips stay on the device, and "Clear all data" removes them. Saving one asks OpenFreeMap for its tiles (and, for a trip, GitHub for the road alerts on it), so they see your IP address and which area it is, not the route.
 - Your parked car is stored only on the device, in `localStorage`, and removed by "Clear all data".
 - Voice search: Disha never records or keeps audio. The listening is done by the phone's speech service in the Android app and by the browser's speech service in a browser, and those may send the audio to their maker (Chrome and most Android phones use Google's). What they hear comes back as text, and that text is searched like anything you type.
 - Your language choice is a setting in `localStorage`; no language is requested from any server.
@@ -238,6 +246,8 @@ js/
   tiles.js            loading tiles from coarse to sharp, ahead of a flight, and again after a failure
   livetimes.js        driving times with live traffic, speed limits, and a faster way around a jam
   roadalerts.js       crossings, tolls and speed breakers on the way, and the limit at a point
+  offline.js          offline maps: which tiles, downloading them, going on after a cut-off
+  savedtrip.js, connection.js  the route of a saved trip; is there internet?
   traffic.js          traffic colours: loading them, when to load it afresh, and stopping at the limit
   search.js, places.js  geocoding, place details, link building
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine
@@ -250,14 +260,15 @@ js/
   i18n.js, i18n-hi.js  interface language: t() and the Hindi table
   live/               Disha Live, loaded when first opened: the camera catalogue, the map layer, the player, saved cameras
   ui/                 bottom sheet, router, search UI, navigation UI, voice, dialogs
-  ui/views/           explore, results, place, directions, saved, settings, layers, tip, mark, live, camera
+  ui/views/           explore, results, place, directions, saved, offline, settings, layers, tip, mark, live, camera
 android/              Android app (WebView wrapper) built by GitHub Actions
 android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
 globe/                the pictures and stars of the globe view, loaded when it is on
 world/                a small picture of the world and its seas, kept on the phone
+offline/              India's cities and towns for the list of offline maps, and how large a map is where
 tests/                unit tests, a headless browser smoke test, and checks inside the real map engine
-tools/                stamp-sw.mjs: writes the app version into sw.js; world/: makes the files in world/; traffic/ and onair/: the relays for live traffic and for what is on air
+tools/                stamp-sw.mjs: writes the app version into sw.js; world/ and offline/: make the files in the folders of that name; traffic/ and onair/: the relays for live traffic and for what is on air
 ```
 
 No framework, no bundler. Dynamic text is always inserted with `textContent`, because map data is untrusted.
@@ -268,7 +279,7 @@ No framework, no bundler. Dynamic text is always inserted with `textContent`, be
 npm test        # unit tests on Node's built-in runner (Node 22 in CI), no dependencies
 ```
 
-The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine (including arrival cases replayed from product research: a parallel road, a GPS jump, a loop past the end), kept roads in links (two different chosen roads to one place must each reopen on their own road or be reported as different, never falsely confirmed), road choices (where routes differ, turns and time in that part, choices that apply only in their direction, rejoining a kept road only going forward), road tips (the link carries no start, survives damage checks, stays short enough for the Android app even with Hindi, joins a reader starting elsewhere, and is never driven the wrong way), map style patching, parked-car storage, weather and air-quality parsing, voice search, the arrival message, where the map opens, the helpers the Android app calls into for voice and location, and the translations (every sentence passed to `t()` has a Hindi entry, `{placeholders}` match, no entry is left behind after a wording change, and Hindi search words work).
+The unit tests cover geometry, formatting, opening hours, search parsing, route parsing, the navigation engine (including arrival cases replayed from product research: a parallel road, a GPS jump, a loop past the end), kept roads in links (two different chosen roads to one place must each reopen on their own road or be reported as different, never falsely confirmed), road choices (where routes differ, turns and time in that part, choices that apply only in their direction, rejoining a kept road only going forward), road tips (the link carries no start, survives damage checks, stays short enough for the Android app even with Hindi, joins a reader starting elsewhere, and is never driven the wrong way), map style patching, parked-car storage, weather and air-quality parsing, voice search, the arrival message, where the map opens, the helpers the Android app calls into for voice and location, offline maps (which tiles belong to a city or a road, the rules for downloads, going on after a cut-off, an update that fails, a phone that is full, a map the phone has deleted), and the translations (every sentence passed to `t()` has a Hindi entry, `{placeholders}` match, no entry is left behind after a wording change, and Hindi search words work).
 
 There is also a headless browser smoke test:
 
@@ -295,6 +306,14 @@ node tests/engine/tiles.mjs  # the same needs, plus both engines: from the CDN, 
 Run it first when changing the MapLibre version. It uses plain coloured tiles from no server, and checks what is drawn on the flat map and on the globe, for pictures (satellite) and for shapes and labels (the normal map): coarse tiles while sharp ones load, only the sharp ones after, no blur over places already seen, no double labels, the end of a flight loaded early and nothing on the way, and recovery after a lost connection.
 
 `js/planet.js`, the planet of the globe view, is tested the same way (`node tests/engine/planet.mjs`): that it lies exactly on the map from any side, fades into it, leaves the map's own drawing untouched, comes back after the phone threw the drawing away, steps down on a slow phone, that stars and light come to rest after a turn, where Dhruv Tara is, that the sunrise plays once and leaves nothing behind, and that the map stays if its pictures can't be had.
+
+Offline maps have a test with everything real: the app and its service worker, the map engine, OpenFreeMap's tiles and a route.
+
+```bash
+node tests/engine/offline.mjs   # needs Playwright, Chrome and the internet; downloads about 12 MB of map
+```
+
+It saves Jaipur and closes the app in the middle, lets it go on the next day, saves the road to Ajmer, updates the app, and then takes the internet away: everything has to be there, in places nobody has looked at before. Run it after changing `js/offline.js` or `sw.js`.
 
 ## Adding or fixing a language
 

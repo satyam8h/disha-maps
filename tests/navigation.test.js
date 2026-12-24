@@ -94,6 +94,19 @@ test('three bad fixes in a row means off route; a good one resets it', () => {
   assert.equal(nav.update({ lat: lat0, lon: lon0, accuracy: 5 }).offRoute, false);
 });
 
+test('started in the middle of a route (a saved trip): from there, and not with the first instruction', () => {
+  const route = makeRoute();
+  const nav = new NavSession(route, { mode: 'drive' });
+  const [lon, lat] = mid(pts[1], pts[2]);
+  const st = nav.update({ lat, lon, accuracy: 5, speed: 10, ts: 0 });
+  assert.equal(st.stepIndex, 1);
+  assert.equal(st.offRoute, false);
+  assert.ok(Math.abs(st.along - (route.cum[route.cum.length - 1] * 3300) / 5300) < 60, `${st.along}`);
+  assert.ok(!st.prompts.some((p) => p.kind === 'start'), JSON.stringify(st.prompts));
+  // and from its beginning the first instruction comes, as always
+  assert.ok(new NavSession(route, { mode: 'drive' }).update({ lat: lat0, lon: lon0, accuracy: 5, speed: 0, ts: 0 }).prompts.some((p) => p.kind === 'start'));
+});
+
 test('walking uses shorter prompt distances', () => {
   const route = makeRoute('walk');
   const { log } = drive(route, { mode: 'walk', mult: 12 });
