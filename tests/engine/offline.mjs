@@ -195,7 +195,7 @@ try {
   note.drive = drive;
   say('along the trip', drive);
   assert.ok(drive.all.every((d) => d.sharp >= 1 && d.here > 0), 'a map all the way');
-  await page.locator('#panel .btn.go').click();
+  await page.locator('#panel .go-row .btn', { hasText: 'Preview' }).click();
   await page.waitForTimeout(9000);
   await shot(page, '8-driving-without-internet');
   note.driving = await page.evaluate(() => document.querySelector('#nav .nav-top').innerText);

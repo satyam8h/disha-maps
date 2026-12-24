@@ -2204,7 +2204,7 @@ try {
       };
       const buttons = () => page.locator('#panel .go-row .btn').allInnerTexts();
       await plan();
-      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      await page.locator('#save-trip').waitFor({ timeout: 8000 });
       assert.deepEqual((await buttons()).filter(Boolean), ['Preview'], 'nobody says they are there');
       await page.locator('#save-trip').click();
       await page.locator('#modal .modal-title', { hasText: 'Museum to Town Hall' }).waitFor({ timeout: 5000 });
