@@ -105,7 +105,7 @@ try {
   await page.waitForTimeout(400);
   await shot(page, '1-list');
   await page.locator('#panel .item[data-city="Jaipur"]').click();
-  await page.waitForFunction(() => window.__disha.offline.share(window.__disha.offline.maps[0]) > 0.35, null, { timeout: 120000 });
+  await page.waitForFunction(() => { const { offline } = window.__disha, [m] = offline.maps; return m && offline.share(m) > 0.35; }, null, { timeout: 120000 });
   await shot(page, '2-saving');
   const [half] = await maps(page);
   if (half.job) say('closed at', { got: half.job.got, of: half.count });

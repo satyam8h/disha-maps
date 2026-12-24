@@ -202,6 +202,7 @@ export class Navigator {
 
   _teardown() {
     this.active = false;
+    if (this.strayed) this._backOnRoad();
     clearInterval(this.timer);
     clearInterval(this.recenterTimer);
     clearTimeout(this.gpsTimer);
@@ -244,7 +245,8 @@ export class Navigator {
     for (const p of st.prompts) this._say(p);
     this._watchRoad(st, fix);
     if (st.offRoute && !this.simulate) this._reroute(fix);
-    else if (this.strayed) { this.strayed = false; this._hideNotice(); } // back on the road
+    else if (this.strayed) { this._backOnRoad(); this._hideNotice(); }
+    if (this.strayed) this.ctx.map.setReference([[fix.lon, fix.lat], st.snapped]); // a dotted line, straight to their route
     if (st.arrivedNow) this._arrive();
     this._watchOffer(st);
     this._countTraffic(st, fix);
@@ -571,17 +573,22 @@ export class Navigator {
     this._onFix(this.fix);
   }
 
+  _backOnRoad() {
+    this.strayed = false;
+    this.ctx.map.setReference(null);
+  }
+
   async _reroute(fix) {
-    // Without internet there is no new route. That is said once; the old one stays, and goes on as soon as
-    // they are back on it.
+    // Without internet there is no new route. That is said once; the old one stays, with a line to it, and
+    // goes on as soon as they are back on it.
     if (this.ctx.net.offline) {
       if (this.strayed) return;
       this.strayed = true;
-      this._notice(t('No internet, so Disha can’t find a new way. Go back to your route.'), 0);
+      this._notice(t('No internet, so Disha can’t find a new way. The dotted line leads back to your route.'), 0);
       if (this.session.english) this.voice.speak('You have left the route, and there is no internet to find a new one. Go back to your route.');
       return;
     }
-    this.strayed = false;
+    if (this.strayed) this._backOnRoad(); // the internet is there again
     if (this.rerouting || Date.now() - this.lastReroute < CONFIG.nav.rerouteMinGapMs) return;
     this.rerouting = true;
     this.lastReroute = Date.now();
