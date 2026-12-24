@@ -186,3 +186,16 @@ test('world files have full addresses, because the map loads them from a worker'
   for (const id of ['disha-world', 'disha-sea']) assert.match(s.sources[id].tiles[0], /^https?:\/\/[^{}]+\/world\/[a-z]+\/\{z\}\/\{x\}\/\{y\}\.[a-z]+$/);
   assert.equal(s.sources['disha-world'].maxzoom, CONFIG.world.satellite.maxzoom);
 });
+
+test('on the globe names are quieter from far away, and as on the flat map close by', () => {
+  for (const basemap of ['map', 'satellite']) {
+    const flat = byId(buildStyle(base(), { basemap })), globe = byId(buildStyle(base(), { basemap, globe: true }));
+    for (const id of ['label_country_1', 'label_city', 'water_name_point_label']) {
+      const color = globe[id].paint['text-color'];
+      assert.equal(color[0], 'interpolate'); assert.match(color[4], /^rgba\(.*,0\.\d+\)$/, `${id}: see-through`);
+      assert.equal(color.at(-1), flat[id].paint['text-color'], `${id}: the same close by`);
+      assert.equal(globe[id].paint['text-halo-color'].at(-1), flat[id].paint['text-halo-color']);
+    }
+    assert.deepEqual(globe['highway-name-major']?.paint, flat['highway-name-major']?.paint, 'streets are left alone');
+  }
+});

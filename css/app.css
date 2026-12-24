@@ -87,6 +87,9 @@ a:hover { text-decoration: underline; }
 #app { position: fixed; inset: 0; overflow: hidden; --ph: 0px; }
 #map { position: absolute; inset: 0; background: var(--surface-2); }
 #map.in-space { background: #04060b; } /* the globe: what shows until js/planet.js has drawn space */
+/* the dark before the sunrise: MapView._awaitDawn() */
+#map .maplibregl-canvas { transition: opacity 0.45s linear; }
+#map.before-dawn .maplibregl-canvas { opacity: 0; transition: none; }
 /* Dhruv Tara, over the North Pole of the globe: MapView._placeNorthStar() moves it. Its middle is the star. */
 .north-star { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: #fff4dc; background: radial-gradient(circle, rgba(255, 240, 210, 0.26), rgba(255, 236, 200, 0.07) 32%, transparent 58%); }
 .north-star[hidden] { display: none; }

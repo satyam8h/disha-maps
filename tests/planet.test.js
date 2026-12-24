@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { axes, cameraFrom, zoomOf, reach, skyMatrix, swing, between3, northStar, EARTH_FADE, SPACE_FADE, PLANET_ID, PlanetLayer } from '../js/planet.js';
+import { axes, cameraFrom, zoomOf, reach, skyMatrix, swing, along, sunrise, sunriseSpot, between3, northStar, EARTH_FADE, SPACE_FADE, PLANET_ID, PlanetLayer } from '../js/planet.js';
 
 const DEG = Math.PI / 180;
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
@@ -111,4 +111,18 @@ test('Dhruv Tara stands over the North Pole, turns with the map, and is hidden b
   const south = at({ lat: -10 });
   assert.ok(south.foot[1] > 420 + 140 && south.foot[1] < south.y, 'the pole is out of sight: the line goes behind the edge');
   assert.equal(at({ lat: -60 }), null, 'from the far south');
+});
+
+test('the sunrise begins behind Earth, clears its edge, and ends in the best light without a jump', () => {
+  const far = 8, spot = sunriseSpot(150, [206, 420], 412, 840), out = (k) => far * Math.hypot(...sunrise(k, spot, far).slice(0, 2));
+  near(Math.hypot(...spot), 1, 1e-9, 'a direction'); assert.ok(spot[0] < 0 && spot[1] > 0, 'upper left');
+  assert.ok(out(0) < 0.98 && sunrise(0, spot, far)[2] < 0, 'hidden at first'); assert.ok(out(0.3) > 1.0, 'then up');
+  near(angle(sunrise(1, spot, far), [-0.64, 0.46, 0.62].map((v) => v / Math.hypot(0.64, 0.46, 0.62))), 0, 1e-4, 'the best light');
+  for (let k = 0.01; k <= 1; k += 0.01) assert.ok(angle(sunrise(k - 0.01, spot, far), sunrise(k, spot, far)) < 4, `smooth at ${k}`);
+  near(angle(along([1, 0, 0], [0, 1, 0], 0.5), [1, 0, 0]), 45, 1e-9, 'half way');
+});
+
+test('there is only a sunrise where the edge of Earth can be seen', () => {
+  assert.ok(sunriseSpot(250, [206, 430], 412, 840)[0] > -0.72, 'a wide Earth: nearer the top');
+  assert.equal(sunriseSpot(450, [206, 430], 412, 840), null, 'too close');
 });

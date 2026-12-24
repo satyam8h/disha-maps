@@ -151,6 +151,26 @@ for (const [engine, { html }] of Object.entries(ENGINES)) {
     await page.evaluate(() => add({ earth: false }));
   });
 
+  await step(`${engine}: a sunrise, once, and then exactly the usual picture`, async () => {
+    const got = await page.evaluate(async () => {
+      map.removeLayer(P.PLANET_ID); map.jumpTo({ center: [79, 20], zoom: 0.6, bearing: 0, pitch: 0 });
+      const said = [], first = [];
+      await add({ earth: true, dawn: true, onDawn: (s) => { said.push(s); if (s === 'start') setTimeout(() => first.push(planet.sun[2] !== undefined && planet.now.dawn ? 'night' : 'day')); } });
+      await quiet();
+      const after = pixels(), left = [!!planet.dawn, !!planet.programs.dawn];
+      map.removeLayer(P.PLANET_ID); await add({ earth: true }); await quiet();
+      const usual = pixels(), off = after.reduce((n, v, i) => n + Math.abs(v - usual[i]), 0) / after.length;
+      map.removeLayer(P.PLANET_ID); map.jumpTo({ zoom: 5 });
+      const close = []; await add({ earth: true, dawn: true, onDawn: (s) => close.push(s) }); map.jumpTo({ zoom: 2.9 }); map.redraw();
+      const broken = []; map.removeLayer(P.PLANET_ID); await Promise.race([add({ earth: true, base: '/not-there/', dawn: true, onDawn: (s) => broken.push(s) }), new Promise((r) => setTimeout(r, 1500))]);
+      map.removeLayer(P.PLANET_ID); map.jumpTo({ zoom: 0.6 }); await add({ earth: false });
+      return { said, first, left, off, close, broken };
+    });
+    assert.deepEqual([got.said, got.first, got.left], [['start', 'light'], ['night'], [false, false]]);
+    assert.ok(got.off < 0.2, `the usual picture: ${got.off}`);
+    assert.deepEqual([got.close, got.broken], [['none'], ['none']], 'none close by, nor without pictures, and it says so');
+  });
+
   await step(`${engine}: comes back after the phone threw the drawing away`, async () => {
     const ok = await page.evaluate(async () => {
       map.once('style.load', () => add({ earth: true })); // as MapView does

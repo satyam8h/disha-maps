@@ -11,6 +11,9 @@
 // the ground under your finger before it swings back to its best side. Dhruv Tara, the Pole Star, stands
 // over the North Pole; the layer only says where, and MapView puts the star there.
 //
+// When Disha opens on the whole globe, the sun comes up over its edge first (see _dawn). That has a shader of
+// its own, with the sun in the picture, which is thrown away afterwards: it costs nothing the rest of the time.
+//
 // The layer is loaded when the globe is first switched on, and so are its pictures (globe/README.md).
 // Lengths are in Earth radii. The world's axes are the map engine's: y is the North Pole, z is 0° 0°.
 
@@ -33,6 +36,11 @@ const TRAIL_MS = 105, TRAIL_MAX = 64;
 const JUMP = 30;
 /** Dhruv Tara stands this far from the middle of Earth, straight over the North Pole, and leaves on the way in. */
 const STAR_AT = 1.165, STAR_FADE = [3.2, 3.8];
+
+/** The sunrise: how long it takes, and from which part of it on the light is good enough to go on (names, a flight). */
+const DAWN_MS = 3000, DAWN_ENOUGH = 0.74;
+/** Names step back when the ground runs faster than this under the screen, and return below the second (pixels). */
+const FAST = [20, 7];
 
 const AIR = 0.0020; // how fast the air thins out: 1.6 times thicker than life, so it shows on a phone
 const SHARP = ['relief', 'day', 'clouds', 'lights'];
@@ -93,10 +101,14 @@ void main(){float x=q.x-clamp(q.x,0.,L),d2=(x*x+q.y*q.y)/(rr*rr),g=exp(-d2*1.9)+
  if(L>1.){float b;vec3 pc;g*=mix(1.,.12,clamp(q.x/L,0.,1.))*(1.-inside(missBy(normalize(vec3((gl_FragCoord.xy-uC)/uF,-1.)),b,pc)));} // a trail may start behind Earth
  o=vec4(col*g*uShow,0);}`;
 
-const FS_EARTH = `${COMMON}
+// dawn: with the sun itself, just behind the edge of Earth, and thicker air while it is there
+const earthShader = (dawn) => `${COMMON}
 uniform mat3 uR;uniform vec3 uS;uniform float uShow,uEarth,uClouds,uDetail;uniform vec4 uBias;
 uniform sampler2D tDay,tClouds,tLights,tRelief;out vec4 o;
-const float H=${AIR.toFixed(4)},K=${Math.sqrt(2 * AIR / Math.PI).toFixed(6)};               // K: 1 / (how much more air lies along the horizon than straight up)
+${dawn ? `uniform vec2 uAir;uniform vec3 uSunlight;uniform float uSeen,uNight;
+#define H uAir.x
+#define K uAir.y
+` : `const float H=${AIR.toFixed(4)},K=${Math.sqrt(2 * AIR / Math.PI).toFixed(6)};`}               // K: 1 / (how much more air lies along the horizon than straight up)
 const vec3 TR=vec3(.046,.108,.265),OZ=vec3(.020,.044,.004);const float TM=.022;  // what clear air, ozone and dust take out of red, green and blue
 float chap(float m){return m>=0.?1./(m+K):2./K*exp(min(m*m/(2.*H),9.))-1./(K-m);} // amount of air on a slanting path
 vec3 sunAt(float m,float dens){return exp(-(TR*1.1+OZ+TM)*max(chap(m)*dens-.9,-.05));}
@@ -105,7 +117,8 @@ vec2 toUv(vec3 w){return vec2(atan(w.x,w.z)/6.2831853+.5,.5-asin(clamp(w.y,-1.,1
 vec3 film(vec3 x){x*=1.8748;float m=max(x.r,max(x.g,x.b)),s=.60;if(m>s){float n=s+(1.-s)*(1.-exp(-(m-s)/(1.-s)));x*=n/m;x=mix(x,vec3(n),clamp((m-n)*.30,0.,.6));}return pow(x,vec3(1./2.2));}
 void main(){
  vec3 rd=normalize(vec3((gl_FragCoord.xy-uC)/uF,-1.)),pc;float b,rho=missBy(rd,b,pc),edge=inside(rho),cs=dot(rd,uS),ph=.75*(1.+cs*cs);
- // where the line of sight meets the ground (worked out for every pixel, so the picture slopes are right)
+${dawn ? ` float ang=acos(clamp(cs,-1.,1.));vec3 glare=uSeen*(uSunlight*.00011/(ang*ang+.00007)*exp(-ang*7.)+vec3(1.,.66,.36)*.034*exp(-ang*34.)+vec3(1.,.74,.54)*.0022*exp(-ang*12.));
+` : ''} // where the line of sight meets the ground (worked out for every pixel, so the picture slopes are right)
  float back=-b-sqrt(max(0.,1.-rho*rho));vec3 P=normalize(uO+rd*back),W=uR*P;vec2 uv=toUv(W),dx=dFdx(uv),dy=dFdy(uv);dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
  vec4 sky=vec4(0),ground=vec4(0);
  if(edge<1.){ // past the planet, through the air
@@ -116,7 +129,11 @@ void main(){
    c+=(vec3(.30,.46,.44)*.0018*exp(-pow((h-.0100)/.0050,2.))+vec3(.05,.10,.22)*.026*dn)*(1.-clamp(acc.g*1.6,0.,1.));}
   float mt=dot(pc,uS)/length(pc);c*=mix(.60,1.,smoothstep(-.05,.45,mt));
   c+=vec3(.45,.62,1.)*(exp(-h*80.)*.0080+exp(-h*16.)*.0016)*smoothstep(-.25,.55,mt); // the faint bloom any lens, or eye, adds to a bright edge
-  c=film(c);sky=vec4(c,clamp(max(c.r,max(c.g,c.b))*1.25,0.,1.));
+${dawn ? `  // the low sun lights up the air next to it, gold close to the ground; then its own bright disc and the glare around it
+  float arc=uSeen*exp((dot(normalize(pc.xy+1e-5),normalize(uS.xy+1e-5))-1.)*11.);
+  c+=(vec3(1.,.52,.20)*exp(-h*170.)*.62+vec3(1.,.76,.56)*exp(-h*60.)*.12)*arc;
+  c+=uSunlight*smoothstep(.0098,.0068,ang)*9.*uSeen*exp(-(TR+OZ+TM)*2./K*exp(-h/H))+glare;
+` : ''}  c=film(c);sky=vec4(c,clamp(max(c.r,max(c.g,c.b))*1.25,0.,1.));
  }
  if(edge>0.){
   float nv=max(-dot(P,rd),0.),mu=dot(P,uS),up=max(mu,0.),rise=mix(.30,1.,smoothstep(-.06,.50,mu));
@@ -124,7 +141,7 @@ void main(){
   float Cs=chap(mu),Cv=chap(nv),share=Cv/(Cs+Cv);
   vec3 air=(1.-exp(-TR*(Cv+min(Cs,4.5))))*share*rise*mix(.44,1.,pow(1.-nv,1.4))*ph*vec3(.335,.345,.36)+(1.-exp(-.055*(Cs+Cv)))*share*rise*vec3(.056,.061,.072)
    +vec3(.00030,.00072,.00220)*(.75+1.6*pow(1.-nv,2.))*(1.-smoothstep(-.12,.45,mu)); // the night is a deep blue, not a hole
-  float haze=.62*pow(1.-nv,3.);ground=vec4(film(air),1.)*haze;                        // over the ordinary map only the edge is hazy
+  float haze=.62*pow(1.-nv,3.);ground=vec4(film(air),1.)*haze;${dawn ? 'float nt=uNight*(1.-smoothstep(-.38,.62,mu))*(1.-haze);ground+=vec4(vec3(.010,.016,.032),1.)*nt;' : ''}                        // over the ordinary map only the edge is hazy
   if(uEarth>0.){
    vec3 Sw=uR*uS,E=normalize(vec3(W.z,0.,-W.x)+1e-6),N=cross(W,E),al=pow(textureGrad(tDay,uv,dx*uBias.x,dy*uBias.x).rgb,vec3(2.2)),re=textureGrad(tRelief,uv,dx*uBias.w,dy*uBias.w).rgb;
    // ground colours as cameras in space record them: muted land, and a dark sea that gets its blue from the air
@@ -149,7 +166,7 @@ void main(){
     c+=(vec3(1.,.77,.46)*pow(L0,1.7)*1.45+vec3(1.,.56,.26)*(L1*L1*.95+L1*.070))*smoothstep(.05,-.17,mu)*(.35+.65*nv);}
    // clouds stand above most of the dust, so only they catch the last warm light
    vec3 Tc=sunAt(mu,.50);c=mix(c,vec3(.80,.805,.81)*mix(.70,1.06,smoothstep(.05,.95,cl))*((Tc*pow(up,.78)*cr+skyl)*mix(.62,1.,smoothstep(-.05,.35,mu))+night*1.25)+Tc*vec3(1.,.66,.48)*.016*exp(-mu*mu/.0070),(1.-exp(-2.6*cl*cl-.55*cl))*uClouds);
-   c=film(c*exp(-(TR*.42+OZ*.4+TM)*max(Cv-.5,0.))+air);
+   c=film(c*exp(-(TR*.42+OZ*.4+TM)*max(Cv-.5,0.))+air${dawn ? '+glare*.7' : ''});
    ground=mix(ground,vec4(c,1.),uEarth);
   }
  }
@@ -219,6 +236,32 @@ export function swing(a, b, share, most = 180) {
   return unit(a.map((x, i) => x * from + b[i] * on));
 }
 
+/** From direction a to b, a share of the way. */
+export function along(a, b, share) {
+  const o = between(a, b) * DEG, s = Math.sin(o);
+  return s < 1e-6 ? b : unit(a.map((x, i) => (Math.sin((1 - share) * o) * x + Math.sin(share * o) * b[i]) / s));
+}
+
+/**
+ * Where the sun stands during the sunrise, as seen by the camera: hidden behind the edge of Earth, then up in
+ * the gap between two mountains of air, then round to where the light is best.
+ * @param k 0 to 1; from: where on the edge it comes up (right, up); distance: from the middle of Earth
+ */
+export function sunrise(k, from, distance) {
+  const up = smooth([0, 0.36], k), side = (0.962 + 0.066 * up) / distance;
+  const low = [from[0] * side, from[1] * side, -Math.sqrt(1 - side * side)], t = clamp01((k - 0.27) / 0.73) ** 0.85;
+  return along(low, unit(LIGHT), t * t * (3 - 2 * t));
+}
+
+/** Where on the edge of Earth the sun can come up in sight: upper left, or nearer the top when Earth is wide.
+ *  @returns null if the edge is off the screen there */
+export function sunriseSpot(radius, [x, y], width, height) {
+  const left = Math.min(0.72, (x - width * 0.08) / radius);
+  if (!(left > 0)) return null;
+  const up = Math.sqrt(1 - left * left);
+  return y + up * radius < height * 0.86 ? [-left, up] : null;
+}
+
 /** The camera's three directions a share of the way from one position to another. */
 export function between3(a, b, share) {
   const mix = (i) => a[i].map((x, k) => x + (b[i][k] - x) * share);
@@ -255,10 +298,14 @@ export class PlanetLayer {
    * @param earth draw Earth itself too, not only the sky around the map (the satellite look)
    * @param onNorth told in every picture where Dhruv Tara is, in CSS pixels from the top left:
    *   { x, y, foot: [x, y], show: 0 to 1 }, or null when it cannot be seen
+   * @param dawn begin with a sunrise, if the view allows it
+   * @param onDawn told 'start' (or 'none': there will be no sunrise), then 'light' when there is enough of it, or
+   *   'touched' instead if somebody took hold of the globe before
+   * @param onRush told true when the globe starts to turn fast, and false when it no longer does
    */
-  constructor({ earth = false, base = 'globe/', onNorth = () => {} } = {}) {
+  constructor({ earth = false, base = 'globe/', onNorth = () => {}, dawn = false, onDawn = () => {}, onRush = () => {} } = {}) {
     this.calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; // then nothing trails behind
-    Object.assign(this, { onNorth, id: PLANET_ID, type: 'custom', renderingMode: '2d', earth, base, covers: false, step: 0 });
+    Object.assign(this, { onNorth, onDawn, onRush, rush: false, dawn: dawn && !this.calm ? { k: 0 } : null, id: PLANET_ID, type: 'custom', renderingMode: '2d', earth, base, covers: false, step: 0 });
     this.bias = { day: 1, clouds: 1, lights: 1, relief: 1 };
   }
 
@@ -299,19 +346,21 @@ export class PlanetLayer {
   setEarth(on) {
     if (this.earth === on) return;
     this.earth = on;
+    if (this.dawn?.from) this._sunIsUp(); // another look, chosen in the middle of the sunrise
     this._loadSharp();
     this.map?.triggerRepaint();
   }
 
   _begin(gl) {
     Object.assign(this, { gl, tex: {}, programs: {}, waiting: [], first: null, plates: {}, ready: false, failed: false, sharp: false, detail: 1, last: 0 });
-    if (!gl.texStorage2D) { this.failed = true; return; } // needs WebGL 2
+    if (!gl.texStorage2D) { this.failed = true; this._noDawn(); return; } // needs WebGL 2
     this.compiled = gl.getExtension('KHR_parallel_shader_compile');
     this.blur = gl.getExtension('EXT_texture_filter_anisotropic');
-    this.programs = { space: this._program(VS_FULL, FS_SPACE), copy: this._program(VS_FULL, FS_COPY), paste: this._program(VS_FULL, FS_PASTE), star: this._program(VS_STAR, FS_STAR), earth: this._program(VS_FULL, FS_EARTH) };
+    this.programs = { space: this._program(VS_FULL, FS_SPACE), copy: this._program(VS_FULL, FS_COPY), paste: this._program(VS_FULL, FS_PASTE), star: this._program(VS_STAR, FS_STAR), earth: this._program(VS_FULL, earthShader(false)) };
+    if (this.dawn) this.programs.dawn = this._program(VS_FULL, earthShader(true));
     this.vao = gl.createVertexArray();
     this.stars = gl.createBuffer();
-    this._loadFirst().catch((e) => { console.warn('No planet:', e); });
+    this._loadFirst().catch((e) => { console.warn('No planet:', e); this._noDawn(); });
   }
 
   _program(vertex, fragment) {
@@ -416,24 +465,70 @@ export class PlanetLayer {
     try {
       if (!this.ready) { if (!this.first) return; if (!this._linked()) { this.map.triggerRepaint(); return; } this._start(); }
       const moving = this.map.isMoving(), next = this.waiting[0];
-      if (next && (!moving || performance.now() - next.since > WAIT_MS)) { this.waiting.shift(); this._upload(next); if (this.waiting.length) this.map.triggerRepaint(); }
+      if (next && !this.dawn?.from && (!moving || performance.now() - next.since > WAIT_MS)) { this.waiting.shift(); this._upload(next); if (this.waiting.length) this.map.triggerRepaint(); }
       this._settle(moving);
       this._look(gl, args.defaultProjectionData.mainMatrix);
-    } catch (e) { console.warn('No planet:', e); this.failed = true; this.now = null; this.covers = false; }
+    } catch (e) { console.warn('No planet:', e); this.failed = true; this.now = null; this.covers = false; this._noDawn(); }
   }
 
   /** The globe is not to be seen: forget how it moved, and put Dhruv Tara away. */
-  _rest() { this.past = this.sun = null; this.onNorth(null); }
+  _rest() { this.past = this.sun = null; this.onNorth(null); this._hurry(0); if (this.dawn?.from) this._sunIsUp(); }
+
+  /** @param pixels how far the ground moved under the screen in the last moment */
+  _hurry(pixels) {
+    const fast = pixels > FAST[this.rush ? 1 : 0];
+    if (fast !== this.rush) { this.rush = fast; this.onRush(fast); }
+  }
+
+  get held() { return ['dragPan', 'dragRotate', 'touchZoomRotate'].some((k) => this.map?.[k]?.isActive?.()); }
 
   /** What stays behind while the globe turns: the stars for a moment, the light for longer. */
   _lag(cam, sun) {
     const jump = !this.past || !this.sun || this.calm || turned(this.before, cam) > JUMP;
     this.before = cam;
-    if (jump) { this.past = cam; this.sun = sun; return; }
-    const { map, dt } = this, held = ['dragPan', 'dragRotate', 'touchZoomRotate'].some((k) => map[k]?.isActive?.());
+    if (jump) { this.past = cam; this.sun = sun; this._hurry(0); return; }
+    const { map, dt } = this, { held } = this;
     this.past = turned(this.past, cam) < 0.02 ? cam : between3(this.past, cam, 1 - Math.exp(-dt / TRAIL_MS));
     this.sun = swing(this.sun, sun, 1 - Math.exp(-dt / (held ? LIGHT_HELD_MS : LIGHT_FREE_MS)), LIGHT_LAG);
     if (this.past !== cam || (this.sun !== sun && !held)) map.triggerRepaint();
+  }
+
+  // ---- the sunrise ----
+
+  _noDawn() { if (this.dawn) { this.dawn = null; this.onDawn('none'); } }
+
+  _sunIsUp() {
+    const { enough } = this.dawn, { gl, programs } = this;
+    this.dawn = null;
+    if (!enough) this.onDawn('light');
+    if (programs.dawn && !gl.isContextLost()) gl.deleteProgram(programs.dawn.program);
+    delete programs.dawn;
+    this.map?.triggerRepaint();
+  }
+
+  /** One picture of the sunrise. It follows the clock, not the pictures, so a slow phone does not make it longer.
+   *  Whoever touches the globe does not have to wait for it. */
+  _dawn(cam) {
+    const { now, dawn } = this, distance = Math.hypot(...cam.at);
+    if (!dawn.from) {
+      dawn.from = now.round && now.far > 1 ? sunriseSpot(now.round, now.middle, now.width, now.height) : null;
+      if (!dawn.from) { this._noDawn(); return; }
+      this.onDawn('start');
+    }
+    const t = performance.now(), { held } = this;
+    dawn.k += Math.min(120, t - (dawn.last || t)) / DAWN_MS * (dawn.touched ? 4 : 1);
+    dawn.last = t;
+    if (held && !dawn.touched) { dawn.touched = true; if (!dawn.enough) { dawn.enough = true; this.onDawn('touched'); } }
+    if (dawn.k >= DAWN_ENOUGH && !dawn.enough) { dawn.enough = true; this.onDawn('light'); }
+    const at = sunrise(Math.min(1, dawn.k), dawn.from, distance), out = distance * Math.sqrt(1 - at[2] ** 2);
+    this.sun = [0, 1, 2].map((i) => at.reduce((sum, v, k) => sum + v * cam.axes[k][i], 0));
+    if (dawn.k >= 1) { this._sunIsUp(); return; }
+    // how much of its disc clears the edge; and it no longer counts once it has left the picture
+    const seen = at[2] < 0 ? clamp01((out - 0.965) / 0.06) * (1 - smooth([1.25, 3.2], out)) : 0, low = clamp01((1.09 - out) / 0.10), air = AIR + (0.0046 - AIR) * seen;
+    now.sun = at;
+    now.dawn = { uAir: [air, Math.sqrt(2 * air / Math.PI)], uSunlight: [1, 0.95 - 0.22 * low, 0.87 - 0.37 * low], uSeen: seen, uNight: this.earth ? 0 : 0.93 * (1 - smooth([0.55, 1], dawn.k)) };
+    now.starlight = 1 - 0.45 * seen;
+    this.map.triggerRepaint();
   }
 
   /** Cloud shadows rest while the map moves, and a new picture comes into focus. */
@@ -461,9 +556,11 @@ export class PlanetLayer {
       lens: f * 0.7, // the sky is drawn a little wider than life, so more of it fits
       round: Math.hypot(cam.at[0], cam.at[1]) < 1e-3 ? f / Math.sqrt(Math.max(dot(cam.at, cam.at) - 1, 1e-6)) : 0, // radius of the disc, if you look straight down
     };
+    if (this.dawn) this._dawn(cam);
+    this._hurry(earth || !this.earth ? between(this.past[2], cam.axes[2]) * DEG * cam.radius * (1 - smooth(EARTH_FADE, zoom)) : 0);
     this._north(cam, zoom);
     if (far > 0.98) this._space(gl);
-    this.now.small = earth && this.map.isMoving() && this.step ? STEPS[this.step] : 0;
+    this.now.small = earth && !this.now.dawn && this.map.isMoving() && this.step ? STEPS[this.step] : 0;
     if (this.now.small) {
       const { w, h } = this._plate(gl, 'earth', this.now.small, gl.RGBA8);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -473,7 +570,7 @@ export class PlanetLayer {
   }
 
   _north(cam, zoom) {
-    const { now } = this, show = 1 - smooth(STAR_FADE, zoom), star = show && northStar(cam, now.f, now.middle), k = this.map.getCanvas().clientWidth / now.width;
+    const { now } = this, show = (1 - smooth(STAR_FADE, zoom)) * (this.dawn ? smooth([DAWN_ENOUGH - 0.15, 1], this.dawn.k) : 1), star = show && northStar(cam, now.f, now.middle), k = this.map.getCanvas().clientWidth / now.width;
     const px = ([x, y]) => [x * k, (now.height - y) * k];
     if (!star) { this.onNorth(null); return; }
     const [x, y] = px([star.x, star.y]);
@@ -525,11 +622,11 @@ export class PlanetLayer {
 
   /** Earth and the air around it, at a share k of full size. */
   _earth(gl, k, uV) {
-    const { now, tex, bias } = this;
-    this._use('earth', { uC: now.middle.map((v) => v * k), uF: now.f * k, uV, uR: now.turn, uS: now.sun, uEarth: now.earth, uClouds: now.clouds, uDetail: this.detail, uBias: [bias.day, bias.clouds * 1.5, bias.lights, bias.relief] });
-    ['tDay:day', 'tClouds:clouds', 'tLights:lights', 'tRelief:relief'].forEach((s, i) => { const [uniform, name] = s.split(':'); this._texture(i, uniform, tex[name].texture, 'earth'); });
+    const { now, tex, bias } = this, shader = now.dawn ? 'dawn' : 'earth';
+    this._use(shader, { ...now.dawn, uC: now.middle.map((v) => v * k), uF: now.f * k, uV, uR: now.turn, uS: now.sun, uEarth: now.earth, uClouds: now.clouds, uDetail: this.detail, uBias: [bias.day, bias.clouds * 1.5, bias.lights, bias.relief] });
+    ['tDay:day', 'tClouds:clouds', 'tLights:lights', 'tRelief:relief'].forEach((s, i) => { const [uniform, name] = s.split(':'); this._texture(i, uniform, tex[name].texture, shader); });
     // nothing is drawn far from the planet, so leave those pixels alone
-    const box = now.round * 1.36 * k;
+    const box = now.dawn ? 0 : now.round * 1.36 * k; // the glare of the sun goes further
     if (box) { gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.floor(now.middle[0] * k - box), Math.floor(now.middle[1] * k - box), Math.ceil(box * 2), Math.ceil(box * 2)); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
@@ -544,7 +641,7 @@ export class PlanetLayer {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this._use('copy'); this._texture(0, 'tSpace', plates.space.texture, 'copy'); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.blendFunc(gl.ONE, gl.ONE);
-      this._use('star', { uDpr: now.width / this.map.getCanvas().clientWidth });
+      this._use('star', { uShow: now.show * (now.starlight ?? 1), uDpr: now.width / this.map.getCanvas().clientWidth });
       gl.bindVertexArray(this.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count); gl.bindVertexArray(null);
     }
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

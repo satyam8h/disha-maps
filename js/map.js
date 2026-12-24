@@ -8,7 +8,7 @@
 
 import { CONFIG } from './config.js';
 import { getJSON } from './net.js';
-import { buildStyle, changeLayers, restHidden, labelAnchor, FALLBACK_STYLE } from './mapstyle.js';
+import { buildStyle, changeLayers, restHidden, labelAnchor, QUIET_LABELS, FALLBACK_STYLE } from './mapstyle.js';
 import { GROUP_COLORS, KINDS, OMT_CLASS_TO_KIND, kindInfo, labelFor, poiImages } from './kinds.js';
 import { makeBadge, makeRouteArrow, icon } from './ui/icons.js';
 import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, snapToRoute, pointAlong, sliceLine, fitCamera } from './geo.js';
@@ -23,6 +23,8 @@ import { loadPerf, savePerf, pixelRatioFor, shouldDegrade, FrameSampler, FpsOver
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const RETRY_MS = 2000; // first wait before asking again for a tile that failed; it doubles from there
 const RETRY_MAX_MS = 60000;
+const DAWN_ZOOM = 2.3; // Disha opens with a sunrise on a view from at least this far away
+const DAWN_WAIT_MS = 2500; // the dark before it lasts no longer than this, whatever the connection
 const FLIGHT_MS = 1400; // a far flight takes at least this long: time to load where it is going
 const FROZEN_MS = 1500; // the longest the old look stays while the new one is prepared
 const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus'];
@@ -53,7 +55,7 @@ function webglVersion() {
 const NORTH_STAR = '<i></i><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0-17 .9-.9 0 0-.9-.9ZM0 17-.9.9 0 0 .9.9ZM-13 0-.9-.9 0 0-.9.9ZM13 0 .9.9 0 0 .9-.9Z"/><circle r="2.3"/></svg>';
 
 export class MapView extends Emitter {
-  /** @param opts { style: {...style options}, getInsets: () => ({top,right,bottom,left}), center, zoom } */
+  /** @param opts { style: {...style options}, getInsets: () => ({top,right,bottom,left}), center, zoom, dawn: begin with a sunrise if the view is of the whole globe } */
   static async create(container, opts = {}) {
     const ml = await window.__ml;
     const view = new MapView(ml, container, opts);
@@ -68,7 +70,7 @@ export class MapView extends Emitter {
     this.container = container;
     this.opts = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, terrain3d: false, rail: false, traffic: false, globe: false, ...(opts.style || {}) };
     this.getInsets = opts.getInsets || (() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
-    this.start = { center: opts.center || [78.96, 22.59], zoom: opts.zoom ?? 4.4 };
+    this.start = { center: opts.center || [78.96, 22.59], zoom: opts.zoom ?? 4.4, dawn: !!opts.dawn };
     this.units = opts.units || 'metric';
     this.data = {};            // overlay source id -> latest GeoJSON
     this.routes = [];          // routes on the map
@@ -154,6 +156,7 @@ export class MapView extends Emitter {
     }
     this.map = map;
     this.canvas = map.getCanvasContainer();
+    this._awaitDawn();
     // Disha's map has no sky. MapLibre 6 would still paint a transparent one over the whole screen in
     // every frame, which costs time and shows nothing.
     const paint = map.painter?.drawFunctions;
@@ -301,6 +304,8 @@ export class MapView extends Emitter {
     this._ensureImages();
     this._addOverlays();
     this._applyPlanet();
+    this.hushed = 1; // a new style shows all names
+    this._hushNames();
     restHidden(this.map);
     this._applyTerrain();
     this._renderAll();
@@ -404,9 +409,49 @@ export class MapView extends Emitter {
       const earth = this.opts.basemap === 'satellite';
       if (this.planet && this.map.getLayer(PLANET_ID)) { this.planet.setEarth(earth); return; }
       this.planet?.letGo(); // one from before the map started afresh
-      this.planet = new PlanetLayer({ earth, onNorth: (at) => this._placeNorthStar(at) });
+      this.planet = new PlanetLayer({
+        earth, dawn: !!this.dawnDue,
+        onNorth: (at) => this._placeNorthStar(at), onDawn: (stage) => this.dawnDue?.(stage), onRush: (fast) => this._hushNames(fast),
+      });
       this.map.addLayer(this.planet, 'd-acc-fill'); // under everything Disha draws on the map, and the names
-    } catch (e) { console.warn(e); this.planet = null; }
+    } catch (e) { console.warn(e); this.planet = null; this.dawnDue?.('none'); }
+  }
+
+  /**
+   * Opening on the whole globe: nothing but dark space until the planet can be drawn, and then the sun comes up.
+   * Everything else on the screen works meanwhile. `this.risen` says when the light is there: 'light', 'none' if
+   * there was no sunrise, or 'touched' if somebody took hold of the globe during it.
+   */
+  _awaitDawn() {
+    this.risen = Promise.resolve('none');
+    if (!this.start.dawn || !this.opts.globe || this.plain || this.degraded || this.start.zoom > DAWN_ZOOM || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const { classList } = this.container;
+    classList.add('before-dawn');
+    this._hushNames(true);
+    this.risen = new Promise((resolve) => {
+      const late = setTimeout(() => { this.planet?._noDawn(); this.dawnDue?.('none'); }, DAWN_WAIT_MS);
+      this.dawnDue = (stage) => {
+        clearTimeout(late);
+        classList.remove('before-dawn');
+        if (stage === 'start') return;
+        this.dawnDue = null;
+        this._hushNames(false);
+        resolve(stage);
+      };
+    });
+  }
+
+  /** The names on the globe step back while it turns fast, so that you see Earth and not a swarm of words. */
+  _hushNames(quiet) {
+    if (quiet !== undefined) this.hush = quiet;
+    if (!this.styleReady) return; // done as soon as it is: _onStyleLoad()
+    const to = this.hush ? (this.dawnDue ? 0 : 0.18) : 1;
+    if (to === (this.hushed ?? 1)) return;
+    this.hushed = to;
+    for (const id of this._existing(QUIET_LABELS)) {
+      this.map.setPaintProperty(id, 'text-opacity-transition', { duration: to === 1 ? 420 : 160, delay: 0 }, { validate: false });
+      this.map.setPaintProperty(id, 'text-opacity', to, { validate: false });
+    }
   }
 
   /** Dhruv Tara over the North Pole of the globe. A tap on it turns north up.
@@ -542,7 +587,16 @@ export class MapView extends Emitter {
     if (bearing !== undefined) opts.bearing = bearing;
     if (pitch !== undefined) opts.pitch = pitch;
     const far = haversine(map.getCenter().lat, map.getCenter().lng, lat, lon) > 40000 || Math.abs(z - cur) > 4;
-    if (far && duration > 0) { map.flyTo({ ...opts, duration: Math.max(duration, FLIGHT_MS), curve: 1.5 }); this._loadAhead(opts); } else map.easeTo(opts);
+    if (far && duration > 0) { map.flyTo({ ...opts, duration: Math.max(duration, FLIGHT_MS), curve: 1.5, ...this._fromSpace([lon, lat], z) }); this._loadAhead(opts); } else map.easeTo(opts);
+  }
+
+  /** From space, Earth first turns to the place and then comes closer. That takes a moment more: longer the further
+   *  it has to turn. @returns how to fly, or null for any other flight */
+  _fromSpace([lon, lat], zoom) {
+    const from = this.map.getZoom(), at = this.map.getCenter();
+    if (!this.planet?.now || from > 3.2 || zoom - from < 3) return null;
+    // more time for the turn, which is the first part of the way, and a soft landing
+    return { duration: 2400 + 1500 * haversine(at.lat, at.lng, lat, lon) / 20015000, curve: 1.5, easing: (t) => 1 - (1 - t * t) ** 1.6 };
   }
 
   /** While the camera is on its way, already load the place it will stop at. */
@@ -564,7 +618,8 @@ export class MapView extends Emitter {
     const pad = padding || this.padding({ top: 24, bottom: 24, left: 24, right: 24 });
     const bearing = this.map.getBearing();
     const cam = fitCamera(b, { width: this.container.clientWidth, height: this.container.clientHeight, padding: pad, bearing, maxZoom });
-    this.map.easeTo({ center: cam.center, zoom: cam.zoom, padding: pad, bearing, pitch: this.map.getPitch(), duration });
+    const view = { center: cam.center, zoom: cam.zoom, padding: pad, bearing, pitch: this.map.getPitch() }, flight = duration > 0 && this._fromSpace(cam.center, cam.zoom);
+    if (flight) this.map.flyTo({ ...view, ...flight }); else this.map.easeTo({ ...view, duration });
     if (duration > 0) this._loadAhead({ center: cam.center, zoom: cam.zoom, padding: pad });
   }
 

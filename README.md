@@ -11,7 +11,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Map**
 - Vector map (OpenFreeMap / OpenMapTiles) with light and dark themes, automatic or manual
 - Satellite imagery, terrain shading, 3D terrain, 3D buildings, railway lines
-- Globe view: Earth in space, with the real stars, a thin edge of air, clouds and city lights, in natural light. Zooming in, it fades into the satellite map. Turn it, and the stars leave short trails while the light stays behind for a moment. Dhruv Tara, the Pole Star, stands over the North Pole: tap it to turn north up
+- Globe view: Earth in space, with the real stars, a thin edge of air, clouds and city lights, in natural light. Zooming in, it fades into the satellite map. Turn it, and the stars leave short trails while the light stays behind for a moment. Dhruv Tara, the Pole Star, stands over the North Pole: tap it to turn north up. When Disha opens on the whole globe, the sun comes up over its edge first (touch it to skip that), and then Earth turns to where you are, if Disha would go there anyway. Names are quieter from far away, and step back while the globe turns fast
 - The map, satellite and the globe go from coarse to sharp, so moving into a new place shows a simpler or blurred map first and never empty squares. The end of a long flight loads while it is in the air. A small picture of the world comes with the app, so the globe also shows with no connection, once the app has been opened twice
 - Live traffic colours on the roads (TomTom), from Map layers: green is moving, orange is slow, red is jammed. Off until you turn it on, shown from city zoom, and loaded afresh every 2 minutes while Disha is on screen
 - Tilt, rotate, compass, scale bar, zoom buttons on desktop
@@ -287,7 +287,7 @@ node tests/engine/tiles.mjs  # the same needs, plus both engines: from the CDN, 
 
 Run it first when changing the MapLibre version. It uses plain coloured tiles from no server, and checks what is drawn on the flat map and on the globe, for pictures (satellite) and for shapes and labels (the normal map): coarse tiles while sharp ones load, only the sharp ones after, no blur over places already seen, no double labels, the end of a flight loaded early and nothing on the way, and recovery after a lost connection.
 
-`js/planet.js`, the planet of the globe view, is tested the same way (`node tests/engine/planet.mjs`): that it lies exactly on the map from any side, fades into it, leaves the map's own drawing untouched, comes back after the phone threw the drawing away, steps down on a slow phone, that stars and light come to rest after a turn, where Dhruv Tara is, and that the map stays if its pictures can't be had.
+`js/planet.js`, the planet of the globe view, is tested the same way (`node tests/engine/planet.mjs`): that it lies exactly on the map from any side, fades into it, leaves the map's own drawing untouched, comes back after the phone threw the drawing away, steps down on a slow phone, that stars and light come to rest after a turn, where Dhruv Tara is, that the sunrise plays once and leaves nothing behind, and that the map stays if its pictures can't be had.
 
 ## Adding or fixing a language
 

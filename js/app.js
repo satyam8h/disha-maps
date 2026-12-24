@@ -124,6 +124,7 @@ export async function initApp() {
       getInsets: () => ctx.insets(),
       center: startView.center,
       zoom: startView.zoom,
+      dawn: !Object.keys(parseLinkParams(location.search)).length, // a link has somewhere to go
       units: settings0.units,
     });
   } catch (e) {
@@ -554,11 +555,13 @@ export async function initApp() {
     ? t('Location is off for Disha. Turn it on in your phone’s Settings, under Apps, Disha, Permissions.')
     : t('Location is blocked for this site. Allow it in your browser’s site settings.'));
 
-  /** Take the map to the person's position and start following. silent: say nothing if it fails. */
-  async function goToMe({ silent = false, zoom = 15.5 } = {}) {
+  /** Take the map to the person's position and start following. silent: say nothing if it fails. after: wait
+   *  for this first, and stay where we are if it says that the person already took hold of the map. */
+  async function goToMe({ silent = false, zoom = 15.5, after } = {}) {
     try {
       const fix = await ctx.loc.once({ maxAgeMs: 8000 });
       ctx.loc.watch({ high: false });
+      if (await after === 'touched') { showMe(fix); return false; }
       locMode = 'track';
       paintLocate();
       showMe(fix);
@@ -631,7 +634,7 @@ export async function initApp() {
   // Open where the person is, not over the whole country: straight there if location is already
   // allowed, otherwise a one-time card offering it (shown in the Explore panel).
   const plan = startPlan({ permission, lastView: getLastView(), hadLink: linked, dismissed: getJSON('locask', false) === true });
-  if (plan === 'locate') goToMe({ silent: true, zoom: 15 });
+  if (plan === 'locate') goToMe({ silent: true, zoom: 15, after: map.risen }); // after the sunrise, if there is one, Earth turns to you
   else if (plan === 'ask') { ctx.locAsk = true; ctx.router.refresh(); }
   ctx.dismissLocAsk = (remember = true) => {
     ctx.locAsk = false;

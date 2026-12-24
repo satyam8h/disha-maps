@@ -100,6 +100,26 @@ function setLang(layer, lang) {
     : ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
 }
 
+/** The names that show on the globe from far away. */
+export const QUIET_LABELS = ['label_country_1', 'label_country_2', 'label_country_3', 'label_state', 'label_city', 'label_city_capital', 'water_name_point_label', 'water_name_line_label'];
+
+/**
+ * On the globe, from far away, names are quieter: a little see-through, with a soft shadow instead of a hard
+ * outline, and with room around them, so there are fewer. Coming closer they are as on the flat map.
+ */
+function quietName(layer, sat) {
+  const { paint, layout } = layer, water = /^water_name/.test(layer.id);
+  const soft = (color, share) => { const c = parseColor(color); return c ? `rgba(${c.r},${c.g},${c.b},${+(c.a * share).toFixed(3)})` : color; };
+  const near = (far, close) => ['interpolate', ['linear'], ['zoom'], 2.4, far, 3.6, close];
+  const { 'text-color': color, 'text-halo-color': halo, 'text-halo-width': width, 'text-halo-blur': blur = 0 } = paint;
+  if ([color, halo].every((c) => typeof c === 'string')) {
+    paint['text-color'] = near(soft(color, water ? 0.55 : sat ? 0.84 : 0.72), color);
+    paint['text-halo-color'] = near(sat ? 'rgba(4,10,20,0.62)' : soft(halo, 0.5), halo);
+  }
+  if (typeof width === 'number' && typeof blur === 'number') paint['text-halo-blur'] = near(sat ? 1.1 : 0.6, blur);
+  if (typeof (layout['text-padding'] ?? 2) === 'number') layout['text-padding'] = near(water ? 22 : 12, layout['text-padding'] ?? 2);
+}
+
 function restyleLayer(layer, P, o, sat) {
   const id = layer.id;
   layer.paint = layer.paint || {};
@@ -125,6 +145,7 @@ function restyleLayer(layer, P, o, sat) {
     paint['text-color'] = color;
     paint['text-halo-color'] = halo;
     if (!paint['text-halo-width']) paint['text-halo-width'] = 1.2;
+    if (o.globe && QUIET_LABELS.includes(id)) quietName(layer, sat);
     return;
   }
 
