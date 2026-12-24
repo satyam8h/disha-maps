@@ -169,6 +169,12 @@ export class Navigator {
       this.gpsTimer = setTimeout(() => { if (this.active && !this.fix) this._notice(t('Still looking for GPS. Go outside or check that location is on.'), 0); }, 20000);
     }
 
+    // Without internet, a new route comes from the saved maps. Their roads take a few seconds to get ready, so
+    // that is done before anyone needs it.
+    const ready = () => { if (this.active && !this.simulate && ctx.net.offline) ctx.phoneRoutes.warm([this.fix || waypoints[0], ...this.wps.slice(1)]); };
+    this.unsubs.push(ctx.net.on('change', ready));
+    ready();
+
     this._wake();
     this._app('navActive', true);
     ctx.router.overlay('nav', () => { if (this.active && !this.ending) this._onBack(); });
@@ -589,22 +595,25 @@ export class Navigator {
     this.ctx.map.setReference(null);
   }
 
+  /**
+   * No new route to be had. That is said once; the old one stays, with a line to it, and goes on as soon as
+   * they are back on it.
+   */
+  _stray() {
+    if (this.strayed) return;
+    this.strayed = true;
+    this._notice(t('No internet, so Disha can’t find a new way. The dotted line leads back to your route.'), 0);
+    if (this.session.english) this.voice.speak('You have left the route, and there is no internet to find a new one. Go back to your route.');
+  }
+
   async _reroute(fix) {
-    // Without internet there is no new route. That is said once; the old one stays, with a line to it, and
-    // goes on as soon as they are back on it.
-    if (this.ctx.net.offline) {
-      if (this.strayed) return;
-      this.strayed = true;
-      this._notice(t('No internet, so Disha can’t find a new way. The dotted line leads back to your route.'), 0);
-      if (this.session.english) this.voice.speak('You have left the route, and there is no internet to find a new one. Go back to your route.');
-      return;
-    }
-    if (this.strayed) this._backOnRoad(); // the internet is there again
+    // Without internet a new route is only found inside the maps saved on this phone.
+    if (this.ctx.net.offline && !this.ctx.phoneRoutes.covers([fix, ...this.wps.slice(1 + this._passedWaypoints())])) { this._stray(); return; }
+    if (this.strayed && this.ctx.net.offline && Date.now() - this.lastReroute < 30000) return; // (the phone found none a moment ago)
     if (this.rerouting || Date.now() - this.lastReroute < CONFIG.nav.rerouteMinGapMs) return;
     this.rerouting = true;
     this.lastReroute = Date.now();
-    this._notice(t('Rerouting…'), 0);
-    this.voice.speak('Rerouting.');
+    if (!this.strayed) { this._notice(t('Rerouting…'), 0); this.voice.speak('Rerouting.'); }
     const passed = this._passedWaypoints();
     const rest = this.wps.slice(1 + passed);
     const o = this.ctx.settings();
@@ -630,6 +639,7 @@ export class Navigator {
       if (!this.active) return;
       // routing.js never returns a route for another way of travelling; this is the last line of defence.
       if (r.mode !== this.mode) throw new Error('mode changed');
+      if (this.strayed) this._backOnRoad();
       this._switchTo(r, rest, fix);
       this.liveDue = true;
       // Never drop a setting or a chosen road without saying so.
@@ -651,12 +661,14 @@ export class Navigator {
       } else if (this.chosen && !this.keeps.length) {
         this._notice(t('New route found. It may not use the road you chose.'), 7000);
         if (english) this.voice.speak('New route found. It may not use the road you chose.');
-      } else this._notice(t('New route found'), 2500);
+      } else if (r.provider === 'phone' && this.ctx.net.offline) this._notice(t('New route found, without internet'), 4000);
+      else this._notice(t('New route found'), 2500);
       if (lost === 'keep' || lost === 'back') this.keeps = [];
       this.chosen = false;
       this._onFix(fix);
     } catch (e) {
       if (!this.active) return;
+      if (e.kind === 'notsaved' || e.kind === 'nophoneroute') { this._stray(); this._onFix(fix); return; }
       this._notice(t("Can't find a new route right now. Retrying…"), 4000);
       this.ctx.net.check(); // (if it is the internet, say that next time)
       this.lastReroute = Date.now() - CONFIG.nav.rerouteMinGapMs + 5000; // try again in ~5 s
