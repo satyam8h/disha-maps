@@ -76,6 +76,10 @@ test('names: every word has to fit, the beginning of a word is enough, and only 
   assert.deepEqual((await findNames('valley sch', C)).map((e) => e.id), [SCHOOL[0]]);
   assert.deepEqual((await findNames('sbi', C)).map((e) => e.id), [BANKS[0][0]]);
   assert.equal((await findNames('valley hospital', C)).length, 0);
+  FILES[`${CONFIG.places.more}all/${KEY}.json`].p.push([O(8), north(100), C.lon, { name: 'State Bank of India, Patna Main', amenity: 'bank' }, 0, 'o']);
+  forgetMorePlaces();
+  assert.deepEqual((await findNames('sbi patna', C)).map((e) => e.id), [O(8)]); // people type the short name
+  FILES[`${CONFIG.places.more}all/${KEY}.json`].p.pop(); forgetMorePlaces();
   assert.equal((await findNames('litera', { lat: 27, lon: 81 })).length, 0);
   assert.equal((await findNames('li', C)).length, 0);
 });

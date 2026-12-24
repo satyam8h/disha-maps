@@ -107,6 +107,8 @@ export async function contactsOf({ id, lat, lon }, { signal } = {}) {
 }
 
 const words = (s) => String(s || '').normalize('NFC').toLowerCase().replace(/[.'’]/g, '').split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+// what people type, and how the name is written
+const LONG = { sbi: 'state bank of india', pnb: 'punjab national bank', bob: 'bank of baroda', boi: 'bank of india', ubi: 'union bank of india', cbi: 'central bank of india', lic: 'life insurance corporation', iocl: 'indian oil', bpcl: 'bharat petroleum', hpcl: 'hindustan petroleum', dps: 'delhi public school', kv: 'kendriya vidyalaya', phc: 'primary health centre' };
 const SEARCH = { files: 16, reach: 25000 }; // how many files are read for a name, and how far away they may be
 
 /** Places near [lat, lon] whose name has every word of the text, best first, as elements. Only near: there is no list of all names. */
@@ -122,9 +124,10 @@ export async function findNames(text, { lat, lon, limit = 6, signal } = {}) {
   const near = keysFor(boxAround([lon, lat], SEARCH.reach), data.have.all, data.all).map((k) => [away(k), k]).sort((a, b) => a[0] - b[0]).slice(0, SEARCH.files);
   const got = (await Promise.allSettled(near.map(([, k]) => load(`all/${k}.json`, signal)))).filter((r) => r.status === 'fulfilled').map((r) => r.value);
   if (signal?.aborted) throw signal.reason;
-  const hits = [];
+  const hits = [], ways = q.some((w) => LONG[w]) ? [q, q.flatMap((w) => (LONG[w] || w).split(' '))] : [q];
   for (const row of shown(join(got).rows)) {
-    const have = [row[3].name, row[3]['name:hi']].filter(Boolean).map(words).find((list) => q.every((w) => list.some((x) => x.startsWith(w))));
+    let have, q;
+    for (const list of [row[3].name, row[3]['name:hi']].filter(Boolean).map(words)) for (const way of ways) if (!have && way.every((w) => list.some((x) => x.startsWith(w)))) { have = list; q = way; }
     if (!have) continue;
     const m = haversine(lat, lon, row[1], row[2]);
     const whole = q.every((w) => have.includes(w)); // "dav" is the DAV school before it is "Davaindia Pharmacy"
