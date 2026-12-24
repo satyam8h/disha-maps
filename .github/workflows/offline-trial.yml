@@ -44,6 +44,19 @@ jobs:
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: tools/offline-trial/hand-in.sh offline-trial-link
 
+  names:
+    if: ${{ contains(github.event.head_commit.message, 'names only') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: mkdir -p out && node tools/offline-trial/names.mjs out 2>&1 | tee out/names.log
+      - if: always()
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: tools/offline-trial/hand-in.sh offline-trial-names
+
   phone:
     if: ${{ !contains(github.event.head_commit.message, 'only') || contains(github.event.head_commit.message, 'phone only') }}
     runs-on: ubuntu-latest
