@@ -7,17 +7,20 @@ import { clipTiles, tileAt } from './offline.js';
 import { finishRoute, activeOptions } from './routing.js';
 import { getJSON, setJSON } from './storage.js';
 import { abortError } from './net.js';
+import { MAIN_STORE } from './mainfile.js';
 
 const RULES = 'offline/roads.json'; // closed roads, forbidden turns and usual speeds: tools/offline/roads.mjs
 const LOOK = 'area-look';           // kept with the style and letters of the saved maps
 const RENEW_DAYS = 30;
 const MOST_TILES = 4500;            // more would take too long, and too much memory
+const CLOSE = 12;                   // for a way between cities: every road up to so many tiles (25 km) from the places
+const INDIA = [68, 6, 97.5, 37.2];
 const IDLE_MS = 10 * 60 * 1000;
 
 export class PhoneRoutes {
   /** @param maps an OfflineMaps  @param offline is it known that there is no internet?  @param failed tell that a question got no answer */
-  constructor(maps, { offline = () => false, failed = () => {}, caches = globalThis.caches, worker = () => new Worker(new URL('./roadworker.js', import.meta.url), { type: 'module' }), base = globalThis.document?.baseURI || 'https://disha.invalid/' } = {}) {
-    Object.assign(this, { maps, isOffline: offline, failed, caches, rules: new URL(RULES, base).href });
+  constructor(maps, { main = null, offline = () => false, failed = () => {}, caches = globalThis.caches, worker = () => new Worker(new URL('./roadworker.js', import.meta.url), { type: 'module' }), base = globalThis.document?.baseURI || 'https://disha.invalid/' } = {}) {
+    Object.assign(this, { maps, main, isOffline: offline, failed, caches, rules: new URL(RULES, base).href });
     this._start = worker;
     this.worker = null;
     this.asked = new Map();
@@ -43,15 +46,47 @@ export class PhoneRoutes {
     return whole ? [whole] : null;
   }
 
+  /** Can the main roads of India help? They are for driving. */
+  _wide(points, mode) {
+    const [w, s, e, n] = INDIA;
+    return !!this.main?.there && (mode === 'drive' || mode === 'moto') && points.length > 0 && points.every((p) => p?.lon > w && p.lon < e && p.lat > s && p.lat < n);
+  }
+
+  /** Are these places in saved maps, where every road is known? */
+  inMaps(points) { return !!this._mapsFor(points); }
+
   /** Can a way between these places be looked for on this phone? */
-  covers(points) { return !!this._mapsFor(points); }
+  covers(points, mode = 'drive') { return this.inMaps(points) || this._wide(points, mode); }
 
   /** Is there no internet, but a map to find the way in? */
-  instead(points) { return this.isOffline() && this.covers(points); }
+  instead(points, mode) { return this.isOffline() && this.covers(points, mode); }
 
   _job(maps) {
     const seen = new Set(), parts = maps.map((m) => ({ store: m.store, tiles: [...this._clip(m)].filter((t) => !seen.has(t) && seen.add(t)) }));
     return { key: maps.map((m) => m.store).sort().join(' '), parts, rules: this.rules };
+  }
+
+  /** The same, with the main roads of India: of the saved maps only what is close to the places. */
+  _wideJob(points) {
+    const at = points.map((p) => tileAt(p.lon, p.lat)).map((t) => [Math.floor(t / 16384), t % 16384]), within = (t, r) => at.some(([x, y]) => Math.abs(Math.floor(t / 16384) - x) <= r && Math.abs((t % 16384) - y) <= r);
+    const seen = new Set(), close = [], parts = [];
+    for (const m of this.maps.maps) {
+      if (!m.store) continue;
+      const tiles = [...this._clip(m)].filter((t) => !seen.has(t) && within(t, CLOSE) && seen.add(t));
+      if (tiles.length) parts.push({ store: m.store, tiles });
+      for (const t of tiles) if (within(t, 1)) close.push(t);
+    }
+    const main = { store: MAIN_STORE, url: this.main.url, at: this.main.saved.at };
+    return { key: `main ${main.at} ${parts.map((p) => p.store).join(' ')} ${at.join(' ')}`, parts, close, rules: this.rules, main, points: points.map(({ lat, lon }) => ({ lat, lon })) };
+  }
+
+  /** Do these saved maps lie side by side, so that a road can lead from one to the other? */
+  _touching(maps) {
+    if (maps.length < 2) return true;
+    const left = maps.map((m) => this._clip(m)), near = (a, b) => { for (const t of a) if (b.has(t) || b.has(t + 1) || b.has(t - 1) || b.has(t + 16384) || b.has(t - 16384)) return true; return false; };
+    const reached = [left.pop()];
+    for (let i = 0; i < reached.length; i++) for (let j = left.length - 1; j >= 0; j--) if (near(reached[i], left[j])) reached.push(...left.splice(j, 1));
+    return !left.length;
   }
 
   _ask(message, signal) {
@@ -81,28 +116,31 @@ export class PhoneRoutes {
   }
 
   /** Get the roads around these places ready, so that a new route does not have to wait for it. */
-  async warm(points) {
-    const maps = this._mapsFor(points);
-    if (maps) await this._ask({ job: this._job(maps) }).catch((e) => console.info('Roads on this phone:', e.message));
+  async warm(points, mode = 'drive') {
+    const maps = this._mapsFor(points), wide = this._wide(points, mode);
+    const job = maps && (!wide || this._touching(maps)) ? this._job(maps) : wide ? this._wideJob(points) : null;
+    if (job) await this._ask({ job }).catch((e) => console.info('Roads on this phone:', e.message));
   }
 
   /**
    * The same question as fetchRoutes() of routing.js. -> [Route], the best first, or an empty list where
-   * there is no way inside the saved maps.
+   * there is no way. First inside the saved maps, and else over the main roads of India: those routes have
+   * `wide` and `gaps`, how many metres from the first and the last place the known roads are.
    */
   async find({ waypoints, mode, options = {}, lang, alternatives = false, exclude = [], signal }) {
-    const maps = this._mapsFor(waypoints);
-    if (!maps) return [];
+    const maps = this._mapsFor(waypoints), wide = this._wide(waypoints, mode);
     const ask = { waypoints: waypoints.map(({ lat, lon, through, heading }) => ({ lat, lon, through, heading })), mode, options, lang, alternatives, exclude };
-    const found = await this._ask({ job: this._job(maps), ask }, signal);
+    let found = [];
+    if (maps && (!wide || this._touching(maps))) found = await this._ask({ job: this._job(maps), ask }, signal);
+    if (!found.length && wide) found = await this._ask({ job: this._wideJob(waypoints), ask }, signal);
     // (the phone does not know how high places are)
     const dropped = activeOptions(mode, options).filter((k) => k === 'avoidHills');
-    return found.map((r) => Object.assign(finishRoute({ ...r, mode, provider: 'phone' }), { dropped }));
+    return found.map((r) => Object.assign(finishRoute({ ...r, mode, provider: 'phone' }), { dropped }, r.wide ? { wide: true, gaps: r.gaps } : null));
   }
 
-  /** Fetches the small file about India's roads, once there is a saved map, and again about once a month. */
+  /** Fetches the small file about India's roads, once there is a saved map or the main roads, and again about once a month. */
   async keepRules() {
-    if (!this.caches || !this.maps.maps.some((m) => m.store)) return;
+    if (!this.caches || (!this.main?.there && !this.maps.maps.some((m) => m.store))) return;
     const store = await this.caches.open(LOOK), at = getJSON('roadrules', 0);
     if (Date.now() - at < RENEW_DAYS * 864e5 && await store.match(this.rules)) return;
     const res = await fetch(this.rules, { cache: 'no-cache' });

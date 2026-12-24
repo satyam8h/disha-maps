@@ -21,4 +21,14 @@ month or two is enough. A phone fetches it when it has a saved map, and looks fo
 
     tools/offline/roads.sh
 
+# The main roads of India
+
+`offline/main-roads.bin` is for ways from city to city without internet: every road from motorways to secondary roads,
+and those tertiary roads that some good way between two towns uses (`main.mjs` looks for 73,000 ways to find out).
+`main.sh` makes it, in about 25 minutes; every few months is enough. Someone who wants it taps "Main roads of India".
+
+    tools/offline/main.sh
+
+Compared with the online router on 78 trips by car of 45 to 1,800 km: the time is within 15% on all but two of them.
+
 Data: © OpenStreetMap contributors. Speeds: github.com/OpenStreetMapSpeeds/schema (MIT licence).

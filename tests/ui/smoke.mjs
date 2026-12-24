@@ -2491,6 +2491,58 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · from city to city without internet');
+  for (const hindi of [false, true]) {
+    const state = newState(), C = fx.CENTER, lang = hindi ? 'Hindi' : 'English';
+    const say = (en) => (hindi ? HI[en] : en);
+    const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
+    await step(`${lang}: the main roads of India are saved from Offline maps`, async () => {
+      await page.evaluate(() => window.__disha.router.open('offline'));
+      const row = page.locator('#main-roads');
+      await row.waitFor({ timeout: 5000 });
+      assert.ok((await row.textContent()).includes(say('Main roads of India')));
+      await settle(page, 400);
+      await shot(page, `97-main-roads-${lang.toLowerCase()}`);
+      await row.locator('button.item').click();
+      await page.waitForFunction(() => window.__disha.mainFile.there && !window.__disha.mainFile.busy, null, { timeout: 30000 });
+      await row.locator('button.icon-btn').waitFor({ timeout: 3000 });
+      await page.waitForFunction(async () => !!(await caches.match(new URL('offline/roads.json', location.href).href)), null, { timeout: 5000 });
+      assert.match(await row.textContent(), /MB|एमबी/);
+    });
+    await step(`${lang}: without internet, the search knows the towns of India, and the phone finds the way there`, async () => {
+      await page.evaluate(({ lat, lon }) => window.__disha.phoneRoutes.warm([{ lat, lon }, { lat: 13.08, lon: 80.27 }]), C); // (loads the worker: there is no service worker here)
+      await page.evaluate(() => window.__disha.router.home());
+      await context.setOffline(true);
+      await page.waitForFunction(() => window.__disha.net.offline, null, { timeout: 5000 });
+      await page.click('#q'); await page.fill('#q', 'chennai');
+      await page.locator('#suggest .item', { hasText: hindi ? 'चेन्नई' : 'Chennai' }).first().waitFor({ timeout: 5000 });
+      await settle(page, 300);
+      await shot(page, `98-town-search-${lang.toLowerCase()}`);
+      await page.keyboard.press('Escape');
+      await page.evaluate(({ lat, lon }) => window.dishaOpenLink(`?route=${lat},${lon};13.0800,80.2700&names=Start|Chennai&mode=drive`), C);
+      await page.waitForFunction(() => window.__disha.dir?.status === 'ready', null, { timeout: 20000 });
+      const r = await page.evaluate(() => { const x = window.__disha.dir.routes[0]; return { by: x.provider, wide: x.wide, km: x.distance / 1000, h: x.duration / 3600 }; });
+      assert.ok(r.by === 'phone' && r.wide && r.km > 300 && r.km < 400 && r.h > 5 && r.h < 11, JSON.stringify(r));
+      assert.ok((await text(page, '#panel')).includes(say('No internet, so your phone found this route on India’s main roads.')));
+      await settle(page, 600);
+      await shot(page, `99-city-route-${lang.toLowerCase()}`);
+    });
+    if (!hindi) await step('on foot it is not used, and after deleting it the message says what to save', async () => {
+      await page.evaluate(({ lat, lon }) => window.dishaOpenLink(`?route=${lat},${lon};13.0800,80.2700&names=Start|Chennai&mode=walk`), C);
+      await page.locator('#panel .notice.err', { hasText: 'when the start and the destination are in a map saved on this phone.' }).waitFor({ timeout: 5000 });
+      await page.evaluate(() => window.__disha.router.open('offline'));
+      await page.locator('#main-roads button.icon-btn').click();
+      await page.locator('.choice', { hasText: 'Delete' }).click();
+      await page.locator('#modal .btn.danger', { hasText: 'Delete' }).click();
+      await page.waitForFunction(async () => !window.__disha.mainFile.there && !(await caches.has('roads-india')), null, { timeout: 5000 });
+      await page.evaluate(({ lat, lon }) => window.dishaOpenLink(`?route=${lat},${lon};13.0800,80.2700&names=Start|Chennai&mode=drive`), C);
+      await page.locator('#panel .notice.err', { hasText: 'India’s main roads from Offline maps' }).waitFor({ timeout: 5000 });
+    });
+    await step(`${lang}: no errors`, async () => { assert.deepEqual(errors, []); });
+    await context.close();
+  }
+
+  // ============================================================================================
   console.log('\nPhone · places from other open lists');
   for (const hindi of [false, true]) {
     const state = newState();

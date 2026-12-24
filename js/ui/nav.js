@@ -171,7 +171,7 @@ export class Navigator {
 
     // Without internet, a new route comes from the saved maps. Their roads take a few seconds to get ready, so
     // that is done before anyone needs it.
-    const ready = () => { if (this.active && !this.simulate && ctx.net.offline) ctx.phoneRoutes.warm([this.fix || waypoints[0], ...this.wps.slice(1)]); };
+    const ready = () => { if (this.active && !this.simulate && ctx.net.offline) ctx.phoneRoutes.warm([this.fix || waypoints[0], ...this.wps.slice(1)], this.mode); };
     this.unsubs.push(ctx.net.on('change', ready));
     ready();
 
@@ -608,7 +608,7 @@ export class Navigator {
 
   async _reroute(fix) {
     // Without internet a new route is only found inside the maps saved on this phone.
-    if (this.ctx.net.offline && !this.ctx.phoneRoutes.covers([fix, ...this.wps.slice(1 + this._passedWaypoints())])) { this._stray(); return; }
+    if (this.ctx.net.offline && !this.ctx.phoneRoutes.covers([fix, ...this.wps.slice(1 + this._passedWaypoints())], this.mode)) { this._stray(); return; }
     if (this.strayed && this.ctx.net.offline && Date.now() - this.lastReroute < 30000) return; // (the phone found none a moment ago)
     if (this.rerouting || Date.now() - this.lastReroute < CONFIG.nav.rerouteMinGapMs) return;
     this.rerouting = true;

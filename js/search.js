@@ -186,8 +186,14 @@ const suggestCache = new Cache(80, 5 * 60 * 1000);
  * when it fails or takes longer than `patience` ms. A list from the phone has `saved: true`.
  */
 async function orPhone(ask, q, { lat, lon, limit, signal, patience }) {
-  if (!onPhone.places?.any) return ask();
-  const saved = async () => Object.assign(await onPhone.places.search(q, { lat, lon, limit }), { saved: true });
+  const towns = onPhone.towns();
+  if (!onPhone.places?.any && !towns) return ask();
+  const saved = async () => {
+    const [places, far] = await Promise.all([onPhone.places.search(q, { lat, lon, limit }), towns ? towns(q, { lat, lon }).catch(() => []) : []]);
+    // a town far away comes first when that is what was typed: the saved maps do not know it
+    const fresh = far.filter((c) => !places.some((p) => p.name === c.name && haversine(p.lat, p.lon, c.lat, c.lon) < 30000)), first = fresh.filter((c) => c.exact);
+    return Object.assign([...first, ...places, ...fresh.filter((c) => !c.exact)].slice(0, limit), { saved: true });
+  };
   if (onPhone.places.isOffline()) return saved();
   let timer, failed = false;
   const online = ask().catch(async (e) => {

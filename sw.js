@@ -17,7 +17,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'h8430622a92';
+const VERSION = 'h93fabc1123';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
@@ -38,7 +38,7 @@ const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'js/main.js', 'js/app.js', 'js/pwa.js', 'js/updates.js', 'js/config.js', 'js/net.js', 'js/geo.js', 'js/format.js', 'js/olc.js', 'js/digipin.js',
-  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/planet.js', 'js/tiles.js', 'js/traffic.js', 'js/livetimes.js', 'js/roadalerts.js', 'js/offline.js', 'js/phoneplaces.js', 'js/tilenames.js', 'js/onphone.js', 'js/phoneroutes.js', 'js/roadworker.js', 'js/roadnet.js', 'js/roadrules.js', 'js/roadfind.js', 'js/roadsteps.js', 'js/savedtrip.js', 'js/connection.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
+  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/planet.js', 'js/tiles.js', 'js/traffic.js', 'js/livetimes.js', 'js/roadalerts.js', 'js/offline.js', 'js/phoneplaces.js', 'js/tilenames.js', 'js/onphone.js', 'js/phoneroutes.js', 'js/roadworker.js', 'js/roadnet.js', 'js/roadrules.js', 'js/roadfind.js', 'js/roadsteps.js', 'js/mainroads.js', 'js/mainfile.js', 'js/savedtrip.js', 'js/connection.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
   'js/search.js', 'js/areas.js', 'js/nearby.js', 'js/ownplaces.js', 'js/moreplaces.js', 'js/squares.js', 'js/places.js', 'js/parking.js', 'js/weather.js', 'js/startview.js',
   'js/perf.js', 'js/voicesearch.js', 'js/trip.js', 'js/i18n.js', 'js/i18n-hi.js', 'js/instructions.js', 'js/routing.js', 'js/routelock.js', 'js/roadchoice.js', 'js/roadtip.js', 'js/plainmap.js', 'js/navigation.js',
   'js/ui/dom.js', 'js/ui/icons.js', 'js/ui/sheet.js', 'js/ui/router.js', 'js/ui/parts.js', 'js/ui/sunbar.js', 'js/ui/dialogs.js',
