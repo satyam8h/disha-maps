@@ -1,4 +1,4 @@
-// More places for some states of India (Bihar, Uttar Pradesh, Jharkhand and Delhi so far), beside those of
+// More places for some states of India (states/README.md of disha-live-data says which), beside those of
 // OpenStreetMap in ownplaces.js. They come from open lists: Overture Maps and a government survey of village
 // facilities. Built by github.com/satyam8h/disha-live-data (states). Many of them are not exactly where they
 // are drawn, so each one says how sure its spot is:
@@ -9,7 +9,8 @@
 //
 // Files are in squares, as in ownplaces.js: one set for each category, and `all`, cut finer, which holds every
 // place for the map and for names. `m` in a file has the phone numbers and websites that places of
-// OpenStreetMap lack: { "n123": { phone, website } }.
+// OpenStreetMap lack: { "n123": { phone, website } }. The tag name:latn is a name in English letters, made by a rule
+// from Bengali, Marathi or Hindi: only to search by, never shown.
 //
 // They are an extra. Whatever goes wrong with them, the app goes on with the places of OpenStreetMap.
 
@@ -127,7 +128,7 @@ export async function findNames(text, { lat, lon, limit = 6, signal } = {}) {
   const hits = [], ways = q.some((w) => LONG[w]) ? [q, q.flatMap((w) => (LONG[w] || w).split(' '))] : [q];
   for (const row of shown(join(got).rows)) {
     let have, q;
-    for (const list of [row[3].name, row[3]['name:hi']].filter(Boolean).map(words)) for (const way of ways) if (!have && way.every((w) => list.some((x) => x.startsWith(w)))) { have = list; q = way; }
+    for (const list of [row[3].name, row[3]['name:hi'], row[3]['name:latn']].filter(Boolean).map(words)) for (const way of ways) if (!have && way.every((w) => list.some((x) => x.startsWith(w)))) { have = list; q = way; }
     if (!have) continue;
     const m = haversine(lat, lon, row[1], row[2]);
     const whole = q.every((w) => have.includes(w)); // "dav" is the DAV school before it is "Davaindia Pharmacy"

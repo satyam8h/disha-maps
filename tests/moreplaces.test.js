@@ -84,6 +84,15 @@ test('names: every word has to fit, the beginning of a word is enough, and only 
   assert.equal((await findNames('li', C)).length, 0);
 });
 
+test('names in Bengali or Marathi are found with English letters, and shown as they are', async () => {
+  const all = FILES[`${CONFIG.places.more}all/${KEY}.json`].p;
+  all.push([O(9), north(200), C.lon, { name: 'রামকৃষ্ণ মিশন বিদ্যালয়', 'name:latn': 'ramakrisna misan vidyalaya', amenity: 'school' }, 2, 'o']);
+  forgetMorePlaces();
+  const [el] = await findNames('ramakris vidyalaya', C);
+  assert.equal(el.tags.name, 'রামকৃষ্ণ মিশন বিদ্যালয়');
+  all.pop(); forgetMorePlaces();
+});
+
 test('the search box shows them among the answers of the search service, and also when that is down', async () => {
   photon = [{ geometry: { coordinates: [85.2, 25.7] }, properties: { osm_id: 1, osm_type: 'N', osm_key: 'place', osm_value: 'village', name: 'Panchayatpur' } }];
   assert.deepEqual((await suggest('panchayat', C)).map((p) => p.name), ['Panchayatpur', 'Panchayat Bhawan Rampur']);

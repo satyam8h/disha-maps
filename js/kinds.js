@@ -295,7 +295,7 @@ const HI_WORDS = {
   hardware: ['हार्डवेयर', 'सीमेंट', 'हार्डवेयर की दुकान'],
   salons: ['सैलून', 'नाई', 'ब्यूटी पार्लर', 'पार्लर'],
   post: ['डाकघर', 'पोस्ट ऑफिस', 'डाक घर'],
-  offices: ['सरकारी दफ़्तर', 'सरकारी दफ्तर', 'पुलिस', 'थाना', 'पुलिस स्टेशन', 'पंचायत', 'पंचायत भवन', 'कचहरी', 'ब्लॉक'],
+  offices: ['सरकारी दफ़्तर', 'सरकारी दफ्तर', 'पुलिस', 'थाना', 'पुलिस स्टेशन', 'पंचायत', 'पंचायत भवन', 'कचहरी', 'ब्लॉक', 'दमकल', 'फायर स्टेशन', 'फायर ब्रिगेड'],
   labs: ['जाँच घर', 'जांच घर', 'लैब', 'पैथोलॉजी', 'एक्स रे'],
   halls: ['मैरिज हॉल', 'विवाह भवन', 'बैंक्वेट हॉल', 'शादी हॉल'],
   gas: ['गैस एजेंसी', 'गैस सिलेंडर', 'सिलेंडर', 'एलपीजी'],
@@ -324,7 +324,7 @@ export const CATEGORIES = [
   { id: 'shopping', label: 'Shopping', icon: 'shop', group: 'shop', sel: ['["shop"~"^(mall|department_store)$"]'], words: ['mall', 'malls', 'shopping', 'shopping mall', 'department store'] },
   // `more`: behind the "More" button of "Explore nearby"
   { id: 'schools', more: true, label: 'Schools & coaching', icon: 'school', group: 'edu', sel: ['["amenity"~"^(school|college|university|kindergarten|prep_school)$"]'], words: ['school', 'schools', 'college', 'colleges', 'coaching', 'coaching centre', 'coaching center', 'tuition', 'university'] },
-  { id: 'offices', more: true, label: 'Government & police', icon: 'landmark', group: 'service', sel: ['["amenity"~"^(townhall|police|courthouse)$"]', '["office"="government"]'], words: ['government office', 'police', 'police station', 'thana', 'panchayat', 'panchayat bhawan', 'block office', 'court'] },
+  { id: 'offices', more: true, label: 'Government & police', icon: 'landmark', group: 'service', sel: ['["amenity"~"^(townhall|police|courthouse|fire_station)$"]', '["office"="government"]'], words: ['government office', 'police', 'police station', 'thana', 'panchayat', 'panchayat bhawan', 'block office', 'court', 'fire station', 'fire brigade'] },
   { id: 'post', more: true, label: 'Post offices', icon: 'mail', group: 'service', sel: ['["amenity"="post_office"]'], words: ['post office', 'post offices', 'post', 'india post'] },
   { id: 'labs', more: true, label: 'Medical labs', icon: 'flask', group: 'medical', sel: ['["healthcare"="laboratory"]'], words: ['lab', 'labs', 'pathology', 'diagnostic', 'diagnostics', 'diagnostic centre', 'blood test', 'x ray', 'xray'] },
   { id: 'gas', more: true, label: 'Gas agencies', icon: 'flame', group: 'auto', sel: ['["shop"="gas"]'], words: ['gas agency', 'gas cylinder', 'cylinder', 'lpg', 'indane', 'bharat gas', 'hp gas'] },

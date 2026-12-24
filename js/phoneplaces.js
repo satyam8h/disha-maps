@@ -160,7 +160,7 @@ export class PhonePlaces {
       const entry = (name, other, kind, lat, lon, more) => { const p = plain(name), o = other.split(' | ').map(plain).filter(Boolean).join(' | '); return { name, kind, lat, lon, plain: p, other: o, hay: ` ${p}${o ? ` | ${o}` : ''}`, map, ...more }; };
       const all = names.p.filter((e) => e[0]).map(([name, other, kind, lat, lon, cls]) => entry(name, other, kind, lat, lon, { cls }));
       const elements = (own?.all || []).map(toElement);
-      for (const el of elements) if (el.tags.name) all.push(entry(el.tags['name:en'] || el.tags.name, [el.tags.name, el.tags['name:hi']].filter(Boolean).join(' | '), '', el.lat, el.lon, { el }));
+      for (const el of elements) if (el.tags.name) all.push(entry(el.tags['name:en'] || el.tags.name, [el.tags.name, el.tags['name:hi'], el.tags['name:latn']].filter(Boolean).join(' | '), '', el.lat, el.lon, { el }));
       const areas = new Map();
       for (const e of all) if (REACH[e.kind]) { const key = `${Math.floor(e.lon / CELL)},${Math.floor(e.lat / CELL)}`; if (!areas.has(key)) areas.set(key, []); areas.get(key).push(e); }
       return Object.assign(kept, { all, areas, elements, cats: own?.cats || null, pois: own ? null : names.p.filter((e) => e[5]) });
