@@ -108,6 +108,7 @@ export class Navigator {
     this.lastUserMove = 0;
     this.zoomSet = null;
     this.rerouting = false;
+    this.strayed = false; // off the route without internet
     this.lastReroute = 0;
     this.noticeTimer = 0;
     this.chosen = !!chosen; // a road picked on purpose: say so if a new route has to leave it
@@ -243,6 +244,7 @@ export class Navigator {
     for (const p of st.prompts) this._say(p);
     this._watchRoad(st, fix);
     if (st.offRoute && !this.simulate) this._reroute(fix);
+    else if (this.strayed) { this.strayed = false; this._hideNotice(); } // back on the road
     if (st.arrivedNow) this._arrive();
     this._watchOffer(st);
     this._countTraffic(st, fix);
@@ -570,6 +572,16 @@ export class Navigator {
   }
 
   async _reroute(fix) {
+    // Without internet there is no new route. That is said once; the old one stays, and goes on as soon as
+    // they are back on it.
+    if (this.ctx.net.offline) {
+      if (this.strayed) return;
+      this.strayed = true;
+      this._notice(t('No internet, so Disha can’t find a new way. Go back to your route.'), 0);
+      if (this.session.english) this.voice.speak('You have left the route, and there is no internet to find a new one. Go back to your route.');
+      return;
+    }
+    this.strayed = false;
     if (this.rerouting || Date.now() - this.lastReroute < CONFIG.nav.rerouteMinGapMs) return;
     this.rerouting = true;
     this.lastReroute = Date.now();
@@ -628,6 +640,7 @@ export class Navigator {
     } catch (e) {
       if (!this.active) return;
       this._notice(t("Can't find a new route right now. Retrying…"), 4000);
+      this.ctx.net.check(); // (if it is the internet, say that next time)
       this.lastReroute = Date.now() - CONFIG.nav.rerouteMinGapMs + 5000; // try again in ~5 s
     } finally {
       this.rerouting = false;

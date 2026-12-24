@@ -1,5 +1,5 @@
 // Offline maps with everything real: the app and its service worker, the map engine, OpenFreeMap's tiles and
-// a route. Run it after changes to js/offline.js or sw.js. It downloads about 20 MB, so not all the time:
+// a route. Run it after changes to js/offline.js or sw.js. It downloads about 12 MB, so not all the time:
 //
 //   node tests/engine/offline.mjs <folder for pictures and results>
 //

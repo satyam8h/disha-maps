@@ -2,7 +2,7 @@
 // drive by without internet. Live traffic and speed limits are left out: they belong to the moment, and
 // to TomTom.
 
-import { encodePolyline, decodePolyline, haversine } from './geo.js';
+import { encodePolyline, decodePolyline } from './geo.js';
 import { finishRoute } from './routing.js';
 import { simplify } from './routelock.js';
 
@@ -50,6 +50,3 @@ export function tripMap({ route, waypoints, mode }) {
     spots: ends.map((w) => [+w.lon.toFixed(4), +w.lat.toFixed(4)]),
   };
 }
-
-/** Is someone on this route, or close enough to its line to just start? */
-export const nearRoute = (route, { lat, lon }, metres = 1500) => route.coords.some(([x, y]) => haversine(lat, lon, y, x) < metres);

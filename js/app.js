@@ -351,6 +351,7 @@ export async function initApp() {
       ctx.dir = { waypoints, mode, routes: [route], selectedId: route.id, status: 'ready', est: { [mode]: { duration: route.duration, distance: route.distance } }, autoStart: false, savedAt: saved.at || Date.now() };
     } else {
       const stops = (saved.spots || []).map(([lon, lat], i, all) => toWaypoint({ lat, lon, name: i === 0 ? saved.from || '' : i === all.length - 1 ? saved.name : '', kind: 'generic', id: pinId(lat, lon) }));
+      if (stops.length && !saved.from) stops[0] = toWaypoint({ isMe: true, lat: NaN, lon: NaN }); // it began at "Your location": from where they are now
       if (stops.length < 2) return;
       ctx.dir = { waypoints: stops, mode: saved.key?.split(':')[1] || 'drive', routes: [], selectedId: null, status: 'idle', est: {}, autoStart: false };
     }
@@ -481,7 +482,7 @@ export async function initApp() {
 
   // ---- map taps ----
   const dropPin = (lat, lon) => ({ id: pinId(lat, lon), name: 'Dropped pin', address: '', lat, lon, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' });
-  const blockPlaceTaps = () => ctx.navActive || ['directions'].includes(ctx.router.viewName) || ctx.router.overlayOpen;
+  const blockPlaceTaps = () => ctx.navActive || ['directions', 'area'].includes(ctx.router.viewName) || ctx.router.overlayOpen;
 
   map.on('poi', (p) => {
     if (mapPick) { finishPick(p); return; }
@@ -514,6 +515,7 @@ export async function initApp() {
     const place = parkingPlace(getParking());
     if (place) ctx.openPlace(place, { fly: 'focus', remember: false });
   });
+  const toOffline = () => (ctx.router.viewName === 'offline' ? null : { label: t('Offline maps'), onClick: () => ctx.router.open('offline') });
   // Something on the screen cannot be loaded. Without internet that is no surprise wherever the map isn't
   // saved, so it is said once, with a way to the maps that are.
   let toldOffline = false;
@@ -521,9 +523,8 @@ export async function initApp() {
     if (await ctx.net.check()) { toast(t('Having trouble loading the map. Check your connection.'), { ms: 5000 }); return; }
     if (toldOffline) return;
     toldOffline = true;
-    const openMaps = ctx.navActive ? null : { label: t('Offline maps'), onClick: () => ctx.router.open('offline') };
     if (getSettings().basemap === 'satellite' && !standIn) toast(t('No internet, so satellite pictures can’t load.'), { ms: 7000, action: { label: t('Normal map'), onClick: () => setSetting('basemap', 'map') } });
-    else toast(t('No internet. This part of the map isn’t saved on your phone.'), { ms: 6000, action: openMaps });
+    else toast(t('No internet. This part of the map isn’t saved on your phone.'), { ms: 6000, action: ctx.navActive ? null : toOffline() });
   });
   map.on('trafficstop', ({ limit }) => toast(limit
     ? t('Live traffic has reached its limit for now. Disha will try again in a while.')
@@ -710,7 +711,6 @@ export async function initApp() {
 
   // ---- offline maps ----
   const say = (text, opts = {}) => { if (!ctx.navActive) toast(text, { ms: 6000, ...opts }); };
-  const toOffline = () => (ctx.router.viewName === 'offline' ? null : { label: t('Offline maps'), onClick: () => ctx.router.open('offline') });
   ctx.offline.on('saved', (m) => { if (ctx.router.viewName !== 'offline') say(t('{name} is saved. It now works without internet.', { name: mapName(m) }), { action: toOffline() }); }); // (there you see it)
   ctx.offline.on('stopped', async (m) => {
     const why = m.job?.why;

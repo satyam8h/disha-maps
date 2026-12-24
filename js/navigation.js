@@ -95,7 +95,7 @@ export class NavSession {
 
     // ---- voice prompts (only while on the route) ----
     if (!offRoute) {
-      if (!this.started && steps[0]) {
+      if (!this.started && si === 0) { // (a saved trip may be started, or gone on with, in the middle)
         const text = steps[0].spoken.pre || steps[0].text;
         if (text) prompts.push({ id: 'start', text, kind: 'start', stepIndex: 0 });
       }

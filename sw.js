@@ -17,7 +17,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'hee4d0699ae';
+const VERSION = 'h1c40430927';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
@@ -123,11 +123,8 @@ async function find({ store, key }) {
 }
 
 async function inSavedMaps(key) {
-  for (const cacheName of await caches.keys()) {
-    const hit = cacheName.startsWith('area-') && await caches.match(key, { cacheName });
-    if (hit) return hit;
-  }
-  return undefined;
+  const names = (await caches.keys()).filter((n) => n.startsWith('area-'));
+  return (await Promise.all(names.map((cacheName) => caches.match(key, { cacheName })))).find(Boolean); // (all at once: someone may have saved many)
 }
 
 /** The headers without the ones about packing: what we hand on or save is unpacked already. */

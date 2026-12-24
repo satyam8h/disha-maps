@@ -741,11 +741,13 @@ export default function directionsView(ctx, params) {
   let saveBtn = null;
   const theTrip = () => (selected() ? tripMap({ route: selected(), waypoints: s.waypoints, mode: s.mode }) : null);
 
+  /** This very road, among the saved ones. (The same trip by another road is not it.) */
+  const savedAlready = (map) => { const m = map && ctx.offline.byKey(map.key); return m && m.line === map.line ? m : null; };
+
   /** The button says how far the download is, once this trip is being saved. */
   function paintSave() {
     if (!saveBtn?.isConnected) return;
-    const key = theTrip()?.key;
-    const m = key && ctx.offline.byKey(key);
+    const m = savedAlready(theTrip());
     const words = m?.job ? t('Saving: {n}%', { n: percent(ctx.offline, m) }) : m?.store ? t('Saved offline') : t('Save offline');
     if (saveBtn.lastChild.textContent === words) return;
     saveBtn.replaceChildren(ic(m?.store && !m.job ? 'check' : 'download', { size: 16 }), h('span', null, words));
@@ -755,8 +757,7 @@ export default function directionsView(ctx, params) {
     const r = selected();
     if (!r) return;
     const map = theTrip();
-    const m = ctx.offline.byKey(map.key);
-    if (m) { ctx.router.open('offline'); return; } // it is there, or on its way
+    if (savedAlready(map)) { ctx.router.open('offline'); return; } // it is there, or on its way
     saveBtn.disabled = true;
     const tiles = tilesOf(map);
     let mb = 0;
@@ -770,6 +771,7 @@ export default function directionsView(ctx, params) {
     const ok = await openModal(h('div', null,
       h('p', { class: 'modal-body' }, t('This saves the map for about 3 km on both sides of the road, and this route with all its steps. You can then drive it without internet. Only a new route still needs it.')),
       h('p', { class: 'modal-body' }, h('b', null, mb ? t('About {mb} to download', { mb: t('{n} MB', { n: Math.max(1, Math.round(mb)) }) }) : t('The size isn’t known here. A download stops at {mb}.', { mb: t('{n} MB', { n: RULES.bytes / 1e6 }) })), parts > 1 ? ` · ${t('in two downloads')}` : ''),
+      ctx.offline.byKey(map.key) ? h('p', { class: 'modal-body' }, t('It takes the place of the other road that you saved for this trip.')) : null,
       h('div', { class: 'modal-actions' },
         h('button', { type: 'button', class: 'btn', onClick: () => closeModal(false) }, t('Cancel')),
         h('button', { type: 'button', class: 'btn primary', onClick: () => closeModal(true) }, t('Save')))), { title: mapName(map) });
@@ -782,7 +784,21 @@ export default function directionsView(ctx, params) {
     if (!s.savedAt) return null;
     let date = '';
     try { date = new Date(s.savedAt).toLocaleDateString(formatLocale(), { day: 'numeric', month: 'short' }); } catch { date = ''; }
-    return notice('info', t('The route you saved on {date}.', { date }), ctx.net.offline ? [] : [h('button', { type: 'button', onClick: () => plan({ fit: false }) }, t('Plan it again'))]);
+    const again = () => {
+      if (originIsMe()) Object.assign(s.waypoints[0], { lat: NaN, lon: NaN }); // (from where they are now)
+      plan({ fit: false });
+    };
+    return notice('info', t('The route you saved on {date}.', { date }), ctx.net.offline ? [] : [h('button', { type: 'button', onClick: again }, t('Plan it again'))]);
+  }
+
+  /** A saved trip to the same place, for when no route can be had. */
+  function savedTripThere() {
+    const end = s.waypoints[s.waypoints.length - 1];
+    if (!end || !Number.isFinite(end.lat)) return null;
+    return ctx.offline.maps.find((m) => {
+      const [lon, lat] = (m.kind === 'trip' && m.store && m.spots?.[m.spots.length - 1]) || [];
+      return Number.isFinite(lat) && haversine(end.lat, end.lon, lat, lon) < 500;
+    }) || null;
   }
 
   function drawBody() {
@@ -810,11 +826,13 @@ export default function directionsView(ctx, params) {
       const action = e.kind === 'unavailable' ? h('button', { type: 'button', onClick: () => plan() }, t('Try again'))
         : e.kind === 'nolocation' ? h('button', { type: 'button', onClick: () => editWaypoint(0) }, t('Choose start')) : null;
       bodyHost.append(h('div', { class: 'notice err', role: 'alert' }, ic('warn', { size: 20 }), h('span', null, e.message), action));
+      const there = e.kind === 'noroute' ? null : savedTripThere();
+      if (there) bodyHost.append(notice('info', t('You saved a trip to this place: {name}.', { name: mapName(there) }), [h('button', { type: 'button', onClick: () => ctx.openTrip(there) }, t('Open it'))]));
       return;
     }
     const r = selected();
     if (!r) return;
-    const preview = !originIsMe();
+    const preview = !originIsMe() && !s.savedAt; // (a saved trip is there to be driven, whatever its start was called)
     const go = h('div', { class: 'go-row' },
       preview
         ? h('button', { type: 'button', class: 'btn go', onClick: () => ctx.startNavigation({ simulate: true }) }, ic('navigate', { size: 20 }), t('Preview'))

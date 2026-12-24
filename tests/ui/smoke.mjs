@@ -2166,6 +2166,7 @@ try {
       const fail = (key) => page.evaluate((k) => window.__stub.maps[0].fire('error', { sourceId: 'openmaptiles', tile: { tileID: { key: k } }, error: new Error('Failed to fetch') }), key);
       for (const key of ['p', 'q', 'r', 's', 't', 'u']) await fail(key);
       await page.locator('#toasts .toast', { hasText: 'This part of the map isn’t saved on your phone.' }).waitFor({ timeout: 3000 });
+      assert.equal(await page.locator('#toasts .toast-action').count(), 0, 'it would lead to where we are');
       await row('Trip to Cubbon Park').locator('.item').click();
       await page.locator('#panel .route').first().waitFor({ timeout: 5000 });
       assert.match(await text(page, '#panel'), /The route you saved on/);
@@ -2176,17 +2177,49 @@ try {
       await page.locator('#nav .nav-dist').waitFor({ timeout: 5000 });
       assert.equal(await page.evaluate(() => window.__disha.navigator.active), true);
       await settle(page, 1500);
+      // leaving the route without internet: said once, not "Rerouting" every few seconds
+      for (let i = 0; i < 6; i++) { await context.setGeolocation({ latitude: 12.99 + i * 0.0004, longitude: 77.62, accuracy: 5 }); await settle(page, 300); }
+      assert.match(await text(page, '#nav .nav-notice'), /No internet, so Disha can’t find a new way/);
+      const words = await page.evaluate(() => window.__spoken.filter((x) => /left the route|Rerouting/.test(x)));
+      assert.equal(words.length, 1, words.join(' | '));
+      const [lon, lat] = await page.evaluate(() => window.__disha.navigator.route.coords[1]);
+      for (let i = 0; i < 2; i++) { await context.setGeolocation({ latitude: lat + i * 0.00002, longitude: lon, accuracy: 5 }); await settle(page, 300); }
+      assert.equal(await page.locator('#nav .nav-notice').isHidden(), true, 'back on it');
       await page.evaluate(() => window.__disha.navigator.end());
       await settle(page, 600);
       await context.setOffline(false);
       await page.waitForFunction(() => !window.__disha.net.offline, null, { timeout: 5000 });
+    });
+    await step('a trip between two places: once saved it can be driven for real, and it is offered when no route can be had', async () => {
+      const plan = async () => {
+        await page.evaluate(() => window.__disha.router.home());
+        await settle(page, 300);
+        await page.evaluate(() => window.dishaOpenLink('?route=12.9763,77.5929;12.9716,77.5946&names=Museum|Town%20Hall&mode=drive'));
+      };
+      const buttons = () => page.locator('#panel .go-row .btn').allInnerTexts();
+      await plan();
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      assert.deepEqual((await buttons()).filter(Boolean), ['Preview'], 'nobody says they are there');
+      await page.locator('#save-trip').click();
+      await page.locator('#modal .modal-title', { hasText: 'Museum to Town Hall' }).waitFor({ timeout: 5000 });
+      await page.locator('#modal .btn.primary').click();
+      await page.waitForFunction(() => /Saved offline/.test(document.getElementById('save-trip').innerText), null, { timeout: 30000 });
+      state.fail.valhalla = state.fail.osrm = 99;
+      await plan();
+      const offer = page.locator('#panel .notice', { hasText: 'You saved a trip to this place: Museum to Town Hall.' });
+      await offer.waitFor({ timeout: 15000 });
+      await shot(page, '89-offline-trip-offer');
+      await offer.locator('button').click();
+      await page.locator('#panel .notice', { hasText: 'The route you saved on' }).waitFor({ timeout: 5000 });
+      assert.deepEqual((await buttons()).filter(Boolean), ['Start', 'Preview']);
+      state.fail.valhalla = state.fail.osrm = 0;
     });
     await step('"Clear all data" clears saved maps too', async () => {
       await page.evaluate(() => window.__disha.router.home());
       await settle(page, 300);
       await page.click('#sb-menu');
       await page.locator('#panel .setting', { hasText: 'Offline maps' }).waitFor({ timeout: 3000 });
-      assert.match(await page.locator('#panel .setting', { hasText: 'Offline maps' }).innerText(), /3 maps saved · \d+ MB/);
+      assert.match(await page.locator('#panel .setting', { hasText: 'Offline maps' }).innerText(), /4 maps saved · \d+ MB/);
       await page.locator('#panel .setting', { hasText: 'Clear all data' }).click();
       await page.locator('#modal .btn.danger').click();
       await page.waitForFunction(() => window.__disha.offline.maps.length === 0, null, { timeout: 5000 });

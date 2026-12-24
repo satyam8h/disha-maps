@@ -115,7 +115,7 @@ export async function saveMap(ctx, what) {
 }
 
 /** Can this copy of Disha keep maps? A phone that cannot draw streets has no use for them either. */
-export const canSave = (ctx) => ctx.offline.able && !ctx.map.plain;
+export const canSave = (ctx) => ctx.offline.able && 'serviceWorker' in navigator && !ctx.map.plain;
 
 export default function offlineView(ctx) {
   const maps = ctx.offline;
@@ -186,6 +186,7 @@ export default function offlineView(ctx) {
       foot.replaceChildren();
     } else {
       mine.replaceChildren(h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, t('On this phone'))), h('div', { class: 'list', style: { margin: '0 -16px' } }, ...maps.maps.map(row))));
+      if (maps.maps.some((m) => m.job)) mine.firstChild.append(h('p', { class: 'fine', style: { margin: '6px 0 4px' } }, t('You can use Disha meanwhile. If you close it, the download goes on the next time you open it.')));
       foot.replaceChildren(h('p', { class: 'fine' }, t('Without internet, the normal map works where you saved it, and saved trips open with their route. Satellite pictures, search and new routes need the internet.')),
         h('p', { class: 'fine' }, t('A phone that runs out of space may delete saved maps. About 2 GB free is enough to keep them safe.')));
     }

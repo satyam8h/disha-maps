@@ -255,6 +255,7 @@ export class OfflineMaps extends Emitter {
   async start() {
     if (!this.able) return [];
     const stores = await this.env.caches.keys();
+    this.sync(); // (after that: another page may just have begun a new one)
     const lost = [];
     for (const m of this.maps) {
       if (!m.store || stores.includes(m.store)) continue;
@@ -272,13 +273,16 @@ export class OfflineMaps extends Emitter {
     return lost;
   }
 
-  /** There is internet (again): what stopped for want of it goes on. Not on mobile data if it began on Wi-Fi. */
+  /**
+   * There is internet (again): what stopped for want of it goes on. Not on mobile data if it began on Wi-Fi,
+   * where the browser tells us which one it is (inside the Android app it does not).
+   */
   back() {
     const mobile = this.env.line() === 'cellular';
     let changed = false;
     for (const { job } of this.maps) {
       if (!job || !(job.go || ['net', 'cell'].includes(job.why))) continue;
-      const go = !(mobile && job.on && job.on !== 'cellular');
+      const go = !(mobile && job.on === 'wifi');
       if (go ? job.go : job.why === 'cell') continue;
       job.go = go;
       if (go) delete job.why; else job.why = 'cell';
