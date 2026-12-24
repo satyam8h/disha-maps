@@ -2418,7 +2418,7 @@ try {
     const school = [id(1), lat + 0.001, lon, { name: 'Litera Valley School', amenity: 'school', phone: '+919999900000', website: 'https://litera.example/', 'addr:full': 'Shivajinagar, Bengaluru, 560001' }, 2, 'o'];
     const office = ['gb7', lat - 0.001, lon + 0.001, { name: 'Panchayat Bhawan', amenity: 'townhall' }, 1, 'g'];
     const cover = { west: 60, south: 5, step: 0.1, cols: 400, rows: 350, bits: Buffer.alloc(17500, 255).toString('base64') };
-    state.morePlaces = (p) => ({ 'index.json': { v: 1, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { schools: key, offices: key, all: key } }, [`schools/${key}.json`]: { p: [school] }, [`offices/${key}.json`]: { p: [office] }, [`all/${key}.json`]: { p: [school, office] } })[p];
+    state.morePlaces = (p) => ({ 'index.json': { v: 2, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { schools: key, offices: key, all: key } }, [`schools/${key}.json`]: { p: [school] }, [`offices/${key}.json`]: { p: [office] }, [`all/${key}.json`]: { p: [school, office] } })[p];
     state.ownPlaces = (p) => (p === 'index.json' ? { v: 1, grid: { base: 2, levels: 6 }, cover, leaves: {} } : null);
     const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
     const lang = hindi ? 'Hindi' : 'English';

@@ -7,7 +7,7 @@
 // A file is { p: [[id, lat, lon, tags], ...] }.
 
 import { CONFIG } from './config.js';
-import { getJSON, Cache, isAbort, sleep } from './net.js';
+import { getJSON, Cache, isAbort, sleep, unpackJSON } from './net.js';
 import { boxAround, keysFor, isCovered } from './squares.js';
 import { moreOf, mergePlaces, morePaths, toElement } from './moreplaces.js';
 import { CATEGORIES, inCategory } from './kinds.js';
@@ -112,7 +112,7 @@ export async function placesOn(clip, { get, signal } = {}) {
 async function addMore(boxes, clip, { get, signal, all, at, cats }) {
   try {
     for (const url of await morePaths(boxes)) {
-      const file = JSON.parse(new TextDecoder().decode(await get(url)));
+      const file = await unpackJSON(await get(url));
       for (const [id, fix] of Object.entries(file.m || {})) if (at.has(id)) { const p = all[at.get(id)]; all[at.get(id)] = [...p.slice(0, 3), { ...fix, ...p[3] }]; }
       for (const [id, lat, lon, { website, ...tags }, spot, source] of file.p) {
         if (!clip.has(tileAt(lon, lat)) || at.has(id)) continue;

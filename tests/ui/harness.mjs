@@ -7,6 +7,7 @@ import { makeTile } from '../fixtures/tile.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as fx from './fixtures.mjs';
@@ -132,7 +133,11 @@ async function installMocks(context, state) {
     // Our own places: not there by default, so the tests also cover the services behind them.
     if (url.pathname.startsWith('/disha-live-data/places/v1/')) { const out = state.ownPlaces?.(url.pathname.split('/v1/')[1]); return out ? json(out) : json({}, 404); }
     // Places from other open lists (js/moreplaces.js): none by default.
-    if (url.pathname.includes('/more/v1/')) { const out = state.morePlaces?.(url.pathname.split('/more/v1/')[1]); return out ? json(out) : json({}, 404); }
+    if (url.pathname.includes('/more/v2/')) {
+      const out = state.morePlaces?.(url.pathname.split('/more/v2/')[1].replace(/\.gz$/, ''));
+      if (!out) return json({}, 404);
+      return url.pathname.endsWith('.gz') ? route.fulfill({ contentType: 'application/gzip', headers: cors, body: gzipSync(JSON.stringify(out)) }) : json(out);
+    }
     if (/overpass/.test(host)) {
       if (fail('overpass')) return json({ error: 'busy' }, 429);
       return json(fx.overpass(req.postData() || ''));

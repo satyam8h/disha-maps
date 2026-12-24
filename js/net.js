@@ -47,9 +47,10 @@ export function sleep(ms, signal) {
 
 /**
  * GET/POST and parse JSON. Throws an Error with `.status` (HTTP code) and `.body` (parsed JSON
- * error body when there is one). Times out after `timeout` ms. Honors an AbortSignal.
+ * error body when there is one). Times out after `timeout` ms. Honors an AbortSignal. `read` is how the
+ * answer is read, for one that is not plain JSON.
  */
-export async function getJSON(url, { signal, timeout = 15000, init = {} } = {}) {
+export async function getJSON(url, { signal, timeout = 15000, init = {}, read = (res) => res.json() } = {}) {
   const ctl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeout);
@@ -66,7 +67,7 @@ export async function getJSON(url, { signal, timeout = 15000, init = {} } = {}) 
       try { err.body = await res.json(); } catch { /* not JSON */ }
       throw err;
     }
-    return await res.json();
+    return await read(res);
   } catch (e) {
     if (timedOut) { const err = new Error('Request timed out'); err.name = 'TimeoutError'; throw err; }
     throw e;
@@ -74,6 +75,15 @@ export async function getJSON(url, { signal, timeout = 15000, init = {} } = {}) 
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
   }
+}
+
+/** Can this browser unpack our packed files? (Chrome 80 of 2020, Safari 16.4 and Firefox 113 of 2023) */
+export const canUnpack = () => typeof DecompressionStream === 'function';
+/** The JSON in a gzip file (an ArrayBuffer), or in one that something on the way has unpacked already. */
+export async function unpackJSON(data) {
+  const [a, b] = new Uint8Array(data, 0, Math.min(2, data.byteLength));
+  if (a !== 0x1f || b !== 0x8b) return JSON.parse(new TextDecoder().decode(data));
+  return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 }
 
 /** Tiny in-memory cache with a size cap (oldest entries drop first). */

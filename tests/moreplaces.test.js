@@ -1,6 +1,7 @@
 // Places from other open lists (js/moreplaces.js), beside those of OpenStreetMap.
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
 import { CONFIG } from '../js/config.js';
 import { CATEGORIES, categoryById, inCategory, matchCategory } from '../js/kinds.js';
 import { searchCategory, forgetFailures } from '../js/nearby.js';
@@ -21,7 +22,7 @@ const BANKS = [[O(2), north(300), C.lon, { name: 'S.B.I. Bank', amenity: 'bank' 
 const FILES = {
   [`${CONFIG.places.data}index.json`]: { v: 1, built: 'x', grid: { base: 2, levels: 6 }, cover, leaves: { banks: KEY } },
   [`${CONFIG.places.data}banks/${KEY}.json`]: { p: [['n5', north(400), C.lon, { name: 'SBI Bank', amenity: 'bank' }], ['n6', north(1000), C.lon, { name: 'PNB', amenity: 'bank', phone: '1' }]] },
-  [`${CONFIG.places.more}index.json`]: { v: 1, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { banks: KEY, schools: KEY, all: KEY } },
+  [`${CONFIG.places.more}index.json`]: { v: 2, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { banks: KEY, schools: KEY, all: KEY } },
   [`${CONFIG.places.more}banks/${KEY}.json`]: { p: BANKS, m: { n6: { phone: '2', website: 'https://pnb.example/' } } },
   [`${CONFIG.places.more}schools/${KEY}.json`]: { p: [SCHOOL] },
   [`${CONFIG.places.more}all/${KEY}.json`]: { p: [SCHOOL, PANCHAYAT, ...BANKS], m: { n6: { phone: '2', website: 'https://pnb.example/' } } },
@@ -35,6 +36,7 @@ beforeEach(() => {
     asked.push(String(url));
     if (gone?.test(url)) throw new TypeError('Failed to fetch');
     if (String(url).startsWith(CONFIG.photon)) return new Response(JSON.stringify({ features: photon }));
+    if (String(url).endsWith('.gz') && FILES[String(url).slice(0, -3)]) return new Response(gzipSync(JSON.stringify(FILES[String(url).slice(0, -3)])));
     return FILES[url] ? new Response(JSON.stringify(FILES[url])) : new Response('', { status: 404 });
   };
 });
@@ -54,7 +56,7 @@ test('nearby: a kind that only the other lists have', async () => {
 });
 
 test('without the other lists everything works as before', async () => {
-  for (const g of [/more\/v1\/index/, /more\/v1\/banks/]) {
+  for (const g of [/more\/v2\/index/, /more\/v2\/banks/]) {
     gone = g; forgetOwnPlaces(); forgetMorePlaces();
     assert.deepEqual((await near('banks')).places.map((p) => p.id), ['n5', 'n6']);
   }
@@ -115,11 +117,17 @@ test('a link and a saved place find it again with its details', async () => {
 test('a saved map keeps them, without websites', async () => {
   const x = Math.floor(((C.lon + 180) / 360) * 2 ** 14), y = Math.floor((1 - Math.asinh(Math.tan((C.lat * Math.PI) / 180)) / Math.PI) / 2 * 2 ** 14);
   const clip = new Set([-1, 0, 1].map((d) => x * 2 ** 14 + y + d));
-  const own = await placesOn(clip, { get: async (url) => new TextEncoder().encode(JSON.stringify(FILES[url])).buffer });
+  const own = await placesOn(clip, { get: async (url) => (await globalThis.fetch(url)).arrayBuffer() });
   const school = own.all.find((p) => p[0] === SCHOOL[0]);
   assert.deepEqual([school[3].phone, school[3].website, school[4]], ['+916121', undefined, 2]);
   assert.deepEqual(own.cats.schools.map((i) => own.all[i][0]), [SCHOOL[0]]);
   assert.deepEqual(own.cats.offices.map((i) => own.all[i][0]), ['gb7']);
+});
+
+test('a browser that cannot unpack them goes on without them', async () => {
+  const D = globalThis.DecompressionStream;
+  delete globalThis.DecompressionStream;
+  try { assert.deepEqual((await near('banks')).places.map((p) => p.id), ['n5', 'n6']); } finally { globalThis.DecompressionStream = D; }
 });
 
 test('categories: the tags of a place against the selectors, and the words for the new ones', () => {
