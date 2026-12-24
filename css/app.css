@@ -221,7 +221,8 @@ a:hover { text-decoration: underline; }
 
 #mapinfo { position: absolute; z-index: 24; left: calc(8px + var(--safe-l)); bottom: calc(var(--ph) + 8px); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 72px); pointer-events: none; transition: bottom 0.3s var(--ease); }
 #app.sheet-drag #mapinfo { transition: none; }
-#app.navigating #mapinfo { left: calc(76px + var(--safe-l)); bottom: calc(var(--trip, 70px) + 20px + var(--safe-b)); max-width: calc(100% - 146px); }
+#app.navigating #mapinfo { left: calc(76px + var(--safe-l)); bottom: calc(var(--trip, 70px) + 16px + var(--safe-b)); max-width: calc(100% - 146px); }
+#app.navigating.has-limit #mapinfo { left: calc(136px + var(--safe-l)); max-width: calc(100% - 204px); } /* beside the speed limit */
 #app.navigating #scale { display: none; }
 .attrib { font-size: 10px; color: var(--text-2); background: color-mix(in srgb, var(--surface) 88%, transparent); padding: 2px 8px; border-radius: 10px; line-height: 1.5; pointer-events: auto; }
 .attrib a { color: inherit; text-decoration: underline; text-decoration-color: transparent; }
@@ -413,6 +414,10 @@ mark { background: none; color: inherit; font-weight: 800; }
 .nav-then { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: rgba(0, 0, 0, 0.22); font-size: 14.5px; font-weight: 600; }
 .nav-then .ic { width: 22px; height: 22px; }
 .nav-notice { padding: 8px 16px; background: #b45309; font-weight: 650; display: flex; gap: 8px; align-items: center; }
+.nav-alert { padding: 9px 16px; background: #ffd23f; color: #221a00; font-size: 17px; font-weight: 700; display: flex; gap: 10px; align-items: center; }
+.nav-alert[hidden] { display: none; }
+.nav-alert .a-text { flex: 1; min-width: 0; }
+.nav-alert .a-dist { white-space: nowrap; }
 .nav-offer { padding: 10px 12px 10px 16px; background: #0b7a43; color: #fff; font-weight: 650; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .nav-offer[hidden] { display: none; }
 .nav-offer .n-text { flex: 1 1 150px; }
@@ -434,6 +439,11 @@ mark { background: none; color: inherit; font-weight: 800; }
 .nav-low { position: absolute; left: calc(10px + var(--safe-l)); bottom: calc(var(--trip, 70px) + 16px + var(--safe-b)); display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 8px; pointer-events: none; }
 .nav-low > * { pointer-events: auto; }
 .nav-speed { min-width: 58px; height: 58px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-1); display: grid; place-items: center; text-align: center; border: 1px solid var(--line); font-weight: 750; font-size: 20px; line-height: 1; padding-top: 4px; }
+.nav-speed.over { background: #d3222a; border-color: #d3222a; color: #fff; }
+.nav-speed.over small { color: #fff; }
+.nav-gauge { display: flex; align-items: center; gap: 6px; }
+.nav-limit { width: 54px; height: 54px; border-radius: 50%; background: #fff; color: #111; border: 6px solid #d3222a; box-shadow: var(--shadow-1); display: grid; place-items: center; font-weight: 800; font-size: 19px; line-height: 1; }
+.nav-limit[hidden] { display: none; }
 .nav-speed small { display: block; font-size: 10px; font-weight: 650; color: var(--text-2); margin-top: 2px; }
 .nav-arrive { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: var(--surface); border-radius: 24px; padding: 22px 22px 18px; text-align: center; box-shadow: var(--shadow-2); width: min(86vw, 340px); border: 1px solid var(--line); }
 .nav-arrive .badge { margin: 0 auto 10px; background: var(--go); color: #fff; width: 56px; height: 56px; }
@@ -661,7 +671,7 @@ textarea.field { height: auto; min-height: 64px; padding: 10px 12px; font: inher
   .nav-top { left: 12px; right: auto; width: 420px; top: 12px; }
   .nav-bottom { left: 12px; right: auto; width: 420px; bottom: 16px; }
   .nav-low { left: 446px; bottom: 28px; }
-  #app.navigating #mapinfo { left: auto; right: 72px; bottom: 6px; max-width: 60%; }
+  #app.navigating #mapinfo, #app.navigating.has-limit #mapinfo { left: auto; right: 72px; bottom: 6px; max-width: 60%; }
   .nav-fabs { bottom: 28px; right: 12px; }
   #modal { align-items: center; }
   .modal-box { border-radius: 22px; transform: translateY(10px) scale(0.98); }

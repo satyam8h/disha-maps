@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LiveTimes, supportLine, readTimes, alike, applyLive, asRoute, planLive, comparable, worthIt } from '../js/livetimes.js';
+import { LiveTimes, supportLine, readTimes, alike, applyLive, applyLimits, asRoute, planLive, comparable, worthIt } from '../js/livetimes.js';
 import { compareRoutes } from '../js/roadchoice.js';
 import { NavSession } from '../js/navigation.js';
 import { cumulative, encodePolyline, decodePolyline, pointAlong } from '../js/geo.js';
@@ -182,7 +182,7 @@ test('the relay asks TomTom about the road, keeps the key to itself, and refuses
   t.after(() => { globalThis.fetch = real; });
   const calls = [];
   globalThis.fetch = async (url, init) => { calls.push({ url: new URL(url), init }); return answer(tomtom(EAST, [10, 10])); };
-  const body = { from: [12.97, 77.6], to: [12.99, 77.62], line: encodePolyline(EAST, 5), better: true, after: 700, avoid: ['tollRoads', 'nonsense'] };
+  const body = { from: [12.97, 77.6], to: [12.99, 77.62], line: encodePolyline(EAST, 5), better: true, after: 700, avoid: ['tollRoads', 'nonsense'], limits: true };
   const post = (b, origin = 'https://satyam8h.github.io') => relay.fetch(new Request('https://relay.example/times', { method: 'POST', body: typeof b === 'string' ? b : JSON.stringify(b), headers: origin ? { Origin: origin } : {} }), { TOMTOM_API_KEY: 'K' });
   const res = await post(body);
   assert.equal(res.status, 200);
@@ -193,6 +193,9 @@ test('the relay asks TomTom about the road, keeps the key to itself, and refuses
   assert.equal(url.searchParams.get('alternativeType'), 'betterRoute');
   assert.equal(url.searchParams.get('minDeviationDistance'), '700');
   assert.deepEqual(url.searchParams.getAll('avoid'), ['tollRoads']);
+  assert.deepEqual(url.searchParams.getAll('sectionType'), ['speedLimit']);
+  await post({ ...body, limits: false });
+  assert.equal(calls[1].url.searchParams.has('sectionType'), false, 'only when asked for');
   assert.deepEqual(url.searchParams.getAll('extendedRouteRepresentation'), ['distance', 'travelTime']);
   assert.deepEqual(JSON.parse(init.body), { encodedPolyline: body.line, encodedPolylinePrecision: 5 });
   calls.length = 0;
@@ -202,6 +205,39 @@ test('the relay asks TomTom about the road, keeps the key to itself, and refuses
   assert.equal(calls.length, 0);
   const check = await relay.fetch(new Request('https://relay.example/check'), { TOMTOM_API_KEY: 'K' });
   assert.match(await check.text(), /^Working\./);
+  globalThis.fetch = async (url) => answer({ ...tomtom(EAST, [10, 10]), sections: /lanes/.test(url) ? [{ sectionType: 'LANES' }] : [{ sectionType: 'SPEED_LIMIT', maxSpeedLimitInKmh: 50, startPointIndex: 0, endPointIndex: 20 }] });
+  const limits = await (await relay.fetch(new Request('https://relay.example/check-limits'), { TOMTOM_API_KEY: 'K' })).text();
+  assert.match(limits, /^Delhi: speed limits working \(50 km\/h\)\. Places with lane arrows: 1\.\n\nPanvel/);
   globalThis.fetch = async () => new Response('{"detailedError":{"message":"nope"}}', { status: 403 });
   assert.match(await (await relay.fetch(new Request('https://relay.example/check'), { TOMTOM_API_KEY: 'K' })).text(), /^Not working yet\. TomTom answered 403/);
+});
+
+const withLimits = (r, ...list) => ({ ...r, sections: list.map(([startPointIndex, endPointIndex, maxSpeedLimitInKmh]) => ({ sectionType: 'SPEED_LIMIT', startPointIndex, endPointIndex, maxSpeedLimitInKmh })) });
+
+test('speed limits are laid on our own line where they belong, also from halfway', () => {
+  const r = route(EAST), total = r.cum.at(-1), corner = r.cum[10];
+  applyLive(r, readTimes(withLimits(tomtom(EAST, [10, 10]), [0, 10, 50], [10, 15, 30], [15, 20, 80])));
+  assert.deepEqual(r.limits.map((l) => l.kmh), [50, 30, 80]);
+  near(r.limits[0].to, corner, 15); near(r.limits[1].to, r.cum[15], 15); assert.equal(r.limits[2].to, total);
+  // asked again after the corner: what was before stays, the rest is new
+  const half = EAST.slice(10);
+  applyLimits(r, readTimes(withLimits(tomtom(half, [10, 10]), [0, 10, 60])), corner);
+  assert.deepEqual(r.limits.map((l) => l.kmh), [50, 60]);
+  assert.equal(r.limits[1].to, total);
+});
+
+test('gaps in the limits stay gaps, neighbours with the same limit are one, nonsense is left out', () => {
+  const r = route(EAST);
+  applyLive(r, readTimes(withLimits(tomtom(EAST, [10, 10]), [0, 5, 40], [5, 8, 40], [12, 20, 60], [3, 3, 50], [0, 99, 50], [2, 4, 0])));
+  assert.deepEqual(r.limits.map((l) => l.kmh), [40, 60]);
+  near(r.limits[0].to, r.cum[8], 15); near(r.limits[1].from, r.cum[12], 15);
+  assert.equal(applyLive(route(EAST), readTimes(tomtom(EAST, [10, 10]))).limits, undefined, 'an old relay sends none');
+});
+
+test('on a long road a limit starts where it starts, though the two maps differ in length', () => {
+  const wavy = Array.from({ length: 2001 }, (_, i) => [77 + i * 0.0005, 13 + (i < 1000 ? Math.sin(i) * 0.00012 : 0)]); // ours has extra wiggles in its first half
+  const flat = Array.from({ length: 1001 }, (_, i) => [77 + i * 0.001, 13]);
+  const r = { coords: wavy, cum: cumulative(wavy) };
+  applyLimits(r, { coords: flat, limits: [{ a: 0, b: 700, kmh: 80 }, { a: 700, b: 1000, kmh: 60 }] });
+  near(r.limits[1].from, r.cum[1400], 60);
 });

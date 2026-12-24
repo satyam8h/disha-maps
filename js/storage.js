@@ -62,6 +62,8 @@ export function settingDefaults() {
     haptics: true,
     allModeTimes: false,
     liveTimes: true,            // count live traffic in driving times
+    roadAlerts: true,           // speed limits, and heads-ups for crossings, tolls and speed breakers
+    limitsSeen: false,          // the note that speed limits are a guide has been shown
     liveLowData: false,         // Disha Live: load pictures and video only when tapped
   };
 }

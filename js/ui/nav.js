@@ -13,6 +13,7 @@ import { CONFIG } from '../config.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../format.js';
 import { lerpAngle, sliceLine, haversine, snapToRoute, bearing } from '../geo.js';
 import { applyLive, asRoute, worthIt } from '../livetimes.js';
+import { RoadAlerts, spokenAlert, limitAt, isOver } from '../roadalerts.js';
 import { setSetting } from '../storage.js';
 import { placeLink } from '../places.js';
 import { etaMessage, canPark } from '../trip.js';
@@ -56,8 +57,9 @@ export class Navigator {
     ui.then = h('div', { class: 'nav-then', hidden: true });
     ui.notice = h('div', { class: 'nav-notice', hidden: true, role: 'status' });
     ui.offer = h('div', { class: 'nav-offer', hidden: true, role: 'status' });
+    ui.alert = h('div', { class: 'nav-alert', hidden: true, role: 'status' });
     ui.top = h('div', { class: 'nav-top', 'aria-live': 'polite' },
-      h('div', { class: 'nav-main' }, ui.turn, h('div', { style: { minWidth: '0' } }, ui.dist, ui.street)), ui.then, ui.notice, ui.offer);
+      h('div', { class: 'nav-main' }, ui.turn, h('div', { style: { minWidth: '0' } }, ui.dist, ui.street)), ui.then, ui.alert, ui.notice, ui.offer);
 
     ui.eta = h('div', { class: 'nav-eta' });
     ui.rem = h('div', { class: 'nav-rem' });
@@ -72,12 +74,13 @@ export class Navigator {
     ui.fabs = h('div', { class: 'nav-fabs' }, ui.recenter, ui.overview, ui.mute);
 
     ui.speed = h('div', { class: 'nav-speed' });
+    ui.limit = h('div', { class: 'nav-limit', hidden: true, role: 'img' });
     ui.simRow = h('div', { class: 'nav-sim', hidden: true }, h('span', null, t('Simulated drive')));
     this.simButtons = [1, 2, 4, 8].map((m) => h('button', { type: 'button', onClick: () => this.setSimSpeed(m) }, `${m}×`));
     this.simButtons.forEach((b) => ui.simRow.append(b));
 
     ui.arrive = h('div', { class: 'nav-arrive', hidden: true, role: 'dialog', 'aria-label': t('You have arrived') });
-    ui.low = h('div', { class: 'nav-low' }, ui.speed, ui.simRow);
+    ui.low = h('div', { class: 'nav-low' }, h('div', { class: 'nav-gauge' }, ui.speed, ui.limit), ui.simRow);
     this.host.append(ui.top, ui.fabs, ui.low, ui.bottom, ui.arrive);
     // The bar at the bottom is higher when its words need two rows. What stands above it moves up with it.
     if (window.ResizeObserver) new ResizeObserver(() => this.host.parentElement?.style.setProperty('--trip', `${ui.bottom.offsetHeight}px`)).observe(ui.bottom);
@@ -122,6 +125,9 @@ export class Navigator {
     this.liveDue = false;
     this.quietUntil = 0;
     this._dropOffer();
+    this.alertsOn = s.roadAlerts !== false;
+    this.promptAt = 0;
+    this._newAlerts();
 
     const dest = waypoints[waypoints.length - 1];
     this.session = new NavSession(route, { mode, units: s.units, lang: s.voiceLang, dest: dest && Number.isFinite(+dest.lat) ? { lat: +dest.lat, lon: +dest.lon } : null });
@@ -208,6 +214,7 @@ export class Navigator {
     this.unsubs = [];
     this.voice.cancel();
     this._release();
+    this._showLimit(false);
     this._app('navActive', false);
     this.host.hidden = true;
     this.sim = null;
@@ -236,6 +243,7 @@ export class Navigator {
     this._camera(st, fix);
     this.ctx.map.setRouteProgress(st.progress);
     for (const p of st.prompts) this._say(p);
+    this._watchRoad(st, fix);
     if (st.offRoute && !this.simulate) this._reroute(fix);
     if (st.arrivedNow) this._arrive();
     this._watchOffer(st);
@@ -249,6 +257,7 @@ export class Navigator {
   }
 
   _say(p) {
+    this.promptAt = Date.now();
     this.voice.speak(p.text, { interrupt: p.kind !== 'post' });
     if (p.kind === 'now' || p.kind === 'arrive') haptic(30);
   }
@@ -300,6 +309,57 @@ export class Navigator {
       const v = this.units === 'imperial' ? sp * 2.23694 : sp * 3.6;
       this.ui.speed.replaceChildren(String(Math.round(v)), h('small', null, this.units === 'imperial' ? t('mph') : t('km/h')));
     } else this.ui.speed.replaceChildren('–', h('small', null, this.units === 'imperial' ? t('mph') : t('km/h')));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // the speed limit, and what is on the road ahead
+
+  _newAlerts() {
+    this.alerts = this.alertsOn ? new RoadAlerts(this.route, { mode: this.mode }) : null;
+    this.ui.alert.hidden = true;
+    this._showLimit(false);
+    this.ui.speed.classList.remove('over');
+  }
+
+  _showLimit(on) {
+    this.ui.limit.hidden = !on;
+    document.getElementById('app').classList.toggle('has-limit', on); // the map credit makes room
+  }
+
+  _watchRoad(st, fix) {
+    const ui = this.ui;
+    const onRoad = this.alertsOn && !st.offRoute && !st.arrived;
+    // Limits can be lower for two-wheelers, and TomTom is asked about cars.
+    const kmh = onRoad && this.mode === 'drive' ? limitAt(this.route, st.along) : null;
+    this._showLimit(!!kmh);
+    ui.speed.classList.toggle('over', !!kmh && isOver(fix.speed, kmh));
+    if (kmh) {
+      const mph = this.units === 'imperial';
+      const shown = String(Math.round(mph ? kmh / 1.609344 : kmh));
+      if (ui.limit.textContent !== shown) {
+        ui.limit.textContent = shown;
+        ui.limit.setAttribute('aria-label', t('Speed limit {speed}', { speed: `${shown} ${mph ? t('mph') : t('km/h')}` }));
+      }
+      if (!this.ctx.settings().limitsSeen) {
+        setSetting('limitsSeen', true);
+        this._notice(t('Speed limits are a guide and can be wrong. Follow the road signs.'), 9000);
+      }
+    }
+
+    const a = onRoad && this.alerts ? this.alerts.next(st.along, fix.speed) : null;
+    if (this.alerts && !st.arrived) this.alerts.fill(st.along);
+    ui.alert.hidden = !a;
+    if (!a) return;
+    const [name, text] = {
+      crossing: ['crossing', t('Railway crossing')], toll: ['ticket', t('Toll plaza')],
+      breaker: ['bump', a.count > 1 ? t('Speed breakers') : t('Speed breaker')], rumble: ['bump', t('Rumble strips')],
+    }[a.kind];
+    ui.alert.replaceChildren(ic(name, { size: 24 }), h('span', { class: 'a-text' }, text), h('span', { class: 'a-dist' }, a.dist > 15 ? fmtDistance(a.dist, this.units) : t('now')));
+    // Turns come first: wait until what is being said is over.
+    if (!a.say || this.voice.speaking || Date.now() - this.promptAt < 3500) return;
+    this.alerts.said(a);
+    const words = spokenAlert(a, this.session.lang, this.units);
+    if (words) this.voice.speak(words, { interrupt: false });
   }
 
   _destName() {
@@ -426,6 +486,7 @@ export class Navigator {
     this.route = r;
     this.wps = [{ ...this.wps[0], lat: fix.lat, lon: fix.lon, isMe: true }, ...rest];
     this.session.setRoute(r);
+    this._newAlerts();
     this.ctx.map.setRoutes([r], r.id, { bubbles: false });
     this.ctx.map.setWaypoints(this.wps.map((w, i) => (i === 0 ? { ...w, isMe: true } : w)), { draggable: false });
     if (this.ctx.dir) {
@@ -457,7 +518,7 @@ export class Navigator {
       // Leave time to hear the offer and answer it before the turn.
       const after = Math.min(3000, Math.max(500, (Number.isFinite(fix.speed) ? fix.speed : 10) * 45));
       const better = this.mayOffer && rest.length === 1 && !this.offer && Date.now() > this.quietUntil && st.remaining > after + 1500;
-      const res = await this.ctx.liveTimes.ask({ coords, better, after, options });
+      const res = await this.ctx.liveTimes.ask({ coords, better, after, options, limits: this.alertsOn });
       if (!res || !still()) return;
       applyLive(route, res.road, { from });
       const saves = res.better ? res.road.seconds - res.better.seconds : 0;

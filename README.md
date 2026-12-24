@@ -35,6 +35,8 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Route comparison: each other route says where it differs from the one you picked (its split and rejoin points are marked on the map), how long that part is, how many turns it has, and the time difference, labelled as an estimate. With only one route, Disha says so
 - Choose a road: tap a road on the map to go that way or stay off it, then *Use once* or *Remember on this phone*. Picking another route offers the same. A remembered choice is used only on trips that come that way, for the same way of travelling, and is checked each time; if a trip can't follow it, Disha says so before you start. *Not this time* leaves them out for one trip. Settings → Your road choices shows each one on the map, switches it off or deletes it
 - Turn-by-turn navigation: spoken instructions (browser speech), automatic rerouting (which says so if it leaves the road you picked, or can't apply a setting), speed display, screen wake lock, arrival card. Rerouting keeps to a road you chose by rejoining it ahead (further along it if needed, never by turning back), stays off roads you avoid, and leaves in the direction you are moving. Arriving needs two readings in a row that are close to the end of the route as well as along it, accurate enough, and believable after the reading before, so a parallel road or one GPS jump doesn't end the trip. When the place is away from the road, the card says you are at the nearest road point
+- Speed limits by car, beside your speed, which turns red when you go over (TomTom, in the same answer as the live times). Limits are a guide and can be wrong: the road signs count
+- Heads-ups on a drive in India for railway crossings, toll plazas (cars), speed breakers and rumble strips, on the screen and spoken in English or Hindi. They come from OpenStreetMap, where many speed breakers are missing, so no alert never means a clear road. Settings → Speed limits and road alerts turns both off
 - Share your arrival time while you drive (a message with the time and a link to where you are going), and at the end of a drive "I've parked here" or "Find parking nearby"
 - A simulated drive for trying navigation without moving
 
@@ -135,6 +137,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Full search and reverse geocoding | [Nominatim](https://nominatim.openstreetmap.org) | Used only on an explicit search submit and for reverse lookups, never for autocomplete, at most one request per second, per the [usage policy](https://operations.osmfoundation.org/policies/nominatim/). |
 | Routing | Valhalla at `valhalla1.openstreetmap.de` (FOSSGIS), OSRM as fallback | Community servers for light use, about one request per second from this app. |
 | Nearby places in India | [disha-live-data](https://github.com/satyam8h/disha-live-data/tree/main/places) on GitHub Pages | Our own files, built weekly from OpenStreetMap (ODbL). |
+| Railway crossings, tolls, speed breakers in India | [disha-live-data](https://github.com/satyam8h/disha-live-data/tree/main/places) on GitHub Pages | Our own files, built weekly from OpenStreetMap (ODbL). Only the half-degree squares along a drive are loaded. |
 | Place details; nearby places elsewhere, and backup | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
 | Landmark photos and summaries | Wikipedia REST API and Wikidata | Read-only, light use. |
 | Satellite imagery | Esri World Imagery | **Esri's terms apply.** Fine for development and personal use; for a public or commercial site, check their terms or swap in a provider you are licensed to use. |
@@ -211,6 +214,7 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 - A road tip contains the stretch of road, the date and anything the sender adds (the place, a note). A question contains the place and the question. Neither contains anyone's start, but anyone a link is forwarded to can read it, so don't put codes or private details in notes.
 - Weather and air quality (on by default, off in Settings) ask Open-Meteo about the middle of the map. The coordinates are rounded to a 0.1 degree grid, about 11 km, before they are sent, so the service never sees the exact spot.
 - Driving times with traffic (on by default, off in Settings) send the route, its start and end included, to TomTom through the relay when you plan a drive, and the road still ahead every 5 minutes during one. The relay runs on Cloudflare, which sees your IP address; TomTom does not. No name or account goes with it, and the relay's code keeps nothing.
+- Road alerts load the files of the half-degree squares (about 55 km) a drive goes through from GitHub, which sees your IP address and those squares, not the route.
 - The traffic colours (off by default) ask the relay for the road pictures of the area on screen. The relay runs on Cloudflare, which sees your IP address and the area; TomTom sees the area, but not your IP address. The relay's code keeps nothing.
 - Your parked car is stored only on the device, in `localStorage`, and removed by "Clear all data".
 - Voice search: Disha never records or keeps audio. The listening is done by the phone's speech service in the Android app and by the browser's speech service in a browser, and those may send the audio to their maker (Chrome and most Android phones use Google's). What they hear comes back as text, and that text is searched like anything you type.
@@ -232,7 +236,8 @@ js/
   map.js, mapstyle.js MapLibre wrapper, camera fitting, style patching
   planet.js           the planet and the sky of the globe view, loaded when the globe is on
   tiles.js            loading tiles from coarse to sharp, ahead of a flight, and again after a failure
-  livetimes.js        driving times with live traffic, and a faster way around a jam
+  livetimes.js        driving times with live traffic, speed limits, and a faster way around a jam
+  roadalerts.js       crossings, tolls and speed breakers on the way, and the limit at a point
   traffic.js          traffic colours: loading them, when to load it afresh, and stopping at the limit
   search.js, places.js  geocoding, place details, link building
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine

@@ -5,12 +5,14 @@
 // whether another road is clearly faster. That road is then asked for from Disha's own router, pinned
 // to the same streets, and only used if the answer really is that road.
 //
+// The same answer carries the speed limits along the road, so they cost no question of their own.
+//
 // When the traffic service can't answer, or doesn't recognise a road, the usual time stays. A usual
 // time is never shown as a live one.
 
 import { CONFIG } from './config.js';
 import { Cache, abortError, isAbort } from './net.js';
-import { cumulative, encodePolyline, decodePolyline, pointAlong } from './geo.js';
+import { cumulative, encodePolyline, decodePolyline, pointAlong, snapToRoute } from './geo.js';
 import { simplify, follows, pickPins, pinnedWaypoints, strayPins, maxPins } from './routelock.js';
 import { differences } from './roadchoice.js';
 
@@ -35,7 +37,7 @@ export function supportLine(coords) {
   return out;
 }
 
-/** One route from TomTom's answer: { seconds, delay, length, coords, progress: [[metres, seconds], ...] }, or null. */
+/** One route from TomTom's answer: { seconds, delay, length, coords, progress: [[metres, seconds], ...], limits: [{ a, b, kmh }] }, or null. */
 export function readTimes(r) {
   const seconds = r?.summary?.travelTimeInSeconds, length = r?.summary?.lengthInMeters;
   if (!(seconds > 0) || !(length > 0)) return null;
@@ -52,7 +54,10 @@ export function readTimes(r) {
   }
   const last = progress[progress.length - 1];
   if (last[0] < length) progress.push([length, Math.max(seconds, last[1])]);
-  return { seconds, delay: Math.max(0, r.summary.trafficDelayInSeconds || 0), length, coords, progress };
+  // (a and b: the places in `coords` where a limit starts and ends)
+  const limits = (r.sections || []).filter((s) => s.sectionType === 'SPEED_LIMIT' && s.maxSpeedLimitInKmh >= 5 && s.maxSpeedLimitInKmh <= 200 && s.endPointIndex > s.startPointIndex && s.startPointIndex >= 0 && s.endPointIndex < coords.length)
+    .map((s) => ({ a: s.startPointIndex, b: s.endPointIndex, kmh: Math.round(s.maxSpeedLimitInKmh) })).sort((x, y) => x.a - y.a);
+  return { seconds, delay: Math.max(0, r.summary.trafficDelayInSeconds || 0), length, coords, progress, limits };
 }
 
 /** Do two maps' drawings show the same road? They differ by some metres, and at the very ends. */
@@ -77,11 +82,11 @@ export class LiveTimes {
    * How long does the road `coords` take now? better: also look for a faster way that leaves it
    * `after` metres on or later. Returns { road, better } (better may be null), or null for no answer.
    */
-  async ask({ coords, better = false, after = 0, options = {}, signal }) {
+  async ask({ coords, better = false, after = 0, options = {}, limits = false, signal }) {
     if (this.paused || !coords || coords.length < 2) return null;
     const a = coords[0], b = coords[coords.length - 1];
     const avoid = [options.avoidTolls && 'tollRoads', options.avoidHighways && 'motorways', options.avoidFerries && 'ferries'].filter(Boolean);
-    const body = JSON.stringify({ from: [a[1], a[0]], to: [b[1], b[0]], line: encodePolyline(supportLine(coords), 5), better, after: Math.round(after), avoid });
+    const body = JSON.stringify({ from: [a[1], a[0]], to: [b[1], b[0]], line: encodePolyline(supportLine(coords), 5), better, after: Math.round(after), avoid, limits });
     const known = this.cache.get(body);
     if (known) return known;
     const ctl = new AbortController();
@@ -138,6 +143,39 @@ export function applyLive(route, live, { from = 0, at = Date.now() } = {}) {
   }
   route.duration = from > 0 ? t : live.seconds;
   route.live = { delay: live.delay, at };
+  return applyLimits(route, live, from);
+}
+
+/**
+ * Put the speed limits of TomTom's drawing of a road on ours: route.limits = [{ from, to, kmh }] in metres.
+ * The two drawings differ in length by a little, so each end is looked up on our line, near where it
+ * should be. What is known about the road before `from` stays.
+ */
+export function applyLimits(route, live, from = 0) {
+  if (!live.limits?.length) return route;
+  const { coords, cum } = route, total = cum[cum.length - 1];
+  const theirs = cumulative(live.coords), end = theirs[theirs.length - 1] || 1;
+  const scale = (total - from) / end;
+  let seg = pointAlong(coords, cum, from).idx, last = from;
+  const place = (i) => { // asked in rising order
+    const guess = from + theirs[i] * scale;
+    let hi = seg + 1;
+    while (hi < coords.length - 1 && cum[hi] < guess + 400) hi++;
+    while (seg < hi - 1 && cum[seg + 1] < Math.min(guess - 400, last)) seg++;
+    const s = snapToRoute(coords, cum, live.coords[i][1], live.coords[i][0], seg, hi);
+    const at = s && s.dist < 40 && Math.abs(s.along - guess) < 400 ? s.along : guess;
+    last = Math.min(total, Math.max(last, at));
+    return last;
+  };
+  const out = [];
+  for (const l of live.limits) {
+    const a = l.a === 0 ? from : place(l.a), b = l.b === live.coords.length - 1 ? total : place(l.b);
+    const prev = out[out.length - 1];
+    if (prev && prev.kmh === l.kmh && a - prev.to < 30) prev.to = b;
+    else if (b - a > 5) out.push({ from: a, to: b, kmh: l.kmh });
+  }
+  const before = (route.limits || []).filter((l) => l.from < from).map((l) => ({ ...l, to: Math.min(l.to, from) }));
+  route.limits = [...before, ...out];
   return route;
 }
 
@@ -170,9 +208,9 @@ export const worthIt = (saved, seconds, least = 60) => saved >= Math.max(least, 
  * around a jam is added when there is one. Nothing is changed when `signal` is aborted.
  * Returns { state: 'live' | 'off', added: Route | null }.
  */
-export async function planLive({ routes, stops, mode, options, lang, signal, routeFn, times, better = true }) {
+export async function planLive({ routes, stops, mode, options, lang, signal, routeFn, times, better = true, limits = false }) {
   const asked = routes.slice(0, MOST_ROUTES);
-  const answers = await Promise.all(asked.map((r, i) => times.ask({ coords: r.coords, better: better && i === 0 && stops.length === 2, options, signal })));
+  const answers = await Promise.all(asked.map((r, i) => times.ask({ coords: r.coords, better: better && i === 0 && stops.length === 2, options, limits, signal })));
   if (signal?.aborted) throw abortError(signal);
   if (!answers.some(Boolean)) return { state: 'off', added: null };
   const at = Date.now();

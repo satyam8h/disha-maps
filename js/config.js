@@ -95,6 +95,10 @@ export const CONFIG = {
   // India: outside it these files are not asked at all.
   places: { data: 'https://satyam8h.github.io/disha-live-data/places/v1/', area: [68, 6, 97.5, 37.5] },
 
+  // Railway crossings, tolls and speed breakers on the way (js/roadalerts.js), from the same weekly build.
+  // (a list: the first address that answers is used)
+  alerts: { data: ['https://satyam8h.github.io/disha-live-data/places/v1/alerts/'] },
+
   // Photos and descriptions for landmarks.
   wikipedia: 'https://{lang}.wikipedia.org/api/rest_v1/page/summary/',
   wikidata: 'https://www.wikidata.org/w/api.php',

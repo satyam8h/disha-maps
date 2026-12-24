@@ -2,8 +2,9 @@
 // could be read by anyone. The page asks this relay, which adds the TomTom key and passes the answer on.
 //
 //   GET  /flow/{z}/{x}/{y}.png   the traffic colours for one map tile
-//   POST /times                  how long a road takes now, and a faster way if there is one
+//   POST /times                  how long a road takes now, a faster way if there is one, and the speed limits
 //   GET  /check                  open it in a browser to see whether /times works
+//   GET  /check-limits           open it to see whether speed limits and lane arrows come back (4 questions)
 //
 // To set up your own (free): make a Worker with this code, add your TomTom key to it as a secret named
 // TOMTOM_API_KEY, put your site's address in SITE below, and the Worker's address in js/config.js.
@@ -15,7 +16,7 @@ const AVOID = ['tollRoads', 'motorways', 'ferries'];
 const text = (words, status) => new Response(words, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': SITE } });
 const isSpot = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
 
-/** Ask TomTom about a road: { from: [lat, lon], to: [lat, lon], line, better, after, avoid }. Null if that makes no sense. */
+/** Ask TomTom about a road: { from: [lat, lon], to: [lat, lon], line, better, after, avoid, limits }. Null if that makes no sense. */
 function askTimes(q, env) {
   if (!q || !isSpot(q.from) || !isSpot(q.to) || typeof q.line !== 'string' || !/^[?-~]{4,60000}$/.test(q.line)) return null;
   const p = new URLSearchParams({
@@ -28,6 +29,7 @@ function askTimes(q, env) {
     p.set('alternativeType', 'betterRoute');
     if (Number.isFinite(q.after) && q.after > 0) p.set('minDeviationDistance', String(Math.min(5000, Math.round(q.after))));
   }
+  if (q.limits) p.append('sectionType', 'speedLimit');
   for (const a of AVOID) if (Array.isArray(q.avoid) && q.avoid.includes(a)) p.append('avoid', a);
   const at = (s) => s.map((n) => n.toFixed(6)).join(',');
   return fetch(`https://api.tomtom.com/routing/1/calculateRoute/${at(q.from)}:${at(q.to)}/json?${p}`, {
@@ -51,9 +53,12 @@ async function times(request, env) {
   });
 }
 
+const DELHI = [[28.62889, 77.22107], [28.61566, 77.22981]]; // Connaught Place to India Gate
+const PUNE_ROAD = [[18.98940, 73.11750], [18.75460, 73.40620]]; // Panvel to Lonavala
+
 /** A short drive in Delhi: ask for a road first, then ask about that road the way Disha does. */
 async function check(env) {
-  const from = [28.62889, 77.22107], to = [28.61566, 77.22981];
+  const [from, to] = DELHI;
   const plain = await fetch(`https://api.tomtom.com/routing/1/calculateRoute/${from}:${to}/json?key=${env.TOMTOM_API_KEY}&routeRepresentation=encodedPolyline`);
   const line = plain.ok ? (await plain.json()).routes?.[0]?.legs?.[0]?.encodedPolyline : null;
   const res = line ? await askTimes({ from, to, line, better: true }, env) : plain;
@@ -65,6 +70,24 @@ async function check(env) {
   return text(`Working. Connaught Place to India Gate in Delhi: ${Math.round(r.summary.travelTimeInSeconds / 60)} min by car right now, ${(r.summary.lengthInMeters / 1000).toFixed(1)} km.`, 200);
 }
 
+/** The same for speed limits, on a city drive and a highway, and whether TomTom has lane arrows there. */
+async function checkLimits(env) {
+  const out = [];
+  const get = (from, to, more) => fetch(`https://api.tomtom.com/routing/1/calculateRoute/${from}:${to}/json?key=${env.TOMTOM_API_KEY}&${more}`);
+  for (const [name, [from, to]] of [['Delhi', DELHI], ['Panvel to Lonavala', PUNE_ROAD]]) {
+    const plain = await get(from, to, 'routeRepresentation=encodedPolyline&sectionType=lanes&instructionsType=text&language=en-GB');
+    if (!plain.ok) { out.push(`${name}: TomTom answered ${plain.status}: ${(await plain.text()).slice(0, 300)}`); continue; }
+    const road = (await plain.json()).routes?.[0];
+    const lanes = (road?.sections || []).filter((s) => s.sectionType === 'LANES').length;
+    const line = road?.legs?.[0]?.encodedPolyline;
+    const res = line ? await askTimes({ from, to, line, limits: true }, env) : null;
+    if (!res?.ok) { out.push(`${name}: no speed limits. TomTom answered ${res ? `${res.status}: ${(await res.text()).slice(0, 300)}` : 'without a road'}`); continue; }
+    const kmh = ((await res.json()).routes?.[0]?.sections || []).filter((s) => s.sectionType === 'SPEED_LIMIT').map((s) => s.maxSpeedLimitInKmh);
+    out.push(`${name}: ${kmh.length ? `speed limits working (${[...new Set(kmh)].sort((a, b) => a - b).join(', ')} km/h)` : 'no speed limits came back'}. Places with lane arrows: ${lanes}.`);
+  }
+  return text(out.join('\n\n'), 200);
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
@@ -73,6 +96,7 @@ export default {
     const path = new URL(request.url).pathname;
     if (path === '/times' && request.method === 'POST') return times(request, env);
     if (path === '/check' && request.method === 'GET') return check(env);
+    if (path === '/check-limits' && request.method === 'GET') return checkLimits(env);
 
     const tile = path.match(/^\/flow\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.png$/);
     if (request.method !== 'GET' || !tile) return text('Not found', 404);
