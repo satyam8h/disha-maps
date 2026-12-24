@@ -1,0 +1,114 @@
+{
+ "android": {
+  "release": "14",
+  "webview": "Current WebView package (name, version): (com.android.webview, 113.0.5672.136)",
+  "disk": "/dev/block/dm-38 7.7G 226M  7.3G   3% /data/user/0"
+ },
+ "memory": "MemTotal: 4016524 kB MemFree: 1345340 kB MemAvailable: 2791252 kB",
+ "first start": {
+  "ms": 11615,
+  "ua": "Mozilla/5.0 (Linux; Android 14; Android SDK built for x86_64 Build/UE1A.230829.036.A1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36 DishaAndroid/1",
+  "plain": false,
+  "engine": "6.23.1",
+  "webgl2": true,
+  "onLine": true,
+  "line": "unknown",
+  "locks": true,
+  "able": true,
+  "estimate": {
+   "quota": 4981238169,
+   "usage": 0,
+   "usageDetails": {}
+  },
+  "persist": false
+ },
+ "saved": {
+  "seconds": 23,
+  "map": {
+   "id": "my2816x10",
+   "key": "city:Jaipur:Rajasthan",
+   "kind": "city",
+   "name": "Jaipur",
+   "hi": "जयपुर",
+   "box": [
+    75.65386,
+    26.74761,
+    75.95747,
+    27.03756
+   ],
+   "mb": 7.2,
+   "count": 315,
+   "store": "area-my2816x11",
+   "bytes": 16240651,
+   "ver": "20261220_080001_pt",
+   "at": 1798156659694
+  }
+ },
+ "main roads": {
+  "ok": true,
+  "ms": 253,
+  "saved": {
+   "at": 1798156661234,
+   "bytes": 8771813
+  },
+  "why": ""
+ },
+ "airplane again": "1",
+ "before": "95 MB webview_zygote, 103 MB com.android.webview:webview_service, 132 MB com.android.webview:webview_apk, 222 MB app.disha.maps.test, 264 MB com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0",
+ "read all tiles, one after the other": {
+  "n": 210,
+  "b": 3537414,
+  "ms": 398
+ },
+ "still there": "23:58:06 up 1 min,  0 users,  load average: 3.29, 1.69, 0.64",
+ "map back": "23:58:09 up 1 min,  0 users,  load average: 3.03, 1.66, 0.64",
+ "Jaipur: Hawa Mahal to the airport": {
+  "ms": 1990,
+  "memory": "95 MB webview_zygote, 103 MB com.android.webview:webview_service, 132 MB com.android.webview:webview_apk, 225 MB app.disha.maps.test, 319 MB com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0",
+  "by": "phone",
+  "km": 12,
+  "min": 37,
+  "via": "JLN Marg",
+  "others": 2,
+  "steps": [
+   "Head south on Amer Road",
+   "Bear right onto Badi Chaupar",
+   "Keep left onto Johari Bazar",
+   "Turn right onto Mirza Ismail Road",
+   "Turn left"
+  ]
+ },
+ "Jaipur: by two-wheeler": {
+  "ms": 1391,
+  "memory": "95 MB webview_zygote, 103 MB com.android.webview:webview_service, 132 MB com.android.webview:webview_apk, 228 MB app.disha.maps.test, 337 MB com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0",
+  "by": "phone",
+  "km": 19.1,
+  "min": 59,
+  "via": "Amer Road",
+  "others": 2,
+  "steps": [
+   "Head northeast",
+   "Turn right onto Amer Road",
+   "Turn right onto New Ramgarh Road",
+   "Bear left onto New Rambah Road",
+   "Bear left"
+  ]
+ },
+ "Jaipur: on foot": {
+  "ms": 767,
+  "memory": "95 MB webview_zygote, 103 MB com.android.webview:webview_service, 132 MB com.android.webview:webview_apk, 228 MB app.disha.maps.test, 334 MB com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0",
+  "by": "phone",
+  "km": 4.4,
+  "min": 52,
+  "via": "Chandpol Bazaar",
+  "others": 2,
+  "steps": [
+   "Head west",
+   "Turn left",
+   "Turn right onto Tripolia Bazaar",
+   "At the roundabout, take the 3rd exit onto Chandpol Bazaar",
+   "Turn left onto Station Road"
+  ]
+ },
+ "error": "Error: the phone is gone: City: Jaipur to Udaipur\n    at file:///home/runner/work/disha-maps/disha-maps/tools/offline-trial/phone.mjs:118:46"
+}
