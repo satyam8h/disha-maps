@@ -52,8 +52,8 @@ const closed = [], round = [], turns = [], blocked = [];
 for (const { t, pts } of ways.values()) {
   if (!DRIVE.test(t.highway)) continue;
   const car = says(t, ['motorcar', 'motor_vehicle', 'vehicle']), moto = says(t, ['motorcycle', 'motor_vehicle', 'vehicle']);
-  if ((car || moto) && !NO.has(t.access)) { add('closed'); closed.push([(car ? 1 : 0) | (moto ? 2 : 0), thin(pts, 1.2)]); }
-  if (t.junction === 'roundabout' || t.junction === 'circular') { add('round'); round.push([0, thin(t.oneway === '-1' ? [...pts].reverse() : pts, 1.6)]); }
+  if ((car || moto) && !NO.has(t.access)) { add('closed'); closed.push([(car ? 1 : 0) | (moto ? 2 : 0), thin(pts, 2)]); }
+  if (t.junction === 'roundabout' || t.junction === 'circular') { add('round'); round.push([0, thin(t.oneway === '-1' ? [...pts].reverse() : pts, 2.6)]); }
 }
 /** The direction, in 256 steps, in which a road leaves a junction: to the point about 13 m along it. */
 function leaves(pts, i, step) {
