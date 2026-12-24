@@ -12,7 +12,7 @@ import { digipinFor, formatDigipin } from '../../digipin.js';
 import { CONFIG } from '../../config.js';
 import { formatCoord, haversine, bboxOf } from '../../geo.js';
 import { fmtDistance } from '../../format.js';
-import { isSaved, savePlace, clearParking, pinId, on } from '../../storage.js';
+import { isSaved, savePlace, clearParking, pinId, on, placeAnswer, setPlaceAnswer } from '../../storage.js';
 import { parkedAgo } from '../../parking.js';
 import { isAbort } from '../../net.js';
 import { button } from '../dom.js';
@@ -201,6 +201,38 @@ export default function placeView(ctx, params) {
     return row;
   }
 
+  // ---- places that are not from OpenStreetMap (js/moreplaces.js) ----
+
+  /** How sure the spot is. Nothing is said about one that is exact. */
+  function sureness() {
+    if (!place.spot) return '';
+    const [title, words] = place.spot === 2
+      ? [t('Approximate location'), t('The real spot may be a few hundred metres away, sometimes more. Call or ask nearby before a long trip.')]
+      : [t('From a government village survey'), t('The spot was noted during the survey. The place may have changed since.')];
+    return h('div', { class: 'notice', id: 'sure' }, ic(place.spot === 2 ? 'crosshair' : 'info', { size: 20 }), h('div', { class: 'n-body' }, h('b', null, title), h('span', null, words)));
+  }
+
+  function question() {
+    const said = placeAnswer(place.id);
+    const answer = (a) => {
+      setPlaceAnswer(place.id, a);
+      if (a !== 'no') { drawDetails(lastDetails); return; }
+      const { id } = place;
+      ctx.router.back();
+      toast(t('Hidden on this phone'), { ms: 7000, action: { label: t('Undo'), onClick: () => setPlaceAnswer(id, null) } });
+    };
+    return h('div', { class: 'askhere' },
+      h('div', { class: 'ask-main' }, h('b', null, said === 'yes' ? t('You said it is here') : t('Is this place here?')),
+        h('div', { class: 'kv-sub' }, t('Your answer stays on this phone.'))),
+      ...(said === 'yes' ? [h('button', { type: 'button', class: 'pill', onClick: () => answer(null) }, t('Change'))]
+        : [h('button', { type: 'button', class: 'pill', onClick: () => answer('yes') }, t('Yes')), h('button', { type: 'button', class: 'pill', onClick: () => answer('no') }, t('No'))]));
+  }
+
+  function credit() {
+    const from = { o: 'Overture Maps Foundation', g: t('PMGSY survey, Government of India') };
+    return place.src ? t('Place data: {names}', { names: [...place.src].map((s) => from[s]).join(', ') }) : t('Place data © OpenStreetMap contributors');
+  }
+
   function drawDetails(d) {
     lastDetails = d;
     body.replaceChildren();
@@ -232,6 +264,8 @@ export default function placeView(ctx, params) {
       }
     }
 
+    if (place.src) body.append(sureness(), question());
+
     const rows = h('div');
     const address = place.address || info?.address;
     if (address) rows.append(copyRow('pin', address, t('Address')));
@@ -259,7 +293,7 @@ export default function placeView(ctx, params) {
     if (d?.error) {
       body.append(h('div', { class: 'notice' }, ic('info', { size: 20 }), h('span', null, t("Couldn't load more details.")), h('button', { type: 'button', onClick: () => load() }, t('Retry'))));
     }
-    body.append(h('div', { class: 'about', style: { paddingTop: '14px' } }, h('div', { class: 'src' }, t('Place data © OpenStreetMap contributors'))));
+    body.append(h('div', { class: 'about', style: { paddingTop: '14px' } }, h('div', { class: 'src' }, credit())));
     drawHeader(info);
     drawActions(info);
   }
@@ -274,7 +308,7 @@ export default function placeView(ctx, params) {
     try {
       const d = await fetchDetails(place, { signal: ctl.signal });
       if (d.resolved) {
-        place = { ...place, id: d.resolved.id, osmType: d.resolved.osmType, osmId: d.resolved.osmId, address: place.address || d.resolved.address || '' };
+        place = { ...place, id: d.resolved.id, osmType: d.resolved.osmType, osmId: d.resolved.osmId, ...(d.resolved.src ? { src: d.resolved.src, spot: d.resolved.spot } : {}), address: place.address || d.resolved.address || '' };
         if (place.kind === 'generic' || place.source === 'map') { place.kind = d.resolved.kind || place.kind; place.label = d.resolved.label || place.label; }
         if (d.info?.name && (place.unnamed || !place.name)) place.name = d.info.name;
         ctx.state.place = place;

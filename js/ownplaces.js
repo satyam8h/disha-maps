@@ -8,41 +8,15 @@
 
 import { CONFIG } from './config.js';
 import { getJSON, Cache, isAbort, sleep } from './net.js';
+import { boxAround, keysFor, isCovered } from './squares.js';
+import { moreOf, mergePlaces, morePaths, toElement } from './moreplaces.js';
+import { CATEGORIES, inCategory } from './kinds.js';
 
-const KM_PER_DEG = 111.32;
+export { boxAround, keysFor };
+
 const HOUR = 3600 * 1000;
 const files = new Cache(40, HOUR);
 let index = null; // { at, data }
-
-/** Around [lon, lat]: a box [w, s, e, n] that holds the circle of `radius` metres. */
-export function boxAround([lon, lat], radius) {
-  const dy = radius / 1000 / KM_PER_DEG;
-  const dx = dy / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
-  return [lon - dx, lat - dy, lon + dx, lat + dy];
-}
-
-/** The files of a category that touch a box. `have` is a Set of the keys that exist. */
-export function keysFor([w, s, e, n], have, { base, levels }) {
-  const out = [];
-  for (let level = 0; level <= levels; level++) {
-    const size = base / 2 ** level;
-    for (let x = Math.floor((w + 180) / size); x <= Math.floor((e + 180) / size); x++) {
-      for (let y = Math.floor((s + 90) / size); y <= Math.floor((n + 90) / size); y++) {
-        const key = `${level}_${x}_${y}`;
-        if (have.has(key)) out.push(key);
-      }
-    }
-  }
-  return out;
-}
-
-/** Is there any place of ours in the 0.1 degree square of this point? Elsewhere we know nothing. */
-export function isCovered([lon, lat], cover) {
-  const x = Math.floor((lon - cover.west) / cover.step + 1e-9), y = Math.floor((lat - cover.south) / cover.step + 1e-9);
-  if (x < 0 || y < 0 || x >= cover.cols || y >= cover.rows) return false;
-  const i = y * cover.cols + x;
-  return !!(cover.bytes[i >> 3] & (1 << (i & 7)));
-}
 
 /** `fresh` goes past the browser's own short-term copy, which can be from before a new build. */
 async function loadIndex(signal, fresh) {
@@ -68,9 +42,15 @@ export async function openOwnPlaces(cat, center, { signal } = {}) {
   // Most of the world needs no download to know that it is not India.
   const [w, s, e, n] = CONFIG.places.area;
   if (center[0] < w || center[0] > e || center[1] < s || center[1] > n) throw new NotCovered();
+  const extra = (radius) => moreOf(cat, center, radius, signal); // (null when there is nothing, or it can't be had)
   const look = async (radius, fresh) => {
-    const data = await loadIndex(signal, fresh);
-    if (!isCovered(center, data.cover) || data.leaves[cat.id] === undefined) throw new NotCovered();
+    const asked = extra(radius);
+    asked.catch(() => {}); // (stopped; the line below may be faster to say so)
+    const data = await loadIndex(signal, fresh), more = await asked;
+    if (!isCovered(center, data.cover) || data.leaves[cat.id] === undefined) {
+      if (more) return mergePlaces([], more); // a category that only the other lists have
+      throw new NotCovered();
+    }
     if (!data.have.has(cat.id)) data.have.set(cat.id, new Set(data.leaves[cat.id].split(' ')));
     const keys = keysFor(boxAround(center, radius), data.have.get(cat.id), data.grid);
     const lists = await Promise.all(keys.map(async (key) => {
@@ -81,7 +61,7 @@ export async function openOwnPlaces(cat, center, { signal } = {}) {
       if (!Array.isArray(file?.p)) throw new Error('Places: unknown file');
       return files.set(path, file.p);
     }));
-    return lists.flat().map(([id, lat, lon, tags]) => ({ type: { n: 'node', w: 'way', r: 'relation' }[id[0]], id: +id.slice(1), lat, lon, tags }));
+    return mergePlaces(lists.flat().map(toElement), more);
   };
   return async (radius) => {
     try { return await look(radius); } catch (err) {
@@ -124,7 +104,24 @@ export async function placesOn(clip, { get, signal } = {}) {
     }
   };
   await Promise.all([one(), one(), one(), one()]);
+  await addMore(boxes, clip, { get, signal, all, at, cats });
   return { built: data.built, all, cats };
+}
+
+/** The other lists' places for a saved map. A website is no use without internet, and it is a third of their size. */
+async function addMore(boxes, clip, { get, signal, all, at, cats }) {
+  try {
+    for (const url of await morePaths(boxes)) {
+      const file = JSON.parse(new TextDecoder().decode(await get(url)));
+      for (const [id, fix] of Object.entries(file.m || {})) if (at.has(id)) { const p = all[at.get(id)]; all[at.get(id)] = [...p.slice(0, 3), { ...fix, ...p[3] }]; }
+      for (const [id, lat, lon, { website, ...tags }, spot, source] of file.p) {
+        if (!clip.has(tileAt(lon, lat)) || at.has(id)) continue;
+        at.set(id, all.length);
+        for (const c of CATEGORIES) if (inCategory(c, tags)) (cats[c.id] ||= []).push(all.length);
+        all.push([id, lat, lon, tags, spot, source]);
+      }
+    }
+  } catch (e) { if (signal?.aborted || /quota/i.test(`${e.name} ${e.message}`)) throw e; console.info('Offline maps: without more places', e.message); }
 }
 
 const lonAt = (x) => (x / 2 ** 14) * 360 - 180;

@@ -2410,6 +2410,76 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · places from other open lists');
+  for (const hindi of [false, true]) {
+    const state = newState();
+    const say = (en) => (hindi ? HI[en] : en);
+    const id = (n) => `o${String(n).padStart(32, '0')}`, key = '0_128_51', { lat, lon } = fx.CENTER;
+    const school = [id(1), lat + 0.001, lon, { name: 'Litera Valley School', amenity: 'school', phone: '+919999900000', website: 'https://litera.example/', 'addr:full': 'Shivajinagar, Bengaluru, 560001' }, 2, 'o'];
+    const office = ['gb7', lat - 0.001, lon + 0.001, { name: 'Panchayat Bhawan', amenity: 'townhall' }, 1, 'g'];
+    const cover = { west: 60, south: 5, step: 0.1, cols: 400, rows: 350, bits: Buffer.alloc(17500, 255).toString('base64') };
+    state.morePlaces = (p) => ({ 'index.json': { v: 1, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { schools: key, offices: key, all: key } }, [`schools/${key}.json`]: { p: [school] }, [`offices/${key}.json`]: { p: [office] }, [`all/${key}.json`]: { p: [school, office] } })[p];
+    state.ownPlaces = (p) => (p === 'index.json' ? { v: 1, grid: { base: 2, levels: 6 }, cover, leaves: {} } : null);
+    const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
+    const lang = hindi ? 'Hindi' : 'English';
+    const onMap = () => page.evaluate(() => (window.__disha.map.data['d-more']?.features || []).map((f) => [f.properties.name, f.properties.image]));
+    await step(`${lang}: they are on the map from street zoom only, and an approximate one looks different`, async () => {
+      await page.evaluate((c) => window.__stub.maps[0].jumpTo({ center: [c.lon, c.lat], zoom: 14 }), fx.CENTER);
+      await settle(page, 500);
+      assert.deepEqual(await onMap(), []);
+      await page.evaluate((c) => window.__stub.maps[0].jumpTo({ center: [c.lon, c.lat], zoom: 16.5 }), fx.CENTER);
+      await page.waitForFunction(() => window.__disha.map.data['d-more']?.features.length === 2, null, { timeout: 5000 });
+      assert.deepEqual(await onMap(), [['Litera Valley School', 'about-edu-school'], ['Panchayat Bhawan', 'poi-service-landmark']]);
+    });
+    await step(`${lang}: "More" in Explore nearby opens the other kinds, and the list says which spot is approximate`, async () => {
+      await page.evaluate(() => window.__disha.panel.setSnap('full'));
+      const more = page.locator('#panel .cats button', { hasText: say('More') });
+      const n = await page.locator('#panel .cats button').count();
+      await more.click();
+      assert.equal(await page.locator('#panel .cats button').count(), n + 10);
+      await shot(page, `more-explore${hindi ? '-hi' : ''}`);
+      await page.locator('#panel .cats button', { hasText: say('Schools & coaching') }).click();
+      const row = page.locator('#panel .item', { hasText: 'Litera Valley School' });
+      await row.waitFor({ timeout: 6000 });
+      assert.ok((await row.textContent()).includes(say('approximate spot')));
+    });
+    await step(`${lang}: the card says how sure the spot is, whose data it is, and asks; "Yes" is kept`, async () => {
+      await page.locator('#panel .item', { hasText: 'Litera Valley School' }).click();
+      await page.locator('.askhere').waitFor({ timeout: 5000 });
+      const card = await text(page, '#panel-scroll');
+      for (const w of [say('Approximate location'), say('Is this place here?'), say('Your answer stays on this phone.'), '+919999900000', 'Overture Maps Foundation']) assert.ok(card.includes(w), `missing ${w}`);
+      assert.ok(!card.includes('OpenStreetMap'));
+      await shot(page, `more-card${hindi ? '-hi' : ''}`);
+      const before = state.requests.length;
+      await page.locator('.askhere button', { hasText: say('Yes') }).click();
+      await page.locator('.askhere', { hasText: say('You said it is here') }).waitFor({ timeout: 2000 });
+      await settle(page, 400);
+      assert.deepEqual(state.requests.slice(before), []); // it is told to nobody
+      await page.locator('.askhere button', { hasText: say('Change') }).click();
+    });
+    await step(`${lang}: "No" hides it in the list, on the map and in the search, and Undo brings it back`, async () => {
+      await page.locator('.askhere button', { hasText: say('No') }).click();
+      await page.waitForFunction(() => window.__disha.router.viewName === 'results' && window.__disha.map.data['d-more']?.features.length === 1, null, { timeout: 4000 });
+      assert.equal(await page.locator('#panel .item', { hasText: 'Litera' }).count(), 0);
+      await page.locator('.toast button', { hasText: say('Undo') }).click();
+      await page.locator('#panel .item', { hasText: 'Litera' }).waitFor({ timeout: 3000 });
+      await page.waitForFunction(() => window.__disha.map.data['d-more']?.features.length === 2, null, { timeout: 4000 });
+    });
+    await step(`${lang}: the search box finds it, and from the recent places it opens with its details after a restart`, async () => {
+      await page.click('#q');
+      await page.fill('#q', 'litera');
+      await page.locator('#suggest .item', { hasText: 'Litera Valley School' }).click();
+      await page.locator('.askhere').waitFor({ timeout: 5000 });
+      await page.reload(); await waitBoot(page); await settle(page, 400);
+      await page.evaluate(() => window.__disha.openPlace(JSON.parse(localStorage.getItem('disha:recents'))[0]));
+      await page.locator('#panel', { hasText: '+919999900000' }).waitFor({ timeout: 5000 });
+      assert.ok((await text(page, '#panel-scroll')).includes(say('Approximate location')));
+    });
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // ============================================================================================
   console.log('\nPhone · when services fail');
   {
     const state = newState();

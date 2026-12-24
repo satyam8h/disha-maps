@@ -79,7 +79,7 @@ export function setSetting(key, value) {
 
 // ---- recents ----
 const MAX_RECENTS = 12;
-export const getRecents = () => getJSON('recents', []);
+export const getRecents = () => getJSON('recents', []).filter((p) => !hiddenPlaces().has(p.id));
 export function addRecent(place) {
   if (!place || !Number.isFinite(place.lat)) return;
   const item = slimPlace(place);
@@ -102,9 +102,23 @@ export function slimPlace(p) {
     osmType: p.osmType || null,
     osmId: p.osmId || null,
     extent: p.extent || null,
+    ...(p.src ? { src: p.src, spot: p.spot } : {}), // a place of moreplaces.js
   };
 }
 export const pinId = (lat, lon) => `p:${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
+
+// ---- "Is this place here?" ----
+// What this person said about places of moreplaces.js: { id: 'yes' | 'no' }. It is not sent to anyone.
+let hidden = null;
+export const placeAnswer = (id) => getJSON('here', {})[id] || null;
+export function setPlaceAnswer(id, answer) {
+  const { [id]: _, ...rest } = getJSON('here', {});
+  setJSON('here', answer ? { ...rest, [id]: answer } : rest);
+  hidden = null;
+  emit('here', id);
+}
+/** The ids that are not shown again. */
+export const hiddenPlaces = () => (hidden ||= new Set(Object.entries(getJSON('here', {})).filter(([, a]) => a === 'no').map(([id]) => id)));
 
 // ---- saved places, lists, home and work ----
 const DEFAULT_LISTS = [
@@ -256,7 +270,8 @@ export function updateRoadChoice(id, patch) { setRoadChoices(getRoadChoices().ma
 export function removeRoadChoice(id) { setRoadChoices(getRoadChoices().filter((c) => c.id !== id)); }
 
 export function clearAll() {
-  for (const k of ['settings', 'recents', 'saved', 'lastview', 'parking', 'locask', 'roadchoices', 'offline']) removeKey(k);
+  for (const k of ['settings', 'recents', 'saved', 'lastview', 'parking', 'locask', 'roadchoices', 'offline', 'here']) removeKey(k);
+  hidden = null;
   settings = { ...settingDefaults() };
   saved = normalizeSaved(null);
   emit('settings', { settings });

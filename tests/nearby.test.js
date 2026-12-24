@@ -147,6 +147,7 @@ async function own(leaves, center, { index = {}, reach, known = false, ids = ['d
   const real = globalThis.fetch;
   const asked = [];
   globalThis.fetch = async (url) => {
+    if (String(url).startsWith(CONFIG.places.more)) return new Response('', { status: 404 }); // see moreplaces.test.js
     const path = String(url).replace(CONFIG.places.data, '');
     asked.push(path);
     const bad = broken(path, asked.length);
