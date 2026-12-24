@@ -1,0 +1,49 @@
+name: Offline maps check
+
+# Only a check, before anything is built: how big saved cities would be, and whether the app really works
+# from saved tiles with the internet cut. Runs on the offline-check branch alone and changes nothing in
+# the app. The results go to the offline-check-results branch.
+on:
+  push:
+    branches: [offline-check]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: offline-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm install --no-save --no-package-lock --prefix tools/offline-check pmtiles@4.5.0 playwright
+          mkdir -p out && google-chrome --version
+      - name: Sizes
+        if: ${{ !contains(github.event.head_commit.message, 'app only') }}
+        continue-on-error: true
+        timeout-minutes: 12
+        run: node tools/offline-check/sizes.mjs out 2>&1 | tee out/sizes.log
+      - name: The app without internet
+        continue-on-error: true
+        timeout-minutes: 12
+        run: node tools/offline-check/app.mjs out "$(cat tools/offline-check/city.txt)" 2>&1 | cut -c1-3000 | tee out/app.log
+      - name: Put the results on their own branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out && ls -la
+          git init -q -b offline-check-results
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Offline check of ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" offline-check-results
