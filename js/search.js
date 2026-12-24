@@ -13,6 +13,7 @@ import { pinId } from './storage.js';
 import { onPhone } from './onphone.js';
 import { decodeOLC } from './olc.js';
 import { parseOpeningHours, openStatus } from './openinghours.js';
+import { findNames } from './moreplaces.js';
 
 // ---------------------------------------------------------------------------------------------
 // Coordinates and plus codes typed into the search box
@@ -164,6 +165,20 @@ function dedupe(places) {
 // ---------------------------------------------------------------------------------------------
 // Typed search
 
+/** Places of moreplaces.js with this name near by. An extra: never waited for longer than `patience`, never an error. */
+function namesNear(q, { lat, lon, signal }, limit, patience) {
+  const found = findNames(q, { lat, lon, limit, signal }).then((list) => list.map((el) => overpassToPlace(el)).filter(Boolean)).catch(() => []);
+  return Promise.race([found, new Promise((resolve) => { setTimeout(resolve, patience, []); })]);
+}
+/** The search service's best fits first, then those near by, then the rest. */
+function mixNames(q, places, near) {
+  const words = q.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+  const top = places.filter((p) => words.every((w) => p.name.toLowerCase().includes(w))).slice(0, 3);
+  // the same place from both: the one of the search service has no phone number, but is where it is
+  const fresh = near.filter((p) => !places.some((x) => x.name.toLowerCase() === p.name.toLowerCase() && haversine(x.lat, x.lon, p.lat, p.lon) < 250));
+  return dedupe([...top, ...fresh, ...places.filter((p) => !top.includes(p))]);
+}
+
 const suggestCache = new Cache(80, 5 * 60 * 1000);
 
 /**
@@ -171,8 +186,14 @@ const suggestCache = new Cache(80, 5 * 60 * 1000);
  * when it fails or takes longer than `patience` ms. A list from the phone has `saved: true`.
  */
 async function orPhone(ask, q, { lat, lon, limit, signal, patience }) {
-  if (!onPhone.places?.any) return ask();
-  const saved = async () => Object.assign(await onPhone.places.search(q, { lat, lon, limit }), { saved: true });
+  const towns = onPhone.towns();
+  if (!onPhone.places?.any && !towns) return ask();
+  const saved = async () => {
+    const [places, far] = await Promise.all([onPhone.places.search(q, { lat, lon, limit }), towns ? towns(q, { lat, lon }).catch(() => []) : []]);
+    // a town far away comes first when that is what was typed: the saved maps do not know it
+    const fresh = far.filter((c) => !places.some((p) => p.name === c.name && haversine(p.lat, p.lon, c.lat, c.lon) < 30000)), first = fresh.filter((c) => c.exact);
+    return Object.assign([...first, ...places, ...fresh.filter((c) => !c.exact)].slice(0, limit), { saved: true });
+  };
   if (onPhone.places.isOffline()) return saved();
   let timer, failed = false;
   const online = ask().catch(async (e) => {
@@ -203,9 +224,14 @@ export async function suggest(text, { lat, lon, limit = 8, signal } = {}) {
   if (hit) return hit;
   const url = photonURL('/api/', { q, limit: limit + 4, lang: 'en', lat: lat?.toFixed?.(4), lon: lon?.toFixed?.(4), location_bias_scale: 0.35 });
   return orPhone(async () => {
-    const json = await limiter('photon', CONFIG.throttle.photon).run(() => getJSON(url, { signal, timeout: 9000 }), signal);
-    const places = dedupe((json.features || []).map(photonToPlace).filter(Boolean)).slice(0, limit);
-    return suggestCache.set(key, places);
+    const asked = namesNear(q, { lat, lon, signal }, 4, 4000);
+    let json;
+    try { json = await limiter('photon', CONFIG.throttle.photon).run(() => getJSON(url, { signal, timeout: 9000 }), signal); } catch (e) {
+      const near = isAbort(e) ? [] : await asked;
+      if (near.length) return near;
+      throw e;
+    }
+    return suggestCache.set(key, mixNames(q, dedupe((json.features || []).map(photonToPlace).filter(Boolean)), await asked).slice(0, limit));
   }, q, { lat, lon, limit, signal, patience: 3000 });
 }
 
@@ -216,13 +242,16 @@ export async function searchText(text, { lat, lon, limit = 15, signal } = {}) {
 }
 
 async function searchOnline(q, { lat, lon, limit, signal }) {
+  const asked = namesNear(q, { lat, lon, signal }, 8, 6000);
   try {
     const url = photonURL('/api/', { q, limit: limit + 5, lang: 'en', lat: lat?.toFixed?.(4), lon: lon?.toFixed?.(4), location_bias_scale: 0.35 });
     const json = await limiter('photon', CONFIG.throttle.photon).run(() => getJSON(url, { signal, timeout: 10000 }), signal);
-    const places = dedupe((json.features || []).map(photonToPlace).filter(Boolean)).slice(0, limit);
+    const places = mixNames(q, dedupe((json.features || []).map(photonToPlace).filter(Boolean)), await asked).slice(0, limit);
     if (places.length) return places;
   } catch (e) {
     if (isAbort(e)) throw e;
+    const near = await asked;
+    if (near.length) return near;
   }
   const url = `${CONFIG.nominatim}/search?${new URLSearchParams({ q, format: 'jsonv2', limit: String(limit), addressdetails: '1', namedetails: '1', 'accept-language': 'en' })}`;
   const json = await limiter('nominatim', CONFIG.throttle.nominatim).run(() => getJSON(url, { signal, timeout: 12000 }), signal);
@@ -317,11 +346,12 @@ export function overpassToPlace(el, { now = new Date(), nameLang = 'en' } = {}) 
   const kind = kindFromTags(tags);
   const info = kindInfo(kind);
   const place = {
-    id: `${el.type[0]}${el.id}`,
+    id: el.type ? `${el.type[0]}${el.id}` : el.id, // (without a type: from moreplaces.js)
     name: displayName(tags, nameLang),
     address: addressFromTags(tags),
     lat, lon, kind, label: labelFor(kind, tags),
-    osmType: el.type, osmId: el.id, extent: null, tags, source: 'overpass',
+    osmType: el.type, osmId: el.type ? el.id : null, extent: null, tags, source: 'overpass',
+    ...(el.src ? { src: el.src, spot: el.spot } : {}),
   };
   if (!place.name && kind !== 'generic') place.unnamed = true;
   if (tags.opening_hours) {

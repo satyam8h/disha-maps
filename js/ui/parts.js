@@ -41,6 +41,7 @@ export function placeRow(place, opts = {}) {
   if (opts.sub !== undefined) bits.push(opts.sub);
   else {
     if (place.label && place.kind !== 'house' && place.kind !== 'street') bits.push(t(place.label));
+    if (place.spot === 2) bits.push(t('approximate spot'));
     if (place.address) bits.push(place.address);
   }
   const text = bits.filter(Boolean).join(' · ');

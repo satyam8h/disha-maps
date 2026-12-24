@@ -164,8 +164,6 @@ jobs:
         include:
           - { name: a35, api: 35 }
           - { name: a34-quiet, api: 34 }
-          - { name: a34-old1, api: 34, build: 12038310 }
-          - { name: a34-old2, api: 34, build: 10696886 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

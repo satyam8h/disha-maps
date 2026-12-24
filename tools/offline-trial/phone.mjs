@@ -93,7 +93,8 @@ try {
     await page.waitForFunction((c) => { const m = window.__disha.offline.maps.find((x) => x.name === c); return m?.store && !m.job; }, city, { timeout: 420000 });
     return page.evaluate(async ([c, ms]) => { const m = window.__disha.offline.maps.find((x) => x.name === c), keys = (await (await caches.open(m.store)).keys()).map((r) => r.url).filter((u) => /invalid/.test(u)); return { seconds: Math.round(ms / 1000), MB: +(m.bytes / 1e6).toFixed(1), tiles: m.count, keys }; }, [city, Date.now() - t]);
   };
-  await nap(2000); stop(PKG); cut = true;
+  say('main roads', await page.evaluate(async () => { const t = Date.now(), ok = await window.__disha.mainFile.get(); return { ok, ms: Date.now() - t, saved: window.__disha.mainFile.saved, why: window.__disha.mainFile.why }; }));
+  await nap(4000); shot('4-main'); stop(PKG); cut = true;
   say('airplane again', await airplane(true));
   ({ page, ms } = await open()); console.log('open', ms);
   await page.waitForFunction(() => window.__disha.net.offline, null, { timeout: 30000 });
@@ -107,7 +108,7 @@ try {
     for (let n = 0; n < 12; n++) { await nap(1000); const took = await quick(page, () => ({ took: window.took })); console.log('  warm', n, JSON.stringify(took), sh('uptime')); if (took.took || took.no) break; }
     await page.evaluate(() => { document.querySelector('#map').style.display = ''; }); await nap(1500); say('map back', sh('uptime'));
   }
-  for (const [name, from, to, mode] of [['Jaipur: Hawa Mahal to the airport', '26.9239,75.8267', '26.8286,75.8056', 'drive'], ['Jaipur: by two-wheeler', '26.9855,75.8513', '26.9110,75.7430', 'moto'], ['Jaipur: on foot', '26.9239,75.8267', '26.9196,75.7878', 'walk']]) {
+  for (const [name, from, to, mode] of [['Jaipur: Hawa Mahal to the airport', '26.9239,75.8267', '26.8286,75.8056', 'drive'], ['Jaipur: by two-wheeler', '26.9855,75.8513', '26.9110,75.7430', 'moto'], ['Jaipur: on foot', '26.9239,75.8267', '26.9196,75.7878', 'walk'], ['City: Jaipur to Udaipur', '26.9239,75.8267', '24.5854,73.7125', 'drive'], ['City: again, from the road', '26.4500,74.6400', '24.5854,73.7125', 'drive'], ['City: Delhi to Mumbai', '28.6315,77.2167', '19.0760,72.8777', 'drive'], ['City: Lucknow to Agra by two-wheeler', '26.8467,80.9462', '27.1767,78.0081', 'moto']]) {
     await page.evaluate(() => window.__disha.router.home()); await nap(1200);
     const t = Date.now();
     await page.evaluate(([a, b, m]) => window.dishaOpenLink(`?route=${a};${b}&names=Start|End&mode=${m}`), [from, to, mode]);
@@ -121,7 +122,7 @@ try {
     }
     if (!done) throw new Error('no answer: ' + name);
     const took = Date.now() - t;
-    say(name, { ms: took, memory: pss(), ...(await page.evaluate(() => { const d = window.__disha.dir, [r, ...o] = d.routes; return r ? { by: r.provider, km: +(r.distance / 1000).toFixed(1), min: Math.round(r.duration / 60), via: r.via, others: o.length, steps: r.steps.slice(0, 5).map((x) => x.text) } : { error: d.error }; })) });
+    say(name, { ms: took, memory: pss(), ...(await page.evaluate(() => { const d = window.__disha.dir, [r, ...o] = d.routes; return r ? { by: r.provider, km: +(r.distance / 1000).toFixed(1), min: Math.round(r.duration / 60), via: r.via, others: o.length, wide: r.wide, gaps: r.gaps, steps: r.steps.slice(0, 5).map((x) => x.text) } : { error: d.error }; })) });
     await nap(3000); shot(`r-${name.replace(/[^a-z]+/gi, '-').toLowerCase()}`);
   }
   // drive, and take another road than the one that was told

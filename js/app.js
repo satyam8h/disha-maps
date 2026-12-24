@@ -15,7 +15,7 @@ import placeView from './ui/views/place.js';
 import directionsView, { toWaypoint } from './ui/views/directions.js';
 import saved from './ui/views/saved.js';
 import settingsView from './ui/views/settings.js';
-import offlineView, { frameView, mapName } from './ui/views/offline.js';
+import offlineView, { frameView, mapName, townPlaces } from './ui/views/offline.js';
 import tipView from './ui/views/tip.js';
 import markView from './ui/views/mark.js';
 import { h, ic, toast, dismissToast, closeModal, isDesktopLayout, frameThrottle } from './ui/dom.js';
@@ -31,6 +31,7 @@ import { LiveTimes } from './livetimes.js';
 import { OfflineMaps } from './offline.js';
 import { PhonePlaces, keepPlaces } from './phoneplaces.js';
 import { PhoneRoutes } from './phoneroutes.js';
+import { MainFile } from './mainfile.js';
 import { onPhone } from './onphone.js';
 import { unpackTrip } from './savedtrip.js';
 import { Connection } from './connection.js';
@@ -38,6 +39,7 @@ import { fmtDistance } from './format.js';
 import { getSettings, setSetting, on, addRecent, getLastView, setLastView, getJSON, setJSON, pinId, getParking, setParking, getHome, getWork } from './storage.js';
 import { parkingPlace } from './parking.js';
 import { initWeather } from './ui/weather.js';
+import { showMorePlaces } from './ui/morelayer.js';
 import { startPlan, locationPermission } from './startview.js';
 import { debounce, isAbort } from './net.js';
 import { t, placeName } from './i18n.js';
@@ -100,7 +102,9 @@ export async function initApp() {
   // without internet, the search looks in the maps that are saved here
   ctx.phone = onPhone.places = new PhonePlaces(ctx.offline, { offline: () => ctx.net.offline, failed: () => ctx.net.check() });
   // and new routes are found in them
-  ctx.phoneRoutes = onPhone.routes = new PhoneRoutes(ctx.offline, { offline: () => ctx.net.offline, failed: () => ctx.net.check() });
+  ctx.mainFile = new MainFile();
+  ctx.phoneRoutes = onPhone.routes = new PhoneRoutes(ctx.offline, { main: ctx.mainFile, offline: () => ctx.net.offline, failed: () => ctx.net.check() });
+  onPhone.towns = () => (ctx.mainFile.there ? townPlaces : null);
 
   // ---- controls icons ----
   $('#c-layers').innerHTML = icon('layers', { size: 22 });
@@ -686,6 +690,7 @@ export async function initApp() {
   window.addEventListener('resize', frameThrottle(() => { map.resize(); ctx.panel.apply(false); }));
 
   initWeather(ctx);
+  showMorePlaces(ctx);
 
   // ---- go ----
   ctx.router.start('explore');
@@ -733,6 +738,7 @@ export async function initApp() {
   ctx.offline.on('saved', (m) => { if (ctx.router.viewName !== 'offline') say(t('{name} is saved. It now works without internet.', { name: mapName(m) }), { action: toOffline() }); }); // (there you see it)
   const roadRules = () => ctx.phoneRoutes.keepRules().catch((e) => console.info('Road rules:', e.message)); // for new routes without internet
   ctx.offline.on('saved', roadRules);
+  ctx.mainFile.on('change', () => { if (ctx.mainFile.there && !ctx.mainFile.busy) roadRules(); });
   ctx.offline.on('stopped', async (m) => {
     const why = m.job?.why;
     if (why === 'full') say(t('Your phone is almost full, so the map couldn’t be saved.'), { action: toOffline() });
@@ -751,7 +757,8 @@ export async function initApp() {
   setTimeout(async () => {
     const lost = await ctx.offline.start().catch((e) => { console.warn(e); return []; });
     if (lost.length) { say(t('Your phone deleted {name} to free up space.', { name: lost.map(mapName).join(', ') }), { ms: 9000, action: toOffline() }); return; }
-    if (!ctx.offline.maps.length && !standIn && !ctx.net.offline) return; // (nobody here needs to know)
+    await ctx.mainFile.start().catch(() => {});
+    if (!ctx.offline.maps.length && !ctx.mainFile.there && !standIn && !ctx.net.offline) return; // (nobody here needs to know)
     if (await ctx.net.check()) { roadRules(); return; }
     toldOffline = true;
     if (getSettings().basemap === 'satellite' && !standIn) { standIn = true; map.setStyleOptions({ basemap: 'map' }); }

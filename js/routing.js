@@ -286,7 +286,7 @@ export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lan
   const lim = limiter('routing', CONFIG.throttle.routing);
   const wanted = activeOptions(mode, options);
 
-  const phone = onPhone.routes, saved = !!phone?.covers(waypoints);
+  const phone = onPhone.routes, saved = !!phone?.covers(waypoints, mode);
   const byPhone = async () => {
     try {
       const routes = await phone.find({ waypoints, mode, options, lang, alternatives: alternatives && waypoints.length === 2, exclude, signal });
@@ -294,15 +294,15 @@ export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lan
     } catch (e) { if (isAbort(e)) throw e; console.warn('Route on this phone:', e); return null; }
   };
   if (phone?.isOffline()) {
-    if (!saved) throw new RouteError(t('No internet. Disha can still find a route when the start and the destination are in a map saved on this phone.'), 'notsaved');
+    if (!saved) throw new RouteError((mode === 'drive' || mode === 'moto') && !phone.main?.there ? t('No internet. Disha can still find a route when the start and the destination are in a map saved on this phone, or with India’s main roads from Offline maps.') : t('No internet. Disha can still find a route when the start and the destination are in a map saved on this phone.'), 'notsaved');
     const found = await byPhone();
     if (found) return found;
-    throw new RouteError(t('No internet, and Disha found no way inside the maps saved on this phone.'), 'nophoneroute');
+    throw new RouteError(t('No internet, and Disha found no way with the maps saved on this phone.'), 'nophoneroute');
   }
 
   try {
     // (with a saved map there is no need to wait long for a weak signal)
-    const json = await lim.run(() => valhallaRoute(waypoints, mode, options, lang, alternatives, signal, exclude, saved ? 9000 : 20000), signal);
+    const json = await lim.run(() => valhallaRoute(waypoints, mode, options, lang, alternatives, signal, exclude, !saved ? 20000 : phone.inMaps(waypoints) ? 9000 : 15000), signal);
     const routes = parseValhalla(json, { mode });
     if (routes.length) return { routes, provider: 'valhalla', dropped: [] };
   } catch (e) {

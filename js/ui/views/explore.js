@@ -32,6 +32,8 @@ export default function explore(ctx) {
     });
   }
 
+  let all = false; // are the kinds behind "More" shown too?
+
   function render() {
     const home = getHome(), work = getWork();
     el.replaceChildren();
@@ -56,10 +58,13 @@ export default function explore(ctx) {
       quick('ruler', t('Measure'), () => ctx.measure.start())));
 
     const cats = h('div', { class: 'cats' });
-    for (const c of CATEGORIES) {
-      cats.append(h('button', { type: 'button', onClick: () => ctx.openCategory(c) },
-        h('span', { class: 'badge colored lg', style: { background: GROUP_COLORS[c.group] } }, ic(c.icon, { size: 24 })),
-        h('span', null, t(c.label))));
+    const tile = (c) => h('button', { type: 'button', onClick: () => ctx.openCategory(c) },
+      h('span', { class: 'badge colored lg', style: { background: GROUP_COLORS[c.group] } }, ic(c.icon, { size: 24 })),
+      h('span', null, t(c.label)));
+    cats.append(...CATEGORIES.filter((c) => all || !c.more).map(tile));
+    if (!all) {
+      cats.append(h('button', { type: 'button', 'aria-expanded': 'false', onClick: () => { all = true; cats.lastElementChild.replaceWith(...CATEGORIES.filter((c) => c.more).map(tile)); } },
+        h('span', { class: 'badge soft lg' }, ic('chev-down', { size: 24 })), h('span', null, t('More'))));
     }
     el.append(section(t('Explore nearby'), cats));
 

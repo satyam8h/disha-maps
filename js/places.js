@@ -13,6 +13,7 @@ import { parseRoad } from './routelock.js';
 import { parseTipParams } from './roadtip.js';
 import { areaView } from './areas.js';
 import { onPhone } from './onphone.js';
+import { isMoreId, findPlace, contactsOf } from './moreplaces.js';
 import { t } from './i18n.js';
 
 const detailCache = new Cache(60, 15 * 60 * 1000);
@@ -203,7 +204,12 @@ export async function fetchDetails(place, { signal } = {}) {
   let resolved = null;
   let error = false;
 
-  if (!tags) {
+  if (!tags && isMoreId(place.id)) { // from a link, or saved earlier
+    try {
+      const el = await findPlace(place.id, place, { signal });
+      if (el) { tags = el.tags; const p = overpassToPlace(el); resolved = { id: p.id, osmType: null, osmId: null, kind: p.kind, label: p.label, address: p.address, lat: p.lat, lon: p.lon, tags, src: p.src, spot: p.spot }; } else error = true;
+    } catch (e) { if (isAbort(e)) throw e; error = true; }
+  } else if (!tags) {
     const q = tagQuery(place);
     const take = (el) => {
       if (!el) return;
@@ -226,6 +232,8 @@ export async function fetchDetails(place, { signal } = {}) {
         take(pickElement(same, place));
         if (tags) error = false;
       }
+      // a phone number or a website that OpenStreetMap lacks
+      if (resolved) resolved.tags = tags = { ...await contactsOf(resolved, { signal }), ...tags };
     }
   }
 
@@ -259,6 +267,7 @@ export async function fetchById(id, { signal } = {}) {
 export function placeLink(place, base = (typeof location !== 'undefined' ? location.origin + location.pathname : '')) {
   const q = new URLSearchParams();
   if (place.osmType && place.osmId) q.set('place', `${place.osmType[0]}${place.osmId}`);
+  else if (isMoreId(place.id)) q.set('place', place.id);
   q.set('ll', `${(+place.lat).toFixed(6)},${(+place.lon).toFixed(6)}`);
   if (place.name && !place.isPin) q.set('name', place.name);
   q.set('z', String((!place.isPin && areaView(place.kind)) || 17));
