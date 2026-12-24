@@ -112,6 +112,8 @@ async function installMocks(context, state) {
     }
     if (host === 'api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoForecast(url));
     if (host === 'air-quality-api.open-meteo.com') return fail('weather') ? json({ error: true }, 500) : json(fx.openMeteoAir(url));
+    // Railway crossings, tolls and breakers: none by default.
+    if (/\/alerts(-trial)?\//.test(url.pathname)) { const out = /alerts-trial/.test(url.pathname) ? null : state.alerts?.(url.pathname.split('/alerts/')[1]); return out ? json(out) : json({}, 404); }
     // Our own places: not there by default, so the tests also cover the services behind them.
     if (url.pathname.startsWith('/disha-live-data/places/')) { const out = state.ownPlaces?.(url.pathname.split('/v1/')[1]); return out ? json(out) : json({}, 404); }
     if (/overpass/.test(host)) {

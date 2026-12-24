@@ -132,7 +132,7 @@ function earlyTrip(locs, speed) {
  * The traffic relay's answer about a road, in TomTom's shape. The first 60% of the way flows; the rest is
  * jammed when `jam` is set, and then there is a faster way. TomTom's map lies some metres beside ours.
  */
-export function trafficTimes(body, { jam = false } = {}) {
+export function trafficTimes(body, { jam = false, limits = null } = {}) {
   const q = JSON.parse(body);
   const beside = (pts) => pts.map(([x, y]) => [x + 0.00005, y + 0.00005]);
   const answer = (pts, slowAfter) => {
@@ -142,7 +142,9 @@ export function trafficTimes(body, { jam = false } = {}) {
       if (i) { const step = lineLength([pts[i - 1], p]); s += step / (d / total >= slowAfter ? 2 : 9); d += step; }
       return { pointIndex: i, distanceInMeters: Math.round(d), travelTimeInSeconds: Math.round(s) };
     });
-    return { summary: { lengthInMeters: Math.round(total), travelTimeInSeconds: Math.round(s), trafficDelayInSeconds: Math.round(s - total / 9) }, legs: [{ encodedPolyline: encodePolyline(beside(pts), 5), encodedPolylinePrecision: 5 }], progress };
+    return { summary: { lengthInMeters: Math.round(total), travelTimeInSeconds: Math.round(s), trafficDelayInSeconds: Math.round(s - total / 9) }, legs: [{ encodedPolyline: encodePolyline(beside(pts), 5), encodedPolylinePrecision: 5 }], progress,
+      // half of the road with one limit, half with another; only when asked for
+      sections: q.limits && limits ? limits.map((maxSpeedLimitInKmh, i) => ({ sectionType: 'SPEED_LIMIT', maxSpeedLimitInKmh, startPointIndex: Math.floor(((pts.length - 1) * i) / limits.length), endPointIndex: Math.floor(((pts.length - 1) * (i + 1)) / limits.length) })) : [] };
   };
   const routes = [answer(decodePolyline(q.line, 5), jam ? 0.5 : 2)];
   if (jam && q.better) routes.push(answer(earlyLine({ lat: q.from[0], lon: q.from[1] }, { lat: q.to[0], lon: q.to[1] }), 2));

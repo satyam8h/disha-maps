@@ -355,7 +355,7 @@ export default function directionsView(ctx, params) {
     let res;
     try {
       res = await planLive({
-        routes, mode: s.mode, lang: o.voiceLang, signal, routeFn: fetchRoutes, times: ctx.liveTimes, better: !chosen,
+        routes, mode: s.mode, lang: o.voiceLang, signal, routeFn: fetchRoutes, times: ctx.liveTimes, better: !chosen, limits: o.roadAlerts !== false,
         stops: s.waypoints.map((w) => ({ lat: w.lat, lon: w.lon })),
         options: { avoidTolls: o.avoidTolls, avoidHighways: o.avoidHighways, avoidFerries: o.avoidFerries },
       });

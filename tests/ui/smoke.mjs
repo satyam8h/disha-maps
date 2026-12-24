@@ -1234,9 +1234,9 @@ try {
   // ============================================================================================
   console.log('\nPhone · live traffic in driving times');
   {
-    const planTo = async (page) => {
+    const planTo = async (page, directions = 'Directions') => {
       await searchAndOpen(page, 'cubbon', 'Cubbon Park');
-      await pill(page, 'Directions').click();
+      await pill(page, directions).click();
       await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
     };
     const minutes = (s) => { const m = /(?:(\d+) ?h(?:r)? ?)?(\d+) ?min/.exec(s); return (+(m[1] || 0)) * 60 + +m[2]; };
@@ -1292,6 +1292,77 @@ try {
       });
       await step('no console errors', async () => assert.deepEqual(o.errors, []));
       await o.context.close();
+    }
+    {
+      // Speed limits and what is on the road ahead, on a simulated drive (45 km/h).
+      const drive = async (lang) => {
+        const o = await fresh(browser, base, lang === 'hi' ? { locale: 'hi-IN' } : {});
+        const page = o.page;
+        if (lang === 'hi') await page.evaluate(() => import('/js/storage.js').then((m) => m.setSetting('voiceLang', 'hi-IN')));
+        o.state.traffic = { limits: [30, 60] };
+        await planTo(page, lang === 'hi' ? HI.Directions : 'Directions');
+        await page.waitForFunction(() => window.__disha.dir?.routes?.[0]?.limits, null, { timeout: 12000 });
+        const spots = await page.evaluate(async () => {
+          const { pointAlong } = await import('/js/geo.js');
+          const r = window.__disha.dir.routes.find((x) => x.id === window.__disha.dir.selectedId) || window.__disha.dir.routes[0];
+          const total = r.cum[r.cum.length - 1];
+          return { total, limits: r.limits, at: [0.35, 0.36, 0.75].map((k) => { const c = pointAlong(r.coords, r.cum, total * k).coord; return [Math.round(c[1] * 1e5), Math.round(c[0] * 1e5)]; }) };
+        });
+        const [b1, b2, x] = spots.at;
+        o.state.alerts = (file) => (file === 'index.json' ? { v: 1, size: 0.5, squares: '155_25 155_26' } : { b: [...b1, ...b2], x });
+        await page.locator('#panel .btn.go, #panel .btn', { hasText: lang === 'hi' ? HI.Preview : 'Preview' }).first().click();
+        await page.locator('#nav .nav-top').waitFor({ state: 'visible', timeout: 4000 });
+        return { o, page, spots };
+      };
+      const { o, page } = await drive('en');
+      await step('the speed limit shows next to the speed, red when over it, with a note that it is a guide', async () => {
+        assert.ok(o.state.asked.every((q) => q.limits === true));
+        await page.locator('.nav-limit').waitFor({ timeout: 6000 });
+        assert.equal(await text(page, '.nav-limit'), '30');
+        await page.locator('.nav-speed.over').waitFor({ timeout: 6000 });
+        assert.match(await text(page, '.nav-notice'), /guide.*road signs/);
+        const box = async (s) => page.locator(s).boundingBox();
+        const [sp, li, sim] = [await box('.nav-speed'), await box('.nav-limit'), await box('.nav-sim')];
+        const credit = await box('#attrib');
+        const puck = await box('.mk-me.nav');
+        assert.ok(li.x >= sp.x + sp.width && sim.y + sim.height <= sp.y, JSON.stringify([sp, li, sim]));
+        assert.ok(credit.x >= li.x + li.width && credit.x + credit.width <= (await box('.nav-fabs')).x, 'the map credit stays readable');
+        assert.ok(puck.y + puck.height <= sim.y + 2, 'the position stays visible');
+        await shot(page, '24c-limit-over');
+      });
+      await step('speed breakers and a railway crossing: shown with the distance, spoken once each', async () => {
+        await page.locator('.nav-sim button', { hasText: '2×' }).click();
+        await page.locator('.nav-alert', { hasText: 'Speed breaker' }).waitFor({ timeout: 40000 });
+        await shot(page, '24d-breaker');
+        await page.locator('.nav-alert', { hasText: 'Railway crossing' }).waitFor({ timeout: 60000 });
+        await shot(page, '24e-crossing');
+        await page.locator('.nav-alert').waitFor({ state: 'hidden', timeout: 20000 });
+        await page.locator('.nav-limit', { hasText: '60' }).waitFor({ timeout: 40000 });
+        assert.equal(await page.locator('.nav-speed.over').count(), 0);
+        const spoken = await page.evaluate(() => window.__spoken);
+        assert.equal(spoken.filter((s) => /^Speed breaker/.test(s)).length, 1, JSON.stringify(spoken));
+        assert.equal(spoken.filter((s) => /^Railway crossing in/.test(s)).length, 1, JSON.stringify(spoken));
+      });
+      await step('no console errors', async () => assert.deepEqual(o.errors, []));
+      await o.context.close();
+
+      const hi = await drive('hi');
+      await step('the same in Hindi, on the screen and spoken', async () => {
+        await hi.page.locator('.nav-sim button', { hasText: '4×' }).click();
+        await hi.page.locator('.nav-alert', { hasText: HI['Railway crossing'] }).waitFor({ timeout: 60000 });
+        await shot(hi.page, '24f-crossing-hindi');
+        await hi.page.waitForFunction(() => window.__spoken.some((s) => /आगे रेलवे फाटक है/.test(s)), null, { timeout: 10000 });
+      });
+      await step('switched off in Settings: no limit, no alerts, nothing asked', async () => {
+        await hi.page.evaluate(() => { window.__disha.navigator.end(); return import('/js/storage.js').then((m) => m.setSetting('roadAlerts', false)); });
+        await settle(hi.page, 900);
+        await hi.page.locator('#panel .btn', { hasText: HI.Preview }).first().click();
+        await hi.page.locator('#nav .nav-top').waitFor({ state: 'visible', timeout: 4000 });
+        await settle(hi.page, 2500);
+        assert.equal(await hi.page.locator('.nav-limit:visible, .nav-alert:visible').count(), 0);
+      });
+      await step('no console errors', async () => assert.deepEqual(hi.o.errors, []));
+      await hi.o.context.close();
     }
     {
       // The road was clear when the trip started; the jam comes during the drive.

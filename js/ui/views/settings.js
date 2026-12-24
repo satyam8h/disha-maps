@@ -128,6 +128,7 @@ export default function settingsView(ctx) {
       switchRow({ icon: 'sun', title: t('Keep screen on'), sub: t('While navigating'), checked: s.keepAwake, onChange: (v) => setSetting('keepAwake', v) }),
       switchRow({ icon: 'clock', title: t('Exact times for every mode'), sub: t('Asks the routing server for walking, cycling and more. Uses more data.'), checked: s.allModeTimes, onChange: (v) => setSetting('allModeTimes', v) }),
       switchRow({ icon: 'traffic', title: t('Traffic in driving times'), sub: t('Counts jams and looks for a faster way. Sends the route to TomTom through Disha’s relay.'), checked: s.liveTimes !== false, onChange: (v) => setSetting('liveTimes', v) }),
+      switchRow({ icon: 'warn', title: t('Speed limits and road alerts'), sub: t('Speed limits for cars, and a heads-up for railway crossings, tolls and speed breakers on the map. Not every one is there, and a limit can be wrong: follow the road signs. Limits come with traffic in driving times.'), checked: s.roadAlerts !== false, onChange: (v) => setSetting('roadAlerts', v) }),
       switchRow({ icon: 'ticket', title: t('Avoid tolls'), checked: s.avoidTolls, onChange: (v) => setSetting('avoidTolls', v) }),
       switchRow({ icon: 'route', title: t('Avoid highways'), checked: s.avoidHighways, onChange: (v) => setSetting('avoidHighways', v) }),
       switchRow({ icon: 'ferry', title: t('Avoid ferries'), checked: s.avoidFerries, onChange: (v) => setSetting('avoidFerries', v) }),
