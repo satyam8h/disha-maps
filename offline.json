@@ -1,0 +1,229 @@
+{
+ "jaipur": {
+  "expectedMB": 7.2,
+  "usedMB": 11.3,
+  "tiles": 315
+ },
+ "dialog": "Jaipur to Ajmer\n\nThis saves the map for about 3 km on both sides of the road, and this route with all its steps. You can then drive it without internet. If you leave the road, Disha finds a new way inside this strip.\n\nAbout 5 MB to download\n\nCancel\nSave",
+ "trip": {
+  "expectedMB": 5,
+  "networkMB": 2.3,
+  "usedMB": 10.6,
+  "tiles": 420
+ },
+ "stores": {
+  "disha-shell-he45a95a005": 93,
+  "disha-map-6.23.1": 3,
+  "disha-world-1": 26,
+  "disha-look-1": 14,
+  "disha-tiles-1": 13,
+  "area-my20rf4u1": 317,
+  "area-look": 17,
+  "disha-extra-1": 0,
+  "area-my20rq8q1": 428
+ },
+ "usedMB": {
+  "www.gstatic.com": 0.01,
+  "tiles.openfreemap.org": 11.34,
+  "cdn.jsdelivr.net": 0.45,
+  "content-autofill.googleapis.com": 0.01,
+  "nominatim.openstreetmap.org": 0.01,
+  "api.open-meteo.com": 0.01,
+  "air-quality-api.open-meteo.com": 0.01,
+  "satyam8h.github.io": 0.34,
+  "valhalla1.openstreetmap.de": 0.02,
+  "disha-traffic.sellerscalpel.workers.dev": 0.01
+ },
+ "startedMs": 1688,
+ "message": "No internet. Saved on this phone: Jaipur to Ajmer, Jaipur.\nOffline maps",
+ "places": {
+  "whole-city": {
+   "gap": false,
+   "sharp": 2,
+   "of": 2,
+   "zoom": 12,
+   "names": 15,
+   "roads": 1736
+  },
+  "old-city": {
+   "gap": false,
+   "sharp": 4,
+   "of": 4,
+   "zoom": 14,
+   "names": 40,
+   "roads": 79
+  },
+  "vaishali-nagar": {
+   "gap": false,
+   "sharp": 2,
+   "of": 2,
+   "zoom": 14,
+   "names": 60,
+   "roads": 106
+  },
+  "amber": {
+   "gap": false,
+   "sharp": 4,
+   "of": 4,
+   "zoom": 14,
+   "names": 8,
+   "roads": 55
+  }
+ },
+ "search": {
+  "hawa mahal": "Hawa Mahal · Attraction · Ramganj, Jaipur · 15 m",
+  "malaviya nagar": "St.Anselm's Pink City,Malviya Nagar, Jaipur · School · Jaipur · 7.5 km",
+  "हवा महल": "Hawa Mahal · Attraction · Ramganj, Jaipur · 15 m",
+  "ajmer": "Hawa Mahal · Attraction · Ramganj, Jaipur · 15 m",
+  "sms hospital": "Hawa Mahal · Attraction · Ramganj, Jaipur · 15 m"
+ },
+ "nearby": {
+  "ATMs": "15 places · from the map on your phone",
+  "Hospitals": "40 places · from the map on your phone",
+  "Fuel": "10 places · from the map on your phone"
+ },
+ "routes": {
+  "Hawa Mahal to the airport": {
+   "ms": 1518,
+   "by": "phone",
+   "km": 12,
+   "min": 37,
+   "via": "JLN Marg",
+   "others": 2,
+   "steps": [
+    "Head south on Amer Road",
+    "Bear right onto Badi Chaupar",
+    "Keep left onto Johari Bazar",
+    "Turn right onto Mirza Ismail Road",
+    "Turn left",
+    "At the roundabout, take the 2nd exit"
+   ]
+  },
+  "Amber to Vaishali Nagar": {
+   "ms": 223,
+   "by": "phone",
+   "km": 19.1,
+   "min": 59,
+   "via": "Amer Road",
+   "others": 2,
+   "steps": [
+    "Head northeast",
+    "Turn right onto Amer Road",
+    "Turn right onto New Ramgarh Road",
+    "Bear left onto New Rambah Road",
+    "Bear left",
+    "Turn right onto Chandpol Bazaar"
+   ]
+  },
+  "through the old city": {
+   "ms": 68,
+   "by": "phone",
+   "km": 4.4,
+   "min": 52,
+   "via": "Chandpol Bazaar",
+   "others": 2,
+   "steps": [
+    "Head west",
+    "Turn left",
+    "Turn right onto Tripolia Bazaar",
+    "At the roundabout, take the 3rd exit onto Chandpol Bazaar",
+    "Turn left onto Station Road",
+    "Bear left"
+   ]
+  },
+  "by bike": {
+   "ms": 152,
+   "by": "phone",
+   "km": 9.5,
+   "min": 32,
+   "via": "Sahakar Marg",
+   "others": 2,
+   "steps": [
+    "Head southeast on Jacob Road",
+    "Turn left",
+    "Turn right onto Sawai Pratap Singh Road",
+    "Turn left",
+    "Turn left onto Raj Bhawan Road",
+    "Turn left onto Bais Godam Flyover"
+   ]
+  },
+  "on to Ajmer": {
+   "ms": 366,
+   "by": "phone",
+   "km": 139.6,
+   "min": 239,
+   "via": "Jaipur Kishangarh Expressway",
+   "others": 0,
+   "steps": [
+    "Head south on Amer Road",
+    "Bear right onto Badi Chaupar",
+    "Keep left onto Tripolia Bazaar",
+    "At the roundabout, take the 2nd exit onto Chandpol Bazaar",
+    "Turn right",
+    "Keep right to stay on Jaipur Kishangarh Expressway"
+   ]
+  }
+ },
+ "drive": {
+  "all": [
+   {
+    "sharp": 3,
+    "of": 3,
+    "here": 5
+   },
+   {
+    "sharp": 3,
+    "of": 3,
+    "here": 4
+   },
+   {
+    "sharp": 2,
+    "of": 2,
+    "here": 4
+   },
+   {
+    "sharp": 3,
+    "of": 3,
+    "here": 5
+   },
+   {
+    "sharp": 3,
+    "of": 3,
+    "here": 4
+   },
+   {
+    "sharp": 3,
+    "of": 3,
+    "here": 4
+   },
+   {
+    "sharp": 2,
+    "of": 2,
+    "here": 5
+   },
+   {
+    "sharp": 4,
+    "of": 4,
+    "here": 4
+   },
+   {
+    "sharp": 2,
+    "of": 2,
+    "here": 7
+   }
+  ],
+  "km": 137,
+  "steps": 13,
+  "alerts": 209
+ },
+ "driving": "1.1 km\nMake a right U-turn onto Ajmer Road.",
+ "refused": {
+  "tiles.openfreemap.org": 43,
+  "api.open-meteo.com": 18,
+  "air-quality-api.open-meteo.com": 18,
+  "disha-traffic.sellerscalpel.workers.dev": 1,
+  "satyam8h.github.io": 4
+ },
+ "ok": true,
+ "problems": []
+}
