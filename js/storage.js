@@ -51,6 +51,7 @@ export function settingDefaults() {
     rail: false,
     traffic: false,             // live traffic colours; off, because everyone shares one daily limit
     globe: false,
+    globeSun: 'best',           // light on the globe: best | now (the real sun and today's clouds)
     avoidTolls: false,
     avoidHighways: false,
     avoidFerries: false,

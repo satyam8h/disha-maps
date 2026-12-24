@@ -79,6 +79,7 @@ export class MapView extends Emitter {
     this.styleReady = false;
     this.degraded = false;
     this.plain = false;     // the simple map: see plainmap.js
+    this.sun = opts.sun ?? null; // the light on the globe: null, 'now' or a time, see setSun()
     this.planet = null;     // the globe's planet and sky, while the globe is on: see planet.js
     this.markers = { place: null, results: new Map(), wps: [], bubbles: [], me: null, measure: [], splits: [] };
     this.user = null;          // last position fix shown
@@ -157,6 +158,7 @@ export class MapView extends Emitter {
     this.map = map;
     this.canvas = map.getCanvasContainer();
     this._awaitDawn();
+    this._followSun();
     // Disha's map has no sky. MapLibre 6 would still paint a transparent one over the whole screen in
     // every frame, which costs time and shows nothing.
     const paint = map.painter?.drawFunctions;
@@ -412,6 +414,7 @@ export class MapView extends Emitter {
       this.planet = new PlanetLayer({
         earth, dawn: !!this.dawnDue,
         onNorth: (at) => this._placeNorthStar(at), onDawn: (stage) => this.dawnDue?.(stage), onRush: (fast) => this._hushNames(fast),
+        sun: this.sun, onClouds: (got) => this.emit('clouds', got), onSpace: (on) => this.emit('space', on),
       });
       this.map.addLayer(this.planet, 'd-acc-fill'); // under everything Disha draws on the map, and the names
     } catch (e) { console.warn(e); this.planet = null; this.dawnDue?.('none'); }
@@ -439,6 +442,21 @@ export class MapView extends Emitter {
         resolve(stage);
       };
     });
+  }
+
+  /** The light on the globe: null for the best looking one, 'now' for the real sun and today's clouds, or the time
+   *  (in milliseconds) that the sun should show. */
+  setSun(sun) {
+    this.sun = sun;
+    this.planet?.setSun(sun);
+    this._followSun();
+    this.emit('sun', sun);
+  }
+
+  /** The real sun moves on by itself: a new picture every minute, while somebody looks. */
+  _followSun() {
+    clearInterval(this.sunTimer);
+    if (this.sun === 'now') this.sunTimer = setInterval(() => { if (this.planet?.space && !document.hidden) this.planet.setSun('now'); }, 60000);
   }
 
   /** The names on the globe step back while it turns fast, so that you see Earth and not a swarm of words. */

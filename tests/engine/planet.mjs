@@ -171,6 +171,36 @@ for (const [engine, { html }] of Object.entries(ENGINES)) {
     assert.deepEqual([got.close, got.broken], [['none'], ['none']], 'none close by, nor without pictures, and it says so');
   });
 
+  await step(`${engine}: the real sun and today's clouds, and back`, async () => {
+    const got = await page.evaluate(async () => {
+      map.removeLayer(P.PLANET_ID); map.jumpTo({ center: [79, 20], zoom: 0.6, bearing: 0, pitch: 0 });
+      const real = window.fetch, told = [], space = [];
+      let answer = 'fresh';
+      window.fetch = async (url, o) => {
+        if (!/matteason/.test(url)) return real(url, o);
+        if (answer === 'none') throw new TypeError('offline');
+        const c = new OffscreenCanvas(2048, 1024), x = c.getContext('2d'); x.fillStyle = '#555'; x.fillRect(0, 0, 2048, 1024); x.fillStyle = '#fff'; x.fillRect(1400, 380, 60, 60); // a storm at 71° E, 18° N
+        return new Response(await c.convertToBlob({ type: 'image/png' }), { headers: { 'last-modified': new Date(Date.now() - (answer === 'old' ? 40 : 2) * 36e5).toUTCString() } });
+      };
+      const light = (lon, lat) => { const p = pixel(lon, lat); return p[0] + p[1] + p[2]; };
+      await add({ earth: true, onClouds: (c) => told.push(c && c.ok), onSpace: (s) => space.push(s) }); await quiet();
+      const usual = pixels(), out = { best: light(68.6, 17.7) };
+      planet.setSun(Date.UTC(2026, 11, 24, 6, 45)); await quiet(); out.noon = light(76, 14); out.storm = light(68.6, 17.7);
+      planet.setSun(Date.UTC(2026, 11, 24, 18, 45)); await quiet(); out.night = light(76, 14);
+      planet.setSun(null); await quiet();
+      const back = pixels(); out.off = usual.reduce((n, v, i) => n + Math.abs(v - back[i]), 0) / back.length;
+      map.jumpTo({ zoom: 5 }); map.redraw(); out.space = space.slice(); out.told = told.slice();
+      for (answer of ['old', 'none']) { map.removeLayer(P.PLANET_ID); map.jumpTo({ zoom: 0.6 }); told.length = 0; await add({ earth: true, sun: 'now', onClouds: (c) => told.push(c && c.ok) }); await quiet(); out[answer] = [told.slice(), !!planet.tex.today, planet.failed]; }
+      window.fetch = real; map.removeLayer(P.PLANET_ID); await add({ earth: false });
+      return out;
+    });
+    assert.ok(got.noon > got.night * 3, `India at noon and at night: ${JSON.stringify(got)}`);
+    assert.ok(got.storm > got.best + 150, `the storm is there: ${got.storm}, ${got.best}`);
+    assert.ok(got.off < 0.2, `back to the usual picture: ${got.off}`);
+    assert.deepEqual([got.told, got.space], [[null, true], [true, false]]);
+    assert.deepEqual([got.old, got.none], [[[null, false], false, false], [[null, false], false, false]], 'too old, or none: the usual clouds');
+  });
+
   await step(`${engine}: comes back after the phone threw the drawing away`, async () => {
     const ok = await page.evaluate(async () => {
       map.once('style.load', () => add({ earth: true })); // as MapView does

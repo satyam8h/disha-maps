@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { axes, cameraFrom, zoomOf, reach, skyMatrix, swing, along, sunrise, sunriseSpot, between3, northStar, EARTH_FADE, SPACE_FADE, PLANET_ID, PlanetLayer } from '../js/planet.js';
+import { axes, cameraFrom, zoomOf, reach, skyMatrix, swing, sunAt, along, sunrise, sunriseSpot, between3, northStar, EARTH_FADE, SPACE_FADE, PLANET_ID, PlanetLayer } from '../js/planet.js';
 
 const DEG = Math.PI / 180;
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
@@ -125,4 +125,14 @@ test('the sunrise begins behind Earth, clears its edge, and ends in the best lig
 test('there is only a sunrise where the edge of Earth can be seen', () => {
   assert.ok(sunriseSpot(250, [206, 430], 412, 840)[0] > -0.72, 'a wide Earth: nearer the top');
   assert.equal(sunriseSpot(450, [206, 430], 412, 840), null, 'too close');
+});
+
+test('the real sun stands where it should', () => {
+  const place = (t) => { const [x, y, z] = sunAt(t); return [Math.asin(y) / DEG, Math.atan2(x, z) / DEG]; };
+  near(place(Date.UTC(2026, 11, 21, 21))[0], -23.44, 0.02, 'December: over the southern tropic');
+  near(place(Date.UTC(2026, 5, 21, 9))[0], 23.44, 0.02, 'June: over the northern one');
+  near(place(Date.UTC(2026, 2, 20, 14, 46))[0], 0, 0.03, 'March: over the equator');
+  near(place(Date.UTC(2026, 10, 3, 12))[1], -4.11, 0.1, 'early in November it is 16 minutes ahead of the clock');
+  near(place(Date.UTC(2026, 3, 15, 6, 30))[1], 82.5, 0.3, 'noon in India: over its time meridian');
+  near(Math.hypot(...sunAt(Date.now())), 1, 1e-12, 'a direction');
 });

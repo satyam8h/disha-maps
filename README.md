@@ -11,7 +11,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 **Map**
 - Vector map (OpenFreeMap / OpenMapTiles) with light and dark themes, automatic or manual
 - Satellite imagery, terrain shading, 3D terrain, 3D buildings, railway lines
-- Globe view: Earth in space, with the real stars, a thin edge of air, clouds and city lights, in natural light. Zooming in, it fades into the satellite map. Turn it, and the stars leave short trails while the light stays behind for a moment. Dhruv Tara, the Pole Star, stands over the North Pole: tap it to turn north up. When Disha opens on the whole globe, the sun comes up over its edge first (touch it to skip that), and then Earth turns to where you are, if Disha would go there anyway. Names are quieter from far away, and step back while the globe turns fast
+- Globe view: Earth in space, with the real stars, a thin edge of air, clouds and city lights, in natural light. Zooming in, it fades into the satellite map. Turn it, and the stars leave short trails while the light stays behind for a moment. Dhruv Tara, the Pole Star, stands over the North Pole: tap it to turn north up. When Disha opens on the whole globe, the sun comes up over its edge first (touch it to skip that), and then Earth turns to where you are, if Disha would go there anyway. Names are quieter from far away, and step back while the globe turns fast. The sun button shows Earth as it is right now, with the real sun and today's clouds, and a slider moves the sun through the day
 - The map, satellite and the globe go from coarse to sharp, so moving into a new place shows a simpler or blurred map first and never empty squares. The end of a long flight loads while it is in the air. A small picture of the world comes with the app, so the globe also shows with no connection, once the app has been opened twice
 - Live traffic colours on the roads (TomTom), from Map layers: green is moving, orange is slow, red is jammed. Off until you turn it on, shown from city zoom, and loaded afresh every 2 minutes while Disha is on screen
 - Tilt, rotate, compass, scale bar, zoom buttons on desktop
@@ -143,6 +143,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Railway overlay | [OpenRailwayMap](https://www.openrailwaymap.org) | Light use. |
 | Live traffic | [TomTom](https://developer.tomtom.com/traffic-api) Traffic Flow and Routing, through a small relay (a Cloudflare Worker) | Colours only while someone has turned them on; times for driving. The relay holds the key: see [Live traffic](#live-traffic). |
 | Weather and air quality | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, no key. The area is rounded to a 0.1 degree grid (about 11 km) before it is sent. Turn it off in Settings. |
+| Today's clouds on the globe | [live-cloud-maps](https://github.com/matteason/live-cloud-maps) (CC0), from EUMETSAT data | Every 3 hours. Loaded only for the real sun. If it is missing or older than 36 hours, the usual clouds stay. Credit: "Contains modified EUMETSAT data". |
 | Live camera list | [disha-live-data](https://github.com/satyam8h/disha-live-data) on GitHub Pages | Rebuilt every 3 hours from official camera lists. Only the 4° squares you look at are downloaded. |
 | What is on air now | [YouTube Data API](https://developers.google.com/youtube/v3), through a small relay (a Cloudflare Worker) | Only while the on-air list is open, at most every 3 minutes. The relay holds the key: the steps are at the top of [`tools/onair/worker.js`](tools/onair/worker.js). |
 | Camera pictures and video | Each camera's owner (road agencies, YouTube for official streams) | Loaded only when you open Live. Each source's licence and credit is shown with its cameras. hls.js (jsDelivr) is loaded only for a live stream on a browser that can't play it itself. |
@@ -217,6 +218,7 @@ Often only the last part of a trip is hard: the right gate, the lane that is clo
 - Your location is used on the device to draw the blue dot and compass. It leaves the device only inside the requests described above.
 - Disha Live: opening Live downloads the camera list for the area on screen from GitHub Pages; opening a camera loads its picture or video from that camera's owner (and a YouTube stream from YouTube's privacy-enhanced player), so they see your IP address. Saved and hidden cameras stay in `localStorage`. A report opens a prefilled GitHub form with the camera only.
 - The on-air list asks the relay one fixed question, the same for everyone. The relay runs on Cloudflare, which sees your IP address; YouTube does not. The relay's code keeps nothing about you.
+- The real sun on the globe (off by default) loads today's clouds from clouds.matteason.co.uk, one picture that is the same for everyone. That server sees your IP address, and nothing about the map.
 - "Clear all data" in Settings removes everything Disha stored.
 
 ## Project layout

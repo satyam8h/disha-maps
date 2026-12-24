@@ -20,6 +20,7 @@ import markView from './ui/views/mark.js';
 import { h, ic, toast, dismissToast, closeModal, isDesktopLayout, frameThrottle } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { CATEGORIES, GROUP_COLORS } from './kinds.js';
+import { setupSun } from './ui/sunbar.js';
 import { parseLinkParams, fetchById } from './places.js';
 import { reverseGeocode, searchText } from './search.js';
 import { haversine, sliceLine } from './geo.js';
@@ -126,6 +127,7 @@ export async function initApp() {
       zoom: startView.zoom,
       dawn: !Object.keys(parseLinkParams(location.search)).length, // a link has somewhere to go
       units: settings0.units,
+      sun: settings0.globeSun === 'now' ? 'now' : null,
     });
   } catch (e) {
     console.error(e);
@@ -145,12 +147,13 @@ export async function initApp() {
   attrib.append(link('https://openfreemap.org', 'OpenFreeMap'), ' ', link('https://openmaptiles.org/', '© OpenMapTiles'), ' Data from ', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'));
   const refreshAttrib = () => {
     attrib.querySelectorAll('.extra').forEach((n) => n.remove());
-    if (getSettings().basemap === 'satellite') attrib.append(h('span', { class: 'extra' }, ` · Imagery © Esri, Maxar · NASA${getSettings().globe ? ' · Solar System Scope (CC BY 4.0)' : ''}`));
+    if (getSettings().basemap === 'satellite') attrib.append(h('span', { class: 'extra' }, ` · Imagery © Esri, Maxar · NASA${getSettings().globe ? ' · Solar System Scope (CC BY 4.0)' : ''}${getSettings().globe && map.sun !== null ? ' · Contains modified EUMETSAT data' : ''}`));
     if (getSettings().hillshade || getSettings().terrain3d) attrib.append(h('span', { class: 'extra' }, ' · Terrain © Mapzen, USGS'));
     if (getSettings().rail) attrib.append(h('span', { class: 'extra' }, ' · © OpenRailwayMap'));
     if (getSettings().traffic) attrib.append(h('span', { class: 'extra' }, ' · Traffic © TomTom'));
   };
   refreshAttrib();
+  map.on('sun', refreshAttrib);
 
   // ---- router, views ----
   ctx.router = new Router(ctx);
@@ -517,6 +520,8 @@ export async function initApp() {
     compassBtn.hidden = !rotated;
     if (needle) needle.style.transform = `rotate(${-bearing}deg)`;
   });
+
+  setupSun(ctx);
 
   // ---- my location ----
   let locMode = 'off'; // off | free | track | heading
