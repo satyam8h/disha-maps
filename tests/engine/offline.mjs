@@ -7,7 +7,8 @@
 // can be "unplugged". What happens: someone opens Disha for the first time in Delhi and saves Jaipur, but
 // closes the app in the middle. The next day the download goes on by itself; they save the road from Jaipur to
 // Ajmer as well. A new version of Disha arrives. Then the internet and Disha's own site are gone, the browser is
-// started afresh, and the map, the names and the trip have to be there, in places nobody has looked at before.
+// started afresh, and the map, the names and the trip have to be there, in places nobody has looked at before,
+// and new routes have to be found.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -193,6 +194,20 @@ try {
   }
   await shot(page, '10-nearby-without-internet');
   say('nearby', note.nearby);
+  // new routes, from the roads in the saved tiles
+  note.routes = {};
+  for (const [name, from, to, mode] of [['Hawa Mahal to the airport', '26.9239,75.8267', '26.8286,75.8056', 'drive'], ['Amber to Vaishali Nagar', '26.9855,75.8513', '26.9110,75.7430', 'moto'], ['through the old city', '26.9239,75.8267', '26.9196,75.7878', 'walk'], ['by bike', '26.9124,75.7873', '26.8530,75.8150', 'bike'], ['on to Ajmer', '26.9239,75.8267', '26.4499,74.6399', 'drive']]) {
+    await page.evaluate(() => window.__disha.router.home());
+    await page.waitForTimeout(500);
+    const t0 = Date.now();
+    await page.evaluate(([a, b, m]) => window.dishaOpenLink(`?route=${a};${b}&names=Start|End&mode=${m}`), [from, to, mode]);
+    await page.waitForFunction((m) => window.__disha.dir?.mode === m && window.__disha.dir.status === 'ready', mode, { timeout: 60000 });
+    const ms = Date.now() - t0;
+    note.routes[name] = await page.evaluate((took) => { const [r, ...others] = window.__disha.dir.routes; return { ms: took, by: r.provider, km: +(r.distance / 1000).toFixed(1), min: Math.round(r.duration / 60), via: r.via, others: others.length, steps: r.steps.slice(0, 6).map((x) => x.text) }; }, ms);
+    say(name, note.routes[name]);
+    assert.equal(note.routes[name].by, 'phone', name);
+    if (/airport|Ajmer/.test(name)) { await settled(page, 10000); await shot(page, /airport/.test(name) ? '11-route-without-internet' : '12-route-to-ajmer'); }
+  }
   await page.evaluate(() => window.__disha.router.open('offline'));
   await page.waitForTimeout(800);
   await shot(page, '6-list-without-internet');

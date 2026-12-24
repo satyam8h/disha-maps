@@ -12,3 +12,13 @@ renewing (once or twice a year: cities hardly move, and the sizes only have to b
 The area of a city is worked out from where its map is busy; a town gets about 30 by 30 km.
 
 Data: © OpenStreetMap contributors; tile sizes from OpenFreeMap's public planet file.
+
+# The roads of India
+
+`offline/roads.json` is what a phone needs to find a way without internet and cannot read from the map tiles: closed
+roads, bollards, forbidden turns, roundabouts and usual speeds. `roads.sh` makes it, in about 5 minutes; once every
+month or two is enough. A phone fetches it when it has a saved map, and looks for a newer one once a month.
+
+    tools/offline/roads.sh
+
+Data: © OpenStreetMap contributors. Speeds: github.com/OpenStreetMapSpeeds/schema (MIT licence).
