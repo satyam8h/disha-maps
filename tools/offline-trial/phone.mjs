@@ -94,26 +94,37 @@ try {
   say('airplane again', await airplane(true));
   ({ page, ms } = await open());
   await page.waitForFunction(() => window.__disha.net.offline, null, { timeout: 30000 });
-  for (const [city, center, words] of [['Jaipur', [75.8267, 26.9239], ['hawa mahal', 'ajmer road', 'मालवीय नगर', 'sms hospital']], ['Bengaluru', [77.5946, 12.9716], ['mg road', 'koramangala', 'indiranagar metro', 'cubbon park', 'लालबाग', 'majestic bus']]]) {
-    await page.evaluate((c) => { window.__disha.router.home(); window.__disha.map.map.jumpTo({ center: c, zoom: 14 }); }, center);
-    await nap(3000);
-    for (const q of words) {
-      const t = Date.now();
-      await page.locator('#q').click(); await page.locator('#q').fill(''); await nap(500); await page.locator('#q').fill(q); await nap(300);
-      const got = await page.locator('#suggest .suggest-hint', { hasText: /maps saved/ }).waitFor({ timeout: 20000 }).then(() => page.locator('#suggest .item').allInnerTexts(), () => ['nothing']);
-      const own = await page.evaluate(async (x) => { const t0 = performance.now(); await window.__disha.phone.search(x, { lat: 12.97, lon: 77.59 }); return Math.round(performance.now() - t0); }, q);
-      say(`search ${q}`, { ms: Date.now() - t, searching: own, got: got.slice(0, 3).map((x) => x.replace(/\n/g, ' · ')) });
-      if (/hawa|koramangala/.test(q)) { sh('input keyevent 111'); await nap(700); shot(`s-${q.split(' ')[0]}`); }
-    }
-    await page.evaluate(() => window.__disha.search.close()); await nap(900);
-    for (const c of ['atm', 'hospital', 'fuel', 'pharmacy']) {
-      const r = await page.evaluate(async ([id, at]) => { const { categoryById } = await import('/disha-maps/js/kinds.js'); window.__disha.router.home(); await new Promise((ok) => setTimeout(ok, 900)); const t0 = performance.now(); await window.__disha.openCategory(categoryById(id), { at }); await new Promise((ok) => { const w = () => (document.querySelector('#panel .view-sub')?.innerText.match(/\d/) || performance.now() - t0 > 20000 ? ok() : setTimeout(w, 30)); w(); }); return { ms: Math.round(performance.now() - t0), sub: document.querySelector('#panel .view-sub')?.innerText }; }, [c, center]);
-      say(`nearby ${city} ${c}`, r);
-      await nap(700);
-    }
-    shot(`n-${city}`);
-    await page.locator('#panel .item').first().click(); await nap(2500); shot(`c-${city}`);
+  const pss = () => sh(`dumpsys meminfo ${PKG} | grep "TOTAL PSS"`).replace(/\s+/g, ' ') + ' / web view ' + sh(`dumpsys meminfo | grep -m1 "sandboxed_process.*${PKG}\\|webview:sandboxed"`).replace(/\s+/g, ' ');
+  say('before', pss());
+  for (const [name, from, to, mode] of [['Jaipur: Hawa Mahal to the airport', '26.9239,75.8267', '26.8286,75.8056', 'drive'], ['Jaipur: by two-wheeler', '26.9855,75.8513', '26.9110,75.7430', 'moto'], ['Jaipur: on foot', '26.9239,75.8267', '26.9196,75.7878', 'walk'], ['Bengaluru: MG Road to Electronic City', '12.9756,77.6068', '12.8452,77.6602', 'drive'], ['Bengaluru: again', '12.9352,77.6245', '13.0358,77.5970', 'drive']]) {
+    await page.evaluate(() => window.__disha.router.home()); await nap(1200);
+    const t = Date.now();
+    await page.evaluate(([a, b, m]) => window.dishaOpenLink(`?route=${a};${b}&names=Start|End&mode=${m}`), [from, to, mode]);
+    await page.waitForFunction((m) => window.__disha.dir?.mode === m && ['ready', 'error'].includes(window.__disha.dir.status), mode, { timeout: 90000 });
+    const took = Date.now() - t;
+    say(name, { ms: took, memory: pss(), ...(await page.evaluate(() => { const d = window.__disha.dir, [r, ...o] = d.routes; return r ? { by: r.provider, km: +(r.distance / 1000).toFixed(1), min: Math.round(r.duration / 60), via: r.via, others: o.length, steps: r.steps.slice(0, 5).map((x) => x.text) } : { error: d.error }; })) });
+    await nap(3000); shot(`r-${name.replace(/[^a-z]+/gi, '-').toLowerCase()}`);
   }
+  // drive, and take another road than the one that was told
+  const A = [75.8267, 26.9239], B = { lat: 26.8286, lon: 75.8056 };
+  sh(`pm grant ${PKG} android.permission.ACCESS_FINE_LOCATION`); sh(`pm grant ${PKG} android.permission.ACCESS_COARSE_LOCATION`); sh('settings put secure location_mode 3');
+  gps(A); await nap(1500); gps(A);
+  await page.evaluate(() => window.__disha.router.home()); await nap(1000);
+  await page.evaluate(([[lon, lat], b]) => window.__disha.directionsTo({ ...b, name: 'Jaipur Airport', kind: 'airport', id: 'p:b' }, { from: { lat, lon, name: 'Hawa Mahal', id: 'p:a' } }), [A, B]);
+  await page.waitForFunction(() => window.__disha.dir?.status === 'ready', null, { timeout: 60000 });
+  const other = await page.evaluate(() => { const d = window.__disha.dir, r = d.routes[1] || d.routes[0]; d.waypoints[0].isMe = true; window.__disha.startNavigation(); return { n: d.routes.length, coords: r.coords.filter((_, i, a) => i < 220) }; });
+  say('another road to drive', { routes: other.n, points: other.coords.length });
+  const first = await page.evaluate(() => window.__disha.navigator.route.id), changes = []; let last = first, d = 0, i = 0;
+  const pos = [...other.coords[0]];
+  for (let n = 0; n < 150 && i + 1 < other.coords.length; n++) { // about 13 m a second
+    let left = 13; while (left > 0 && i + 1 < other.coords.length) { const q = other.coords[i + 1], dx = (q[0] - pos[0]) * 99300, dy = (q[1] - pos[1]) * 111320, L = Math.hypot(dx, dy); if (L <= left) { pos[0] = q[0]; pos[1] = q[1]; i++; left -= L; } else { pos[0] += (dx * left) / L / 99300; pos[1] += (dy * left) / L / 111320; left = 0; } }
+    gps(pos, 25); d += 13; await nap(850);
+    const st = await page.evaluate(() => { const v = window.__disha.navigator; return { id: v.route.id, by: v.route.provider, strayed: v.strayed, off: v.state?.offRoute, notice: v.ui.notice.hidden ? '' : v.ui.notice.textContent, top: v.ui.dist.textContent + ' ' + v.ui.street.textContent }; });
+    if (st.id !== last) { changes.push({ at: d, ...st }); last = st.id; shot(`d-new-${changes.length}`); }
+    if (n % 30 === 5) { console.log('  driving', d, JSON.stringify(st)); shot(`d-${n}`); }
+  }
+  say('new routes while driving', changes); say('at the end', pss());
+  await page.evaluate(() => window.__disha.navigator.end()); await nap(1500);
   say('memory', { app: sh(`dumpsys meminfo ${PKG} | grep "TOTAL PSS"`).replace(/\s+/g, ' ') });
   cut = false; await airplane(false); await nap(15000);
   await device.close();
