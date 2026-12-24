@@ -97,6 +97,7 @@ export class SearchUI {
     document.getElementById('top').classList.add('searching');
     this.renderQuick();
     this.refresh();
+    if (this.ctx.net.offline) this.ctx.phone.warm();
   }
 
   close() {
@@ -290,7 +291,7 @@ export class SearchUI {
           onClick: () => this.pickPlace(p),
         }),
       }));
-      this.status = places.length || this.quick.length ? '' : t('No matches. Try different words, or press Enter to search everywhere.');
+      this.status = places.saved ? (places.length ? (this.ctx.net.offline ? t('No internet: these are from the maps saved on your phone.') : t('These are from the maps saved on your phone.')) : t('No internet, and it isn’t in the maps saved on your phone.')) : places.length || this.quick.length ? '' : t('No matches. Try different words, or press Enter to search everywhere.');
       this.draw();
     } catch (e) {
       if (isAbort(e) || my !== this.seq) return;

@@ -12,6 +12,7 @@ import { escapeHTML } from './format.js';
 import { parseRoad } from './routelock.js';
 import { parseTipParams } from './roadtip.js';
 import { areaView } from './areas.js';
+import { onPhone } from './onphone.js';
 import { t } from './i18n.js';
 
 const detailCache = new Cache(60, 15 * 60 * 1000);
@@ -204,18 +205,26 @@ export async function fetchDetails(place, { signal } = {}) {
 
   if (!tags) {
     const q = tagQuery(place);
+    const take = (el) => {
+      if (!el) return;
+      tags = el.tags;
+      const rp = overpassToPlace(el);
+      if (rp) resolved = { id: rp.id, osmType: rp.osmType, osmId: rp.osmId, kind: rp.kind, label: rp.label, address: rp.address, lat: rp.lat, lon: rp.lon, tags };
+    };
     if (q) {
       try {
-        const json = await overpass(q, { signal, timeout: 20000 });
-        const el = pickElement(json.elements, place);
-        if (el) {
-          tags = el.tags;
-          const rp = overpassToPlace(el);
-          if (rp) resolved = { id: rp.id, osmType: rp.osmType, osmId: rp.osmId, kind: rp.kind, label: rp.label, address: rp.address, lat: rp.lat, lon: rp.lon, tags };
-        }
+        if (onPhone.places?.isOffline()) throw new Error('No internet');
+        take(pickElement((await overpass(q, { signal, timeout: 20000 })).elements, place));
       } catch (e) {
         if (isAbort(e)) throw e;
         error = true;
+      }
+      // no answer: a map that is saved on this phone may know it (the same name, right there)
+      if (error && onPhone.places?.any && place.name) {
+        const want = norm(place.name);
+        const same = (await onPhone.places.near(place).catch(() => [])).filter((el) => [el.tags.name, el.tags['name:en'], el.tags.brand].some((n) => norm(n) === want));
+        take(pickElement(same, place));
+        if (tags) error = false;
       }
     }
   }

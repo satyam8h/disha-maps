@@ -10,6 +10,7 @@ import { getJSON, limiter, Cache, isAbort } from './net.js';
 import { kindFromKV, kindFromTags, labelFor, kindInfo, humanize } from './kinds.js';
 import { haversine } from './geo.js';
 import { pinId } from './storage.js';
+import { onPhone } from './onphone.js';
 import { decodeOLC } from './olc.js';
 import { parseOpeningHours, openStatus } from './openinghours.js';
 
@@ -165,6 +166,28 @@ function dedupe(places) {
 
 const suggestCache = new Cache(80, 5 * 60 * 1000);
 
+/**
+ * Asks a search service, and the maps on this phone when it cannot answer: at once without internet, else
+ * when it fails or takes longer than `patience` ms. A list from the phone has `saved: true`.
+ */
+async function orPhone(ask, q, { lat, lon, limit, signal, patience }) {
+  if (!onPhone.places?.any) return ask();
+  const saved = async () => Object.assign(await onPhone.places.search(q, { lat, lon, limit }), { saved: true });
+  if (onPhone.places.isOffline()) return saved();
+  let timer, failed = false;
+  const online = ask().catch(async (e) => {
+    if (isAbort(e) || signal?.aborted) throw e;
+    failed = true;
+    const there = onPhone.places.failed(); // is it the internet?
+    const list = await saved();
+    if (!list.length && await there) throw e; // no: then "not on this phone" would be the wrong answer
+    return list;
+  });
+  // (nothing on the phone is no answer while the service may still have one)
+  const slow = new Promise((resolve) => { timer = setTimeout(async () => { const list = failed ? [] : await saved().catch(() => []); if (list.length) resolve(list); }, patience); });
+  try { return await Promise.race([online, slow]); } finally { clearTimeout(timer); }
+}
+
 function photonURL(path, params) {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') q.set(k, v);
@@ -179,15 +202,20 @@ export async function suggest(text, { lat, lon, limit = 8, signal } = {}) {
   const hit = suggestCache.get(key);
   if (hit) return hit;
   const url = photonURL('/api/', { q, limit: limit + 4, lang: 'en', lat: lat?.toFixed?.(4), lon: lon?.toFixed?.(4), location_bias_scale: 0.35 });
-  const json = await limiter('photon', CONFIG.throttle.photon).run(() => getJSON(url, { signal, timeout: 9000 }), signal);
-  const places = dedupe((json.features || []).map(photonToPlace).filter(Boolean)).slice(0, limit);
-  return suggestCache.set(key, places);
+  return orPhone(async () => {
+    const json = await limiter('photon', CONFIG.throttle.photon).run(() => getJSON(url, { signal, timeout: 9000 }), signal);
+    const places = dedupe((json.features || []).map(photonToPlace).filter(Boolean)).slice(0, limit);
+    return suggestCache.set(key, places);
+  }, q, { lat, lon, limit, signal, patience: 3000 });
 }
 
 /** Search on Enter: Photon, then Nominatim if Photon is down or finds nothing. */
 export async function searchText(text, { lat, lon, limit = 15, signal } = {}) {
   const q = String(text || '').trim();
-  if (!q) return [];
+  return q ? orPhone(() => searchOnline(q, { lat, lon, limit, signal }), q, { lat, lon, limit, signal, patience: 6000 }) : [];
+}
+
+async function searchOnline(q, { lat, lon, limit, signal }) {
   try {
     const url = photonURL('/api/', { q, limit: limit + 5, lang: 'en', lat: lat?.toFixed?.(4), lon: lon?.toFixed?.(4), location_bias_scale: 0.35 });
     const json = await limiter('photon', CONFIG.throttle.photon).run(() => getJSON(url, { signal, timeout: 10000 }), signal);
@@ -207,6 +235,8 @@ export async function reverseGeocode(lat, lon, { signal } = {}) {
     id: pinId(lat, lon), name: 'Dropped pin', address: '', lat, lon, kind: 'generic', label: 'Dropped pin',
     osmType: null, osmId: null, extent: null, source: 'pin', isPin: true,
   };
+  const saved = async () => { if (onPhone.places?.any) pin.address = await onPhone.places.addressOf({ lat, lon }).catch(() => ''); return pin; };
+  if (onPhone.places?.isOffline()) return saved();
   try {
     const url = `${CONFIG.nominatim}/reverse?${new URLSearchParams({ format: 'jsonv2', lat: lat.toFixed(6), lon: lon.toFixed(6), zoom: '18', addressdetails: '1', 'accept-language': 'en' })}`;
     const r = await limiter('nominatim', CONFIG.throttle.nominatim).run(() => getJSON(url, { signal, timeout: 10000 }), signal);
@@ -223,6 +253,7 @@ export async function reverseGeocode(lat, lon, { signal } = {}) {
     if (p) pin.address = [p.name, p.address].filter(Boolean).join(', ');
   } catch (e) {
     if (isAbort(e)) throw e;
+    return saved();
   }
   return pin;
 }

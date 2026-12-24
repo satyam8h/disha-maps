@@ -15,11 +15,35 @@ import { getJSON, limiter, isAbort, abortError } from './net.js';
 import { haversine } from './geo.js';
 import { overpass, overpassToPlaces, categoryQuery, photonToPlace } from './search.js';
 import { openOwnPlaces } from './ownplaces.js';
+import { onPhone } from './onphone.js';
 
 // How far to look, one step after the other until there are `enough` places. One Overpass answer
 // holds up to `fetch` places; if that is full, `crowded` metres are searched on their own as well.
 // `far`: our own files cost no server anything, so where there is nothing at all they look further.
 export const NEARBY = { radii: [2000, 5000, 10000], far: [25000, 50000], enough: 5, fetch: 600, crowded: 600 };
+
+/** Look further and further, in something that costs no server anything: everything within `radius` at a time. */
+async function widen(look, center, { reach = Infinity, limit, toPlaces }) {
+  let places = [], radius = 0;
+  for (const r of [...NEARBY.radii, ...NEARBY.far].filter((m) => m <= reach)) {
+    if (r > 10000 && places.length) break;
+    radius = r;
+    places = toPlaces((await look(r)).filter((el) => haversine(center[1], center[0], el.lat, el.lon) <= r)).slice(0, limit);
+    if (places.length >= NEARBY.enough) break;
+  }
+  return { places, radius };
+}
+
+// The maps that are saved on this phone. They end somewhere, so "nothing" from them is only believed when
+// nobody else can tell.
+const phoneProvider = {
+  complete: false,
+  async search(cat, { center, limit, nameLang, reach }) {
+    const look = await onPhone.places.open(cat, center);
+    const found = await widen(look, center, { reach, limit, toPlaces: (list) => list.map((el) => { const p = onPhone.places.toPlace(el, { nameLang }); p.distance = haversine(center[1], center[0], p.lat, p.lon); return p; }).sort((a, b) => a.distance - b.distance) });
+    return { ...found, saved: true };
+  },
+};
 
 // Our own files hold every place of a square, so nothing is cut off and `crowded` is not needed.
 const ownProvider = {
@@ -27,15 +51,7 @@ const ownProvider = {
   first: true, // also after a failure: it is the quickest, and the only one that knows all of India
   async search(cat, { center, signal, limit, nameLang, reach = Infinity }) {
     const look = await openOwnPlaces(cat, center, { signal });
-    let places = [], radius = 0;
-    for (const r of [...NEARBY.radii, ...NEARBY.far].filter((m) => m <= reach)) {
-      if (r > 10000 && places.length) break;
-      radius = r;
-      const near = (await look(r)).filter((el) => haversine(center[1], center[0], el.lat, el.lon) <= r);
-      places = overpassToPlaces({ elements: near }, center, { limit, nameLang });
-      if (places.length >= NEARBY.enough) break;
-    }
-    return { places, radius };
+    return widen(look, center, { reach, limit, toPlaces: (elements) => overpassToPlaces({ elements }, center, { limit, nameLang }) });
   },
 };
 
@@ -101,7 +117,7 @@ const photonProvider = {
   },
 };
 
-export const PROVIDERS = { disha: ownProvider, overpass: overpassProvider, photon: photonProvider };
+export const PROVIDERS = { disha: ownProvider, phone: phoneProvider, overpass: overpassProvider, photon: photonProvider };
 
 const failedAt = new Map(); // provider id -> when it last failed
 
@@ -129,12 +145,15 @@ export async function searchCategory(cat, { center, signal, limit = 40, nameLang
   if (signal?.aborted) throw abortError(signal);
   // One that failed a moment ago goes last, so that not every tap has to wait for it.
   const resting = (id) => !providers[id].first && Date.now() - (failedAt.get(id) ?? -Infinity) < retryAfter;
-  const queue = [...ids.filter((id) => !resting(id)), ...ids.filter(resting)];
+  // The phone only knows the maps that are saved on it. Without internet it goes first.
+  const here = ids.filter((id) => id !== 'phone' || onPhone.places?.covers(center));
+  const queue = [...here.filter((id) => !resting(id)), ...here.filter(resting)];
+  if (here.includes('phone') && onPhone.places.isOffline()) queue.unshift(...queue.splice(queue.indexOf('phone'), 1));
   const ctl = new AbortController(); // stops the others once there is an answer
   let timer, onAbort;
   try {
     return await new Promise((resolve, reject) => {
-      let running = 0;
+      let running = 0, empty = null;
       const errors = [];
       onAbort = () => reject(abortError(signal));
       signal?.addEventListener('abort', onAbort, { once: true });
@@ -142,15 +161,17 @@ export async function searchCategory(cat, { center, signal, limit = 40, nameLang
         clearTimeout(timer);
         const id = queue.shift();
         if (!id) {
-          if (!running) reject(whatWentWrong(errors));
+          if (running) return;
+          // The phone found nothing, and nobody else answered. Without internet that is the answer there is.
+          Promise.resolve(empty ? onPhone.places.failed() : true).then((there) => { if (there) reject(whatWentWrong(errors)); else resolve(empty); });
           return;
         }
         running++;
-        if (queue.length) timer = setTimeout(next, patience);
+        if (queue.length) timer = setTimeout(next, queue[0] === 'phone' ? Math.min(patience, 2500) : patience);
         providers[id].search(cat, { center, signal: ctl.signal, limit, nameLang, reach }).then((r) => {
           failedAt.delete(id);
           if (r.places.length || providers[id].complete) resolve({ ...r, provider: id });
-          else { running--; next(); }
+          else { if (r.saved) empty = { ...r, provider: id }; running--; next(); }
         }, (e) => {
           if (ctl.signal.aborted) return;
           if (!e.elsewhere) { failedAt.set(id, Date.now()); errors.push({ id, e }); }

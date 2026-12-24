@@ -133,7 +133,7 @@ try {
   note.trip = { expectedMB: trip.mb, networkMB: +((used['tiles.openfreemap.org'] - before) / 1e6).toFixed(1), usedMB: +(trip.bytes / 1e6).toFixed(1), tiles: trip.count };
   say('Jaipur to Ajmer', note.trip);
   const full = await stores(page);
-  assert.equal(full[jaipur.store], jaipur.count);
+  assert.equal(full[jaipur.store], jaipur.count + 2, 'its tiles, the names in them, and our own places');
   assert.ok(full[trip.store] > trip.count, 'its tiles, its route and the crossings on the way');
   note.stores = full;
   await phone.context.close();
@@ -170,6 +170,29 @@ try {
     say(name, s);
     assert.ok(!s.gap && s.names > 5 && s.roads > 20 && (zoom < 14 || s.zoom === 14), `${name}: ${JSON.stringify(s)}`);
   }
+  // searching, with nobody to ask
+  note.search = {};
+  await page.evaluate(() => { window.__disha.router.home(); window.__disha.map.map.jumpTo({ center: [75.8267, 26.9239], zoom: 14 }); });
+  for (const [q, want] of [['hawa mahal', 'Hawa Mahal'], ['malaviya nagar', 'Malviya Nagar'], ['हवा महल', 'Hawa Mahal'], ['ajmer', 'Ajmer'], ['sms hospital', 'SMS Hospital']]) {
+    await page.click('#q');
+    await page.fill('#q', q);
+    await page.locator('#suggest .item', { hasText: want }).first().waitFor({ timeout: 10000 });
+    await page.locator('#suggest .suggest-hint', { hasText: 'from the maps saved' }).waitFor({ timeout: 5000 });
+    note.search[q] = (await page.locator('#suggest .item').first().innerText()).replace(/\n/g, ' · ');
+    if (q === 'hawa mahal') await shot(page, '9-search-without-internet');
+  }
+  say('search', note.search);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  note.nearby = {};
+  for (const c of ['ATMs', 'Hospitals', 'Fuel']) {
+    await page.locator('#chips .chip', { hasText: c }).click();
+    await page.locator('#panel .view-sub', { hasText: 'from the map on your phone' }).waitFor({ timeout: 15000 });
+    await page.waitForTimeout(600);
+    note.nearby[c] = await page.locator('#panel .view-sub').first().innerText();
+  }
+  await shot(page, '10-nearby-without-internet');
+  say('nearby', note.nearby);
   await page.evaluate(() => window.__disha.router.open('offline'));
   await page.waitForTimeout(800);
   await shot(page, '6-list-without-internet');

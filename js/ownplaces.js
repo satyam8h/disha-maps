@@ -94,5 +94,43 @@ export async function openOwnPlaces(cat, center, { signal } = {}) {
   };
 }
 
+/**
+ * Every place of ours on these map tiles, to keep with a saved map (js/phoneplaces.js).
+ * @param clip the tiles, as clipTiles() of offline.js gives them  @param get fetches a file -> ArrayBuffer
+ * @returns { built, all: [[id, lat, lon, tags]], cats: { category: [index in `all`] } }, or null outside India
+ */
+export async function placesOn(clip, { get, signal } = {}) {
+  const [w, s, e, n] = CONFIG.places.area;
+  const boxes = [...clip].map((t) => tileBox(Math.floor(t / 2 ** 14), t % 2 ** 14)).filter((b) => b[2] > w && b[0] < e && b[3] > s && b[1] < n);
+  if (!boxes.length) return null;
+  const data = await loadIndex(signal);
+  if (!boxes.some((b) => isCovered([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], data.cover))) return null;
+  const paths = [];
+  for (const [cat, keys] of Object.entries(data.leaves)) {
+    const have = new Set(keys.split(' '));
+    for (const key of new Set(boxes.flatMap((b) => keysFor(b, have, data.grid)))) paths.push([cat, `${cat}/${key}.json`]);
+  }
+  const all = [], at = new Map(), cats = Object.fromEntries(Object.keys(data.leaves).map((c) => [c, []]));
+  let next = 0;
+  const one = async () => {
+    while (next < paths.length) {
+      const [cat, path] = paths[next++];
+      const file = JSON.parse(new TextDecoder().decode(await get(CONFIG.places.data + path)));
+      for (const p of file.p) {
+        if (!clip.has(tileAt(p[2], p[1]))) continue;
+        if (!at.has(p[0])) { at.set(p[0], all.length); all.push(p); }
+        cats[cat].push(at.get(p[0]));
+      }
+    }
+  };
+  await Promise.all([one(), one(), one(), one()]);
+  return { built: data.built, all, cats };
+}
+
+const lonAt = (x) => (x / 2 ** 14) * 360 - 180;
+const latAt = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** 14))) * 180) / Math.PI;
+const tileBox = (x, y) => [lonAt(x), latAt(y + 1), lonAt(x + 1), latAt(y)];
+const tileAt = (lon, lat) => { const s = Math.sin((lat * Math.PI) / 180); return Math.floor(((lon + 180) / 360) * 2 ** 14) * 2 ** 14 + Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 2 ** 14); };
+
 /** For tests. */
 export function forgetOwnPlaces() { index = null; files.map.clear(); }
