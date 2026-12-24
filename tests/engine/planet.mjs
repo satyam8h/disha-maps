@@ -201,6 +201,31 @@ for (const [engine, { html }] of Object.entries(ENGINES)) {
     assert.deepEqual([got.old, got.none], [[[null, false], false, false], [[null, false], false, false]], 'too old, or none: the usual clouds');
   });
 
+  await step(`${engine}: the sharp pictures come when Earth is about to be seen, and go when it has been away for a while`, async () => {
+    const got = await page.evaluate(async () => {
+      const real = { fetch: window.fetch, setTimeout: window.setTimeout }, wait = (ms) => new Promise((r) => real.setTimeout.call(window, r, ms)), out = {};
+      const asked = [], sizes = () => Object.entries(planet.tex).map(([name, t]) => `${name} ${t.width}`).sort().join(', '), sharp = () => asked.filter((n) => /^(day|relief|clouds|lights)\.webp/.test(n)).length;
+      window.fetch = (url, o) => { asked.push(String(url).split('/').pop()); return real.fetch.call(window, url, o); };
+      window.setTimeout = (does, ms, ...a) => real.setTimeout.call(window, does, ms === P.AWAY_MS ? 700 : ms, ...a);
+      map.removeLayer(P.PLANET_ID); map.jumpTo({ center: [79, 20], zoom: 13 });
+      window.planet = new P.PlanetLayer({ base: '/globe/', earth: true }); map.addLayer(planet, 'route');
+      await wait(900); out.city = sharp();
+      map.jumpTo({ zoom: 5.5 }); await wait(700); out.country = sharp();
+      map.jumpTo({ zoom: 0.6 }); await wait(200); await quiet(); out.space = [sharp(), sizes()];
+      map.jumpTo({ zoom: 13 }); await wait(300); map.jumpTo({ zoom: 0.6 }); await quiet(); out.short = [sharp(), sizes()];
+      map.jumpTo({ zoom: 13 }); await wait(1800); out.long = [sharp(), sizes(), planet.waiting.length];
+      map.jumpTo({ zoom: 0.6 }); await wait(200); await quiet(); out.back = [sharp(), sizes()];
+      Object.assign(window, real);
+      return out;
+    });
+    assert.deepEqual([got.city, got.country], [0, 0], 'not in the city, nor over a country');
+    assert.match(got.space[1], /clouds 4096, day 4096, lights 4096, milkyway \d+, relief 2048/);
+    assert.deepEqual(got.short, got.space, 'a short look at the city changes nothing');
+    assert.match(got.long[1], /clouds 512, day 640, lights 1024, milkyway \d+, relief 512/);
+    assert.deepEqual([got.long[0], got.long[2]], [4, 0]);
+    assert.deepEqual(got.back, [8, got.space[1]], 'and sharp again');
+  });
+
   await step(`${engine}: comes back after the phone threw the drawing away`, async () => {
     const ok = await page.evaluate(async () => {
       map.once('style.load', () => add({ earth: true })); // as MapView does
@@ -217,9 +242,24 @@ for (const [engine, { html }] of Object.entries(ENGINES)) {
     assert.equal(differs, 0, `${differs} values differ`);
   });
 
-  await step(`${engine}: without its pictures there is no planet, and the map stays`, async () => {
-    const differs = await page.evaluate(async () => { await Promise.race([add({ earth: true, base: '/not-there/' }), new Promise((r) => setTimeout(r, 1500))]); const now = pixels(); return before.reduce((n, v, i) => n + (Math.abs(v - now[i]) > 1), 0); });
-    assert.equal(differs, 0, `${differs} values differ`);
+  await step(`${engine}: without the internet the map stays, and the planet comes softly when that is back`, async () => {
+    const got = await page.evaluate(async () => {
+      const real = window.fetch, earth = [];
+      let up = false;
+      window.fetch = (url, o) => (up ? real.call(window, url, o) : Promise.reject(new TypeError('offline')));
+      window.planet = new P.PlanetLayer({ base: '/globe/', earth: true }); map.addLayer(planet, 'route');
+      await new Promise((r) => setTimeout(r, 1000));
+      const now = pixels(), differs = before.reduce((n, v, i) => n + (Math.abs(v - now[i]) > 1), 0);
+      const see = () => { if (planet.now) earth.push(planet.now.earth); };
+      map.on('render', see);
+      up = true; window.dispatchEvent(new Event('online'));
+      for (let i = 0; i < 200 && !planet.covers; i++) await new Promise((r) => setTimeout(r, 50));
+      map.off('render', see); window.fetch = real;
+      return { differs, earth, covers: planet.covers };
+    });
+    assert.equal(got.differs, 0, `${got.differs} values differ`);
+    assert.equal(got.covers, true, 'it came');
+    assert.ok(got.earth[0] < 0.3 && got.earth.length > 3 && got.earth.every((v, i) => !i || v >= got.earth[i - 1]), `softly: ${got.earth.map((v) => v.toFixed(2))}`);
   });
   await step(`${engine}: no errors on the page`, async () => assert.deepEqual(errors, []));
   await context.close();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { axes, cameraFrom, zoomOf, reach, skyMatrix, swing, sunAt, along, sunrise, sunriseSpot, between3, northStar, EARTH_FADE, SPACE_FADE, PLANET_ID, PlanetLayer } from '../js/planet.js';
+import { axes, cameraFrom, zoomOf, reach, skyMatrix, swing, sunAt, along, sunrise, sunriseSpot, between3, northStar, EARTH_FADE, SPACE_FADE, PLANET_ID, PlanetLayer, Task } from '../js/planet.js';
 
 const DEG = Math.PI / 180;
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
@@ -75,11 +75,51 @@ test('the planet has the pictures it asks for, and they are not part of what eve
 
 test('a phone without WebGL 2 gets no planet and no error', () => {
   const layer = new PlanetLayer({ earth: true });
-  layer.onAdd({ on() {}, triggerRepaint() {} }, {});
+  layer.onAdd({ on() {}, off() {}, triggerRepaint() {} }, {});
   layer.prerender({}, { defaultProjectionData: { projectionTransition: 1 } });
   layer.render({});
   assert.equal(layer.id, PLANET_ID);
   assert.equal(layer.covers, false, 'so the map under it is drawn');
+  layer.setSun('now');
+  layer.onRemove({}, { deleteTexture() {}, deleteProgram() {} }); // the old WebGL has no more than this
+  new PlanetLayer().letGo(); // one that never got onto the map
+});
+
+test('work that fails is done again, less and less often, and at once when the internet is back', async () => {
+  const heard = {}, { addEventListener, removeEventListener } = globalThis, { warn } = console, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  globalThis.addEventListener = (event, does) => { heard[event] = does; };
+  globalThis.removeEventListener = (event) => { delete heard[event]; };
+  console.warn = () => {};
+  try {
+    let tries = 0, works = false;
+    const at = [], task = new Task(async () => { tries++; at.push(performance.now()); await wait(1); if (!works) throw new Error('no internet'); }, 20, 80);
+    task.start(); task.start();
+    assert.equal(tries, 1, 'only once at a time');
+    await wait(260);
+    const gaps = at.slice(1).map((t, i) => t - at[i]);
+    assert.ok(tries >= 3 && tries <= 6 && gaps[1] > gaps[0] + 10 && gaps.every((g) => g < 200), `${tries} tries, ${gaps.map(Math.round)} ms apart`);
+    task.start();
+    assert.equal(tries, at.length, 'asking for it does not shorten the wait');
+    works = true; const before = tries;
+    heard.online();
+    assert.equal(tries, before + 1, 'the internet is back');
+    await wait(120);
+    assert.equal(tries, before + 1, 'and then it is done');
+    works = false; task.start(); await wait(5); task.stop(); const last = tries; await wait(120); task.start();
+    assert.equal(tries, last, 'stopped for good');
+    assert.equal(heard.online, undefined);
+  } finally { Object.assign(globalThis, { addEventListener, removeEventListener }); console.warn = warn; }
+});
+
+test('the formulas for the light leave nothing for the phone to guess', () => {
+  const code = fs.readFileSync(new URL('../js/planet.js', import.meta.url), 'utf8');
+  const steps = [...code.matchAll(/smoothstep\((-?[\d.]+),(-?[\d.]+),/g)].map(([, from, to]) => [+from, +to]);
+  assert.ok(steps.length > 15);
+  for (const [from, to] of steps) assert.ok(from < to, `smoothstep(${from},${to}) goes down: not every phone can do that`);
+  // the power of a number below zero has no answer: each of these was looked at, and cannot fall below it
+  const powers = [...code.matchAll(/\bpow\((?!max\(|2\.512,|f,|up,|L0,|c,|x,vec3|1\.-nv,|1\.-clamp\(|textureGrad\()(.{0,30})/g)].map((m) => m[1]);
+  assert.deepEqual(powers, []);
+  assert.match(code, /float nv=clamp\(/);
 });
 
 const angle = (a, b) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) / DEG;
