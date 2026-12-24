@@ -46,6 +46,8 @@ const seen = (page) => page.evaluate(async () => {
 try {
   say('android', { release: sh('getprop ro.build.version.release'), webview: sh('dumpsys webviewupdate | grep -i "current webview package"'), disk: sh('df -h /data | tail -1') });
   sh('settings put global window_animation_scale 0');
+  sh('logcat -G 16M'); sh('logcat -c');
+  say('memory', sh('cat /proc/meminfo | head -3').replace(/\s+/g, ' '));
 
   // ---- the same app with the new version ----
   adb('install', '-r', testApk);
@@ -142,11 +144,27 @@ try {
   shot('10-back');
   await page.evaluate(() => window.__disha.navigator.end());
   await nap(1500);
+  for (let k = 1; k <= 8; k++) {
+    stop(PKG);
+    await nap(1500);
+    ({ page, ms } = await open());
+    await nap(5000);
+    let what = '';
+    try {
+      for (const [lat, lon, zoom] of [[26.9239, 75.8267, 16], [26.905, 75.80, 12.4], [26.9855, 75.8513, 15]]) { await page.evaluate(([y, x, z]) => window.__disha.map.map.jumpTo({ center: [x, y], zoom: z }), [lat, lon, zoom]); await nap(4000); }
+      what = JSON.stringify(await seen(page));
+    } catch (e) { what = String(e.message).split('\n')[0]; }
+    say(`again ${k}`, { ms, pid: sh(`pidof ${PKG}`), airplane: sh('settings get global airplane_mode_on'), free: sh('grep MemAvailable /proc/meminfo').replace(/\s+/g, ' '), what });
+  }
   cut = false;
   await airplane(false);
   await nap(25000);
   say('internet is back', await page.evaluate(() => ({ onLine: navigator.onLine, disha: window.__disha.net.offline })));
   await device.close();
 } catch (e) { note.error = String(e.stack || e); console.log(note.error); try { shot('failed'); } catch { /* no phone */ } }
+try {
+  const log = execFileSync('adb', ['logcat', '-d', '-b', 'main,system,crash,events', '-v', 'time'], { encoding: 'utf8', maxBuffer: 4e8 }).split('\n');
+  fs.writeFileSync(path.join(out, 'logcat.txt'), log.filter((l) => /disha|chromium|FATAL|AndroidRuntime|am_(kill|crash|proc_died|anr|low_memory|finish)|lowmemorykiller|has died|Killing|Process .* exited|DEBUG  |libc  |WATCHDOG|airplane|ConnectivityService.*(CONNECTED|DISCONNECTED)/i.test(l)).slice(-1500).join('\n'));
+} catch (e) { console.log('no logcat', String(e).slice(0, 200)); }
 fs.writeFileSync(path.join(out, 'phone.json'), JSON.stringify(note, null, 1));
 process.exit(0);
