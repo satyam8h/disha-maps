@@ -54,10 +54,11 @@ export default function results(ctx, params) {
     body.replaceChildren();
     if (!places) { body.append(skeletonRows(5)); subEl.textContent = t('Searching…'); return; }
     const total = places.length;
-    subEl.textContent = total ? (onlyOpen ? tn(list.length, '{n} place open now', '{n} places open now') : tn(list.length, '{n} place', '{n} places')) : '';
+    const saved = params.saved && total ? [t('from the map on your phone')] : [];
+    subEl.textContent = total ? [(onlyOpen ? tn(list.length, '{n} place open now', '{n} places open now') : tn(list.length, '{n} place', '{n} places')), ...saved].join(' · ') : '';
     if (!list.length) {
       body.append(emptyState('search', onlyOpen && total ? t('Nothing is open right now') : t('No matches here'),
-        onlyOpen && total ? t('Turn off “Open now” to see all places.') : (cat ? t('Nothing is mapped within {distance}. Move the map to search somewhere else.', { distance: fmtDistance(params.radius || 0, units) }) : t('Try different words, or check the spelling.'))));
+        onlyOpen && total ? t('Turn off “Open now” to see all places.') : (params.saved ? t('No internet, and it isn’t in the maps saved on your phone.') : cat ? t('Nothing is mapped within {distance}. Move the map to search somewhere else.', { distance: fmtDistance(params.radius || 0, units) }) : t('Try different words, or check the spelling.'))));
       return;
     }
     listEl.replaceChildren();
@@ -80,8 +81,9 @@ export default function results(ctx, params) {
   }
 
   function fail(e, retry) {
+    const outside = ctx.net.offline && ctx.phone.any && cat;
     body.replaceChildren(emptyState('warn', t("Couldn't load places"),
-      e?.why === 'offline' ? t('Disha could not get through. Check your internet connection and try again.')
+      outside ? t('No internet, and the map around here isn’t saved on your phone.') : e?.why === 'offline' ? t('Disha could not get through. Check your internet connection and try again.')
         : e?.why === 'busy' ? t('Your internet works, but the places service is not answering. Try again in a few minutes.')
           : t('The map data service is busy or offline. Check your connection and try again.'),
       h('button', { type: 'button', class: 'btn primary', onClick: retry }, t('Try again'))));
@@ -99,11 +101,12 @@ export default function results(ctx, params) {
       if (cat) {
         center = center || v.center;
         anchor = params.anchor = null;
-        ({ places, radius: params.radius } = await searchCategory(cat, { center, reach: params.reach, signal: ctl.signal }));
+        ({ places, radius: params.radius, saved: params.saved = false } = await searchCategory(cat, { center, reach: params.reach, signal: ctl.signal }));
       } else {
         const at = userPos() ? [userPos().lon, userPos().lat] : v.center;
         center = at;
         places = await searchText(params.query, { lat: at[1], lon: at[0], signal: ctl.signal });
+        params.saved = !!places.saved;
       }
       params.places = places;
       params.center = center;
@@ -121,6 +124,7 @@ export default function results(ctx, params) {
       }
     } catch (e) {
       if (isAbort(e)) return;
+      await ctx.net.check();
       fail(e, run);
     }
   }

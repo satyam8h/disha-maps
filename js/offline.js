@@ -81,6 +81,12 @@ export function roadTiles(coords, spots = []) {
 /** The tiles of a saved map, or of one that is about to be saved. */
 export const tilesOf = (m) => (m.line ? roadTiles(decodePolyline(m.line, 5), m.spots) : boxTiles(m.box));
 
+/** The sharp tile that a spot is in, as one number. */
+export const tileAt = (lon, lat) => xOf(lon, SHARPEST) * 2 ** SHARPEST + yOf(lat, SHARPEST);
+
+/** The sharp tiles of a saved map as a set of those numbers: is something in it? */
+export const clipTiles = (m) => new Set(tilesOf(m).filter(([z]) => z === SHARPEST).map(([, x, y]) => x * 2 ** SHARPEST + y));
+
 /** The box of a block of sharp tiles (x, y of the north-west one, how many east and south), a hair inside its edges. */
 export function blockBox(x, y, w, h) {
   const lon = (i) => (i / 2 ** SHARPEST) * 360 - 180;
@@ -139,7 +145,7 @@ export class OfflineMaps extends Emitter {
   constructor(env = {}) {
     super();
     const nav = globalThis.navigator;
-    this.env = { caches: globalThis.caches, fetch: (...a) => globalThis.fetch(...a), wait: sleep, locks: nav?.locks, line: () => nav?.connection?.type, points: pointFiles, dense: (globalThis.devicePixelRatio || 1) > 1, ...env };
+    this.env = { caches: globalThis.caches, fetch: (...a) => globalThis.fetch(...a), wait: sleep, locks: nav?.locks, line: () => nav?.connection?.type, points: pointFiles, also: null, dense: (globalThis.devicePixelRatio || 1) > 1, ...env };
     this.maps = readList();
     this.current = null; // the id of the map that is being loaded right now
     this.running = null;
@@ -359,6 +365,9 @@ export class OfflineMaps extends Emitter {
     };
     await Promise.all(Array.from({ length: RULES.atOnce }, one));
     if (failed) throw failed;
+    // what else belongs to a map: the names and places in it, for searching (phoneplaces.js)
+    if (this.env.also) job.bytes += await this.env.also({ map: m, store, signal, get: (url) => this._get(url, signal, { tries: 2 }) });
+    if (signal.aborted) throw abortError(signal);
   }
 
   async _tile(m, store, id, address, signal) {
@@ -444,4 +453,4 @@ export class OfflineMaps extends Emitter {
 }
 
 /** A tile is saved by its place alone, as in sw.js. */
-const keyOf = ([z, x, y]) => `${PLANET}/${z}/${x}/${y}.pbf`;
+export const keyOf = ([z, x, y]) => `${PLANET}/${z}/${x}/${y}.pbf`;

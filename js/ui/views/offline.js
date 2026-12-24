@@ -182,12 +182,12 @@ export default function offlineView(ctx) {
     if (!maps.maps.length) {
       mine.replaceChildren(h('div', { class: 'askcard', style: { margin: '2px 16px 12px' } }, h('span', { class: 'ask-ico' }, ic('download', { size: 24 })),
         h('div', { class: 'ask-main' }, h('div', { class: 'ask-title' }, t('The map without internet')),
-          h('div', { class: 'ask-sub' }, t('Save your city, or the road of a trip. The map then opens with no signal at all. Search and new routes still need the internet.')))));
+          h('div', { class: 'ask-sub' }, t('Save your city, or the road of a trip. The map then opens with no signal at all. You can search in it too. Only new routes still need the internet.')))));
       foot.replaceChildren();
     } else {
       mine.replaceChildren(h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, t('On this phone'))), h('div', { class: 'list', style: { margin: '0 -16px' } }, ...maps.maps.map(row))));
       if (maps.maps.some((m) => m.job)) mine.firstChild.append(h('p', { class: 'fine', style: { margin: '6px 0 4px' } }, t('You can use Disha meanwhile. If you close it, the download goes on the next time you open it.')));
-      foot.replaceChildren(h('p', { class: 'fine' }, t('Without internet, the normal map works where you saved it, and saved trips open with their route. Satellite pictures, search and new routes need the internet.')),
+      foot.replaceChildren(h('p', { class: 'fine' }, t('Without internet, the normal map, search and Explore nearby work where you saved the map, and saved trips open with their route. Satellite pictures and new routes need the internet.')),
         h('p', { class: 'fine' }, t('A phone that runs out of space may delete saved maps. About 2 GB free is enough to keep them safe.')));
     }
     ctx.map.setSavedMaps(maps.maps.filter((m) => m.store || m.job));

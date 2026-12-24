@@ -88,7 +88,7 @@ export const CONFIG = {
 
   // Who answers "ATMs near me" (js/nearby.js), in this order. The next one is asked when the one before
   // fails, or has not answered after `patienceMs`. One that failed goes last for `retryAfterMs`.
-  nearby: { providers: ['disha', 'overpass', 'photon'], patienceMs: 8000, retryAfterMs: 2 * 60000 },
+  nearby: { providers: ['disha', 'phone', 'overpass', 'photon'], patienceMs: 8000, retryAfterMs: 2 * 60000 },
 
   // Disha's own places for India (js/ownplaces.js), built every week from OpenStreetMap by
   // github.com/satyam8h/disha-live-data (places). `area` is a rough box [west, south, east, north] around

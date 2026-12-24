@@ -3,6 +3,7 @@
 //
 //   node tests/ui/smoke.mjs            (needs Playwright and Chrome; set CHROME_PATH if needed)
 
+import { makeTile } from '../fixtures/tile.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +12,12 @@ import { fileURLToPath } from 'node:url';
 import * as fx from './fixtures.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+/** A map tile as a download gets it: with the names of `state.names` that are in it, or just bytes. */
+function tileBody(url, state) {
+  const [, z, x, y] = url.pathname.match(/\/(\d+)\/(\d+)\/(\d+)\.pbf$/) || [];
+  return state.names && z ? Buffer.from(makeTile(state.names, [+z, +x, +y])) : Buffer.alloc(20000, 1);
+}
+
 export const ROOT = path.resolve(HERE, '../..');
 
 const MIME = {
@@ -95,7 +102,7 @@ async function installMocks(context, state) {
       if (/^\/(planet\/|fonts\/|sprites\/)/.test(url.pathname)) { // tiles, letters and icons: only a map that is being saved asks for these here
         if (state.tileDelay) await new Promise((r) => setTimeout(r, state.tileDelay));
         if (state.tilesDown) return route.abort().catch(() => {});
-        return route.fulfill({ contentType: 'application/x-protobuf', headers: cors, body: Buffer.alloc(20000, 1) }).catch(() => {});
+        return route.fulfill({ contentType: 'application/x-protobuf', headers: cors, body: tileBody(url, state) }).catch(() => {});
       }
       if (url.pathname === '/planet') return json({ tiles: ['https://tiles.openfreemap.org/planet/20261220_080001_pt/{z}/{x}/{y}.pbf'], maxzoom: 14 });
       return fail('style') ? route.fulfill({ status: 503, body: 'down' }) : json(fx.LIBERTY_STYLE());

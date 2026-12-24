@@ -29,6 +29,8 @@ import { haversine, sliceLine } from './geo.js';
 import { differences } from './roadchoice.js';
 import { LiveTimes } from './livetimes.js';
 import { OfflineMaps } from './offline.js';
+import { PhonePlaces, keepPlaces } from './phoneplaces.js';
+import { onPhone } from './onphone.js';
 import { unpackTrip } from './savedtrip.js';
 import { Connection } from './connection.js';
 import { fmtDistance } from './format.js';
@@ -86,13 +88,16 @@ export async function initApp() {
     loc: new Locator(),
     liveTimes: new LiveTimes(),
     net: new Connection(),
-    offline: new OfflineMaps(),
+    offline: new OfflineMaps({ also: keepPlaces }),
     state: { place: null },
     dir: null,
     navActive: false,
     toast,
     topVisible: true,
   };
+
+  // without internet, the search looks in the maps that are saved here
+  ctx.phone = onPhone.places = new PhonePlaces(ctx.offline, { offline: () => ctx.net.offline, failed: () => ctx.net.check() });
 
   // ---- controls icons ----
   $('#c-layers').innerHTML = icon('layers', { size: 22 });

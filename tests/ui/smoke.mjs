@@ -2114,7 +2114,7 @@ try {
       assert.equal(m.name, 'Jaipur');
       assert.equal(tilesAsked(), m.count);
       const stores = await page.evaluate(async () => Object.fromEntries(await Promise.all((await caches.keys()).map(async (n) => [n, (await (await caches.open(n)).keys()).length]))));
-      assert.equal(stores[m.store], m.count);
+      assert.equal(stores[m.store], m.count + 1, 'its tiles, and their names');
       assert.ok(stores['area-look'] > 10, JSON.stringify(stores));
       await settle(page, 300);
       assert.match(await row('Jaipur').innerText(), /6 MB · saved/);
@@ -2338,6 +2338,74 @@ try {
       await page.waitForFunction(() => window.__disha.offline.maps[0].store && !window.__disha.offline.maps[0].lost, null, { timeout: 30000 });
     });
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · searching without internet');
+  for (const hindi of [false, true]) {
+    const state = newState();
+    const say = (en) => (hindi ? HI[en] : en);
+    const spot = (name, layer, cls, sub, dy, dx, more = {}) => ({ layer, tags: { ...(name ? { name } : {}), class: cls, ...(sub ? { subclass: sub } : {}), ...more }, lat: fx.CENTER.lat + dy, lon: fx.CENTER.lon + dx });
+    state.names = [spot('Bengaluru', 'place', 'city', '', 0.004, 0.004, { 'name:hi': 'बेंगलुरु' }), spot('Shivajinagar', 'place', 'suburb', '', 0.006, 0.002), spot('Museum Road', 'transportation_name', 'secondary', '', 0.001, 0.003), spot('Corner Medical', 'poi', 'pharmacy', 'pharmacy', 0.002, 0.001)];
+    const cover = { west: 60, south: 5, step: 0.1, cols: 400, rows: 350, bits: Buffer.alloc(17500, 255).toString('base64') };
+    state.ownPlaces = (p) => (p === 'index.json'
+      ? { v: 1, built: 'x', grid: { base: 2, levels: 6 }, cover, leaves: { atm: '0_128_51', pharmacy: '0_128_51', ...Object.fromEntries(['restaurants', 'cafes', 'fuel', 'banks', 'hospital', 'grocery', 'hotels', 'parking', 'ev', 'sights', 'parks', 'transit', 'toilets', 'worship', 'gyms', 'cinema', 'shopping'].map((c) => [c, ''])) } }
+      : p === 'atm/0_128_51.json' ? { p: [['n1', fx.CENTER.lat + 0.003, fx.CENTER.lon, { amenity: 'atm', operator: 'Karnataka Bank' }], ['n2', 13.9, 77.6, { amenity: 'atm', name: 'Far away' }]] }
+        : p === 'pharmacy/0_128_51.json' ? { p: [['n3', fx.CENTER.lat + 0.002, fx.CENTER.lon + 0.001, { amenity: 'pharmacy', name: 'Corner Medical', phone: '+91 80 1234' }]] } : null);
+    const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
+    const lang = hindi ? 'Hindi' : 'English';
+    await step(`${lang}: a saved map brings its names and places, and without internet the box finds them`, async () => {
+      await page.evaluate(({ lat, lon }) => window.__disha.offline.save({ key: 'city:B', kind: 'city', name: 'Bengaluru', box: [lon - 0.02, lat - 0.02, lon + 0.02, lat + 0.02], mb: 1 }), fx.CENTER);
+      await page.waitForFunction(() => window.__disha.offline.maps[0]?.store && !window.__disha.offline.maps[0].job, null, { timeout: 20000 });
+      state.fail.photon = state.fail.nominatim = state.fail.overpass = 99;
+      state.ownPlaces = null;
+      state.requests.length = 0;
+      await page.evaluate(async () => { (await import('/js/ownplaces.js')).forgetOwnPlaces(); });
+      await context.setOffline(true);
+      await page.waitForFunction(() => window.__disha.net.offline, null, { timeout: 5000 });
+      await page.click('#q');
+      await page.fill('#q', hindi ? 'कॉर्नर मेडिकल' : 'corner');
+      const row = page.locator('#suggest .item', { hasText: 'Shivajinagar, Bengaluru' });
+      await row.waitFor({ timeout: 5000 });
+      assert.match(await row.innerText(), /Corner Medical/);
+      assert.ok((await text(page, '#suggest')).includes(say('No internet: these are from the maps saved on your phone.')));
+      await settle(page, 300);
+      await shot(page, `91-search-offline-${lang.toLowerCase()}`);
+      await page.fill('#q', 'nowhereville');
+      await page.locator('#suggest .suggest-hint', { hasText: say('No internet, and it isn’t in the maps saved on your phone.') }).waitFor({ timeout: 5000 });
+      await page.fill('#q', 'corner medical');
+      await row.click();
+      await page.locator('#panel .view-title', { hasText: 'Corner Medical' }).waitFor({ timeout: 5000 });
+      await page.locator('#panel', { hasText: '+91 80 1234' }).waitFor({ timeout: 5000 });
+    });
+    await step(`${lang}: Explore nearby and a full search from the phone, and nobody is asked`, async () => {
+      await page.evaluate(() => window.__disha.router.home());
+      await settle(page, 300);
+      await page.locator('#chips .chip', { hasText: say('ATMs') }).click();
+      await page.locator('#panel .item', { hasText: 'Karnataka Bank' }).waitFor({ timeout: 5000 });
+      assert.ok((await text(page, '#panel .view-sub')).includes(say('from the map on your phone')));
+      assert.equal(await page.locator('#panel .item').count(), 1);
+      await settle(page, 300);
+      await shot(page, `92-nearby-offline-${lang.toLowerCase()}`);
+      await page.locator('#chips .chip', { hasText: say('Fuel') }).click();
+      await page.locator('#panel .empty', { hasText: say('No internet, and it isn’t in the maps saved on your phone.') }).waitFor({ timeout: 25000 });
+      await page.click('#q'); await page.fill('#q', 'museum road'); await page.keyboard.press('Enter');
+      await page.locator('#panel .item', { hasText: 'Museum Road' }).waitFor({ timeout: 5000 });
+      await page.evaluate(() => window.__disha.map.map.jumpTo({ center: [75, 20], zoom: 14 }));
+      await page.evaluate(() => { window.__disha.searchedFrom = null; window.__disha.openCategory({ id: 'atm', label: 'ATMs', icon: 'card', group: 'service', sel: ['["amenity"="atm"]'] }, { at: [75, 20] }); });
+      await page.locator('#panel .empty', { hasText: say('No internet, and the map around here isn’t saved on your phone.') }).waitFor({ timeout: 25000 });
+      await shot(page, `93-nearby-outside-${lang.toLowerCase()}`);
+    });
+    await step(`${lang}: with internet again the search service answers`, async () => {
+      state.fail.photon = state.fail.nominatim = state.fail.overpass = 0;
+      await context.setOffline(false);
+      await page.waitForFunction(() => !window.__disha.net.offline, null, { timeout: 5000 });
+      await page.click('#q'); await page.fill('#q', 'cubbon');
+      await page.locator('#suggest .item', { hasText: 'Cubbon Park' }).first().waitFor({ timeout: 5000 });
+      assert.ok(!(await text(page, '#suggest')).includes(say('No internet: these are from the maps saved on your phone.')));
+      assert.deepEqual(errors.filter((e) => !/disha: HTTP 404; overpass/.test(e)), []); // (the map was not saved there: it says so)
+    });
     await context.close();
   }
 
