@@ -135,6 +135,14 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, 'only') || contains(github.event.head_commit.message, 'phone only') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: a35, api: 35 }
+          - { name: a34-quiet, api: 34 }
+          - { name: a34-old1, api: 34, build: 12038310 }
+          - { name: a34-old2, api: 34, build: 10696886 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -157,7 +165,8 @@ jobs:
       - continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
+          emulator-build: ${{ matrix.build }}
           target: default
           arch: x86_64
           profile: pixel_6
@@ -165,7 +174,7 @@ jobs:
           disk-size: 8G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node tools/offline-trial/${{ contains(github.event.head_commit.message, 'stress') && 'stress' || 'phone' }}.mjs out test.apk live.apk 2>&1 | stdbuf -oL cut -c1-2500 | tee out/phone.log
+          script: VARIANT=${{ matrix.name }} node tools/offline-trial/${{ contains(github.event.head_commit.message, 'stress') && 'stress' || 'phone' }}.mjs out test.apk live.apk 2>&1 | stdbuf -oL cut -c1-2500 | tee out/phone.log
       - if: always()
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
-        run: tools/offline-trial/hand-in.sh offline-trial-phone
+        run: tools/offline-trial/hand-in.sh offline-trial-phone-${{ matrix.name }}

@@ -99,6 +99,14 @@ try {
   await page.waitForFunction(() => window.__disha.net.offline, null, { timeout: 30000 });
   const pss = () => sh('ps -A -o RSS,NAME | grep -iE "disha|webview"').split('\n').map((l) => l.trim().replace(/^(\d+)\d{3}\s+/, '$1 MB ')).join(', ');
   say('before', pss());
+  if (/quiet/.test(process.env.VARIANT || '')) { // step by step, without a map on the screen
+    await page.evaluate(() => { document.querySelector('#map').style.display = 'none'; }); await nap(2000);
+    say('read all tiles, one after the other', await quick(page, async () => { const m = window.__disha.offline.maps[0], t = performance.now(), c = await caches.open(m.store); let n = 0, b = 0; for (const k of await c.keys()) if (/\/14\//.test(k.url)) { b += (await (await c.match(k)).arrayBuffer()).byteLength; n++; } return { n, b, ms: Math.round(performance.now() - t) }; }));
+    await nap(1500); say('still there', sh('uptime'));
+    await page.evaluate(() => { const t = performance.now(); window.ask = window.__disha.phoneRoutes.warm([{ lat: 26.9239, lon: 75.8267 }]).then(() => { window.took = Math.round(performance.now() - t); }); });
+    for (let n = 0; n < 12; n++) { await nap(1000); const took = await quick(page, () => ({ took: window.took })); console.log('  warm', n, JSON.stringify(took), sh('uptime')); if (took.took || took.no) break; }
+    await page.evaluate(() => { document.querySelector('#map').style.display = ''; }); await nap(1500); say('map back', sh('uptime'));
+  }
   for (const [name, from, to, mode] of [['Jaipur: Hawa Mahal to the airport', '26.9239,75.8267', '26.8286,75.8056', 'drive'], ['Jaipur: by two-wheeler', '26.9855,75.8513', '26.9110,75.7430', 'moto'], ['Jaipur: on foot', '26.9239,75.8267', '26.9196,75.7878', 'walk']]) {
     await page.evaluate(() => window.__disha.router.home()); await nap(1200);
     const t = Date.now();
@@ -106,6 +114,7 @@ try {
     let done = null;
     while (!done && Date.now() - t < 120000) {
       const st = await quick(page, () => ({ dir: window.__disha.dir && { mode: window.__disha.dir.mode, status: window.__disha.dir.status }, asked: window.__disha.phoneRoutes?.asked.size, worker: !!window.__disha.phoneRoutes?.worker, vis: document.visibilityState }));
+      if (/closed/.test(st?.no || '')) throw new Error('the phone is gone: ' + name);
       if (st?.dir?.mode === mode && ['ready', 'error'].includes(st.dir.status)) { done = st; break; }
       if (Date.now() - t > 2000) { let up = ''; try { up = execFileSync('adb', ['shell', 'uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU,NAME | grep -iE "disha|sandboxed"'], { encoding: 'utf8', timeout: 8000 }).replace(/\s+/g, ' '); } catch (e) { up = 'adb: ' + String(e.message).slice(0, 80); } console.log('  waiting', Date.now() - t, JSON.stringify(st), up, '| here', os.loadavg()[0].toFixed(1), Math.round(os.freemem() / 1e6)); }
       await nap(300);
@@ -140,7 +149,7 @@ try {
   await device.close();
 } catch (e) { note.error = String(e.stack || e); console.log(note.error); try { shot('failed'); } catch { /* no phone */ } }
 try {
-  const log = execFileSync('adb', ['logcat', '-d', '-b', 'main,system,crash,events', '-v', 'time'], { encoding: 'utf8', maxBuffer: 4e8, timeout: 60000 }).split('\n');
+  const log = execFileSync('adb', ['logcat', '-d', '-b', 'main,system,crash,events', '-v', 'time'], { encoding: 'utf8', maxBuffer: 4e8, timeout: 30000 }).split('\n');
   fs.writeFileSync(path.join(out, 'logcat.txt'), log.filter((l) => /disha|chromium|FATAL|AndroidRuntime|am_(kill|crash|proc_died|anr|low_memory|finish)|lowmemorykiller|has died|Killing|Process .* exited|DEBUG  |libc  |WATCHDOG|airplane|ConnectivityService.*(CONNECTED|DISCONNECTED)/i.test(l)).slice(-1500).join('\n'));
 } catch (e) { console.log('no logcat', String(e).slice(0, 200)); }
 fs.writeFileSync(path.join(out, 'phone.json'), JSON.stringify(note, null, 1));
