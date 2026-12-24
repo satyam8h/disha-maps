@@ -1,8 +1,8 @@
 name: Offline maps check
 
-# Only a check, before anything is built: how big saved cities would be, and whether the app really works
-# from saved tiles with the internet cut. Runs on the offline-check branch alone and changes nothing in
-# the app. The results go to the offline-check-results branch.
+# Material for offline maps, from the offline-check branch alone; it changes nothing in the app: the size of
+# the map tiles in India (from the planet file's index), the cities and towns, and a few real trips. The
+# results go to the offline-check-results branch.
 on:
   push:
     branches: [offline-check]
@@ -17,24 +17,27 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: |
-          npm install --no-save --no-package-lock --prefix tools/offline-check pmtiles@4.5.0 playwright
-          mkdir -p out && google-chrome --version
-      - name: Sizes
-        if: ${{ !contains(github.event.head_commit.message, 'app only') }}
+          npm install --no-save --no-package-lock --prefix tools/offline-check pmtiles@4.5.0
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          mkdir -p out
+      - name: Index of India
         continue-on-error: true
-        timeout-minutes: 12
-        run: node tools/offline-check/sizes.mjs out 2>&1 | tee out/sizes.log
-      - name: The app without internet
+        timeout-minutes: 20
+        run: node --max-old-space-size=6000 tools/offline-check/india-index.mjs out 2>&1 | tee out/index.log
+      - name: Trips
         continue-on-error: true
-        timeout-minutes: 12
-        run: node tools/offline-check/app.mjs out "$(cat tools/offline-check/city.txt)" 2>&1 | cut -c1-3000 | tee out/app.log
+        run: node tools/offline-check/india-roads.mjs out 2>&1 | tee out/roads.log
+      - name: Cities and towns
+        continue-on-error: true
+        timeout-minutes: 25
+        run: tools/offline-check/india-places.sh out 2>&1 | tee out/places.log
       - name: Put the results on their own branch
         if: always()
         env:
