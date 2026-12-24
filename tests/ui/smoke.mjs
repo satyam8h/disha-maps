@@ -2184,11 +2184,13 @@ try {
       assert.equal(words.length, 1, words.join(' | '));
       const line = () => page.evaluate(() => window.__disha.map.data['d-route-ref'].geometry?.coordinates || null);
       assert.ok(Math.abs((await line())[0][0] - 77.62) < 1e-6 && (await line()).length === 2, 'a line from here to the route');
+      assert.match(await text(page, '#nav .nav-main'), /^3\.\d km\s+back to your route$/);
       await shot(page, '90-offline-strayed');
       const [lon, lat] = await page.evaluate(() => window.__disha.navigator.route.coords[1]);
       for (let i = 0; i < 2; i++) { await context.setGeolocation({ latitude: lat + i * 0.00002, longitude: lon, accuracy: 5 }); await settle(page, 300); }
       assert.equal(await page.locator('#nav .nav-notice').isHidden(), true, 'back on it');
       assert.equal(await line(), null);
+      assert.ok(!/back to your route/.test(await text(page, '#nav .nav-main')));
       await page.evaluate(() => window.__disha.navigator.end());
       await settle(page, 600);
       await context.setOffline(false);
