@@ -80,11 +80,16 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && mkdir -p out; df -h / | tail -1
+      - id: osm
+        uses: actions/cache@v4
+        with: { path: x/india.osm.pbf, key: india-osm-2026-12 }
+      - if: ${{ steps.osm.outputs.cache-hit != 'true' }}
+        run: mkdir -p x && for n in 1 2 3; do curl -fsSL --connect-timeout 20 -o x/india.osm.pbf https://download.geofabrik.de/asia/india-latest.osm.pbf && exit 0; sleep 10; done; exit 1
       - if: ${{ contains(github.event.head_commit.message, 'pairs') }}
         continue-on-error: true
         run: node tools/offline-trial/pairs.mjs out 2>&1 | tee -a out/main.log
       - continue-on-error: true
-        run: set -o pipefail; (time tools/offline/main.sh) 2>&1 | tee -a out/main.log; cp offline/main-roads.bin out/
+        run: set -o pipefail; (time tools/offline/main.sh $PWD/x/india.osm.pbf) 2>&1 | tee -a out/main.log; cp offline/main-roads.bin out/
       - if: always()
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: tools/offline-trial/hand-in.sh offline-trial-main
