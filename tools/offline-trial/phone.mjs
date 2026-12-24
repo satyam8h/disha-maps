@@ -9,10 +9,11 @@ import { _android as android } from 'playwright';
 
 const [, , out, testApk, realApk] = process.argv;
 const ROOT = path.resolve(import.meta.dirname, '../..');
+{ const { log } = console; console.log = (...a) => { fs.appendFileSync(path.join(out, 'steps.log'), `${new Date().toISOString().slice(11, 19)} ${a.join(' ')}\n`); log(...a); }; }
 const PKG = 'app.disha.maps.test';
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 }).trim();
-const sh = (cmd) => { try { return adb('shell', cmd); } catch (e) { return `failed: ${String(e.message).split('\n')[0]}`; } };
-const shot = (name) => fs.writeFileSync(path.join(out, `phone-${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8, timeout: a[0] === 'install' ? 240000 : 60000 }).trim();
+const sh = (cmd) => { fs.appendFileSync(path.join(out, 'steps.log'), `${new Date().toISOString().slice(11, 19)}   $ ${cmd.slice(0, 90)}\n`); try { return adb('shell', cmd); } catch (e) { return `failed: ${String(e.message).split('\n')[0]}`; } };
+const shot = (name) => fs.writeFileSync(path.join(out, `phone-${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8, timeout: 60000 }));
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const note = {};
 const say = (what, data) => { note[what] = data; console.log(what, JSON.stringify(data)); };
@@ -43,7 +44,7 @@ const seen = (page) => page.evaluate(async () => {
   return { gap: tiles.hasGap(map, 'openmaptiles'), sharp: there.length, of: need.length, zoom: Math.max(...there.map((k) => own.getTileByID(k).tileID.canonical.z)), names: new Set(drawn.filter((f) => f.layer.type === 'symbol').map((f) => f.properties.name).filter(Boolean)).size };
 });
 
-setTimeout(() => { console.log('Gave up after 30 minutes'); try { shot('gave-up'); } catch { /* no phone */ } process.exit(0); }, 30 * 60 * 1000);
+setTimeout(() => { console.log('Gave up after 30 minutes'); try { shot('gave-up'); } catch { /* no phone */ } process.exit(0); }, 18 * 60 * 1000);
 try {
   say('android', { release: sh('getprop ro.build.version.release'), webview: sh('dumpsys webviewupdate | grep -i "current webview package"'), disk: sh('df -h /data | tail -1') });
   sh('settings put global window_animation_scale 0');
@@ -93,7 +94,7 @@ try {
   say('Bengaluru', await save('Bengaluru'));
   await nap(2000); stop(PKG); cut = true;
   say('airplane again', await airplane(true));
-  ({ page, ms } = await open());
+  ({ page, ms } = await open()); console.log('open', ms);
   await page.waitForFunction(() => window.__disha.net.offline, null, { timeout: 30000 });
   const pss = () => sh('ps -A -o RSS,NAME | grep -iE "disha|webview"').split('\n').map((l) => l.trim().replace(/^(\d+)\d{3}\s+/, '$1 MB ')).join(', ');
   say('before', pss());
