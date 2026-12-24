@@ -57,6 +57,42 @@ jobs:
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: tools/offline-trial/hand-in.sh offline-trial-names
 
+  roads:
+    if: ${{ contains(github.event.head_commit.message, 'roads only') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && mkdir -p out x
+      - run: node tools/offline-trial/roads.mjs tiles out 2>&1 | tee -a out/roads.log
+      - run: |
+          for n in 1 2 3 4 5; do curl -fsSL --connect-timeout 20 --speed-limit 3000000 --speed-time 45 -o x/india.osm.pbf https://download.geofabrik.de/asia/india-latest.osm.pbf && break; sleep 15; done
+          ls -lh x; df -h . | tail -1
+          osmium fileinfo -g header.option.osmosis_replication_timestamp x/india.osm.pbf | tee -a out/roads.log
+          node tools/offline-trial/roads.mjs config x > x/config.json
+          osmium extract --no-progress -c x/config.json -s complete_ways x/india.osm.pbf
+          for c in Jaipur Hosur Bengaluru Shimla Trip; do
+            osmium tags-filter --no-progress -o x/$c.roads.osm.pbf x/$c.osm.pbf w/highway r/type=restriction n/barrier n/highway=traffic_signals
+            osmium cat --no-progress -f opl,add_metadata=false -o x/$c.opl x/$c.roads.osm.pbf
+            node --max-old-space-size=8000 tools/offline-trial/roads.mjs truth $c x/$c.opl out 2>&1 | tee -a out/roads.log
+            rm x/$c.*
+          done
+      - continue-on-error: true
+        run: node tools/offline-trial/roads.mjs online out 2>&1 | tee -a out/roads.log
+      - continue-on-error: true
+        run: |
+          osmium tags-filter --no-progress -o x/main.osm.pbf x/india.osm.pbf w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link
+          osmium tags-filter --no-progress -R -o x/rel.osm.pbf x/india.osm.pbf r/type=restriction
+          osmium fileinfo -e --no-progress x/rel.osm.pbf | grep -i "number of relations" | tee -a out/roads.log
+          rm x/india.osm.pbf; ls -lh x
+          osmium cat --no-progress -f opl,add_metadata=false -o x/main.opl x/main.osm.pbf; ls -lh x
+          node --max-old-space-size=12000 tools/offline-trial/roads.mjs main x/main.opl out 2>&1 | tee -a out/roads.log
+      - if: always()
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: tools/offline-trial/hand-in.sh offline-trial-roads
+
   phone:
     if: ${{ !contains(github.event.head_commit.message, 'only') || contains(github.event.head_commit.message, 'phone only') }}
     runs-on: ubuntu-latest
