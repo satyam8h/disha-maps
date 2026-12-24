@@ -48,6 +48,9 @@ export class GraphMaker {
     // is a point the end of some line? and at which levels is it?
     const isEnd = new Uint8Array(own), use = new Uint8Array(own), lv = new Int8Array(own).fill(-99), mixed = new Uint8Array(own);
     for (let l = 0; l < L; l++) { isEnd[at[start[l]]] = 1; isEnd[at[start[l + 1] - 1]] = 1; for (let i = start[l]; i < start[l + 1]; i++) { const v = at[i]; if (use[v] < 9) use[v]++; if (lv[v] === -99) lv[v] = level[l]; else if (lv[v] !== level[l]) mixed[v] = 1; } }
+    // a point of a bridge right above a point of the road below: two points, unless one of the lines ends there
+    const edge = (v) => vx.a[v] <= 0 || vy.a[v] <= 0 || vx.a[v] >= SIZE || vy.a[v] >= SIZE;
+    let twins = null; for (let l = 0; l < L; l++) for (let i = start[l]; i < start[l + 1]; i++) { const v = at[i]; if (v >= own || !mixed[v] || lv[v] === level[l] || (isEnd[v] && !edge(v))) continue; const k = v * 16 + level[l] + 8; twins ||= new Map(); if (!twins.has(k)) { twins.set(k, vx.n); vx.push(vx.a[v]); vy.push(vy.a[v]); } at[i] = twins.get(k); }
     // ---- the pieces of line, by square ----
     const S = X.length, segLine = new Int32Array(S).fill(-1), { cellHead } = this, cellSeg = new Ints(8192), cellNext = new Ints(8192), used = [];
     for (let l = 0; l < L; l++) for (let i = start[l]; i < start[l + 1] - 1; i++) {
@@ -67,7 +70,7 @@ export class GraphMaker {
         const t = ((x - ax) * dx + (y - ay) * dy) / LL; if (t <= 0 || t >= 1) continue;
         const ex = ax + t * dx - x, ey = ay + t * dy - y; if (ex * ex + ey * ey > TOL * TOL) continue;
         // on a bridge, or under one: only what is on the same level meets - except a road that ends right there
-        if (!mixed[v] && lv[v] !== level[segLine[s]] && !(isEnd[v] === 1 && use[v] === 1)) continue;
+        if ((!mixed[v] || !isEnd[v] || edge(v)) && lv[v] !== level[segLine[s]] && !(isEnd[v] === 1 && use[v] === 1 && !edge(v))) continue;
         split(s, t, v); this.stats.onLine++;
       }
     }
@@ -122,14 +125,14 @@ export class GraphMaker {
         this.from.push(nodeOf(row.a[s])); this.to.push(nodeOf(v)); this.cls.push(cls[l]); this.flags.push(flags[l]); this.len.push(len * metres);
         s = i; len = 0; if (i < b - 1) first();
       }
-      for (const v of [row.a[a], row.a[b - 1]]) if (isBorder(v)) this._open(tx, ty, vx.a[v], vy.a[v], nodeOf(v), cls[l]);
+      for (const v of [row.a[a], row.a[b - 1]]) if (isBorder(v)) this._open(tx, ty, vx.a[v], vy.a[v], nodeOf(v), cls[l], level[l]);
     }
     for (let i = 0; i < touched.n; i++) hash[touched.a[i]] = -1; touched.n = 0;
   }
 
   /** A road that goes on in the next tile. */
-  _open(tx, ty, x, y, node, cls) {
-    const put = (key, along, side) => { if (!this.edges.has(key)) this.edges.set(key, []); this.edges.get(key).push({ along, side, node, cls }); };
+  _open(tx, ty, x, y, node, cls, level) {
+    const put = (key, along, side) => { if (!this.edges.has(key)) this.edges.set(key, []); this.edges.get(key).push({ along, side, node, cls, level }); };
     if (x <= 0) put(`v${tx},${ty}`, y, 1); else if (x >= SIZE) put(`v${tx + 1},${ty}`, y, 0);
     if (y <= 0) put(`h${tx},${ty}`, x, 1); else if (y >= SIZE) put(`h${tx},${ty + 1}`, x, 0);
   }
@@ -140,9 +143,9 @@ export class GraphMaker {
     const root = (i) => { while (same[i] !== i) i = same[i] = same[same[i]]; return i; };
     for (const list of this.edges.values()) {
       const left = list.filter((o) => o.side === 0), right = list.filter((o) => o.side === 1), pairs = [];
-      for (const a of left) for (const b of right) { const d = Math.abs(a.along - b.along); if (d <= 4) pairs.push([d + (a.cls === b.cls ? 0 : 2.5), a, b]); }
+      for (const a of left) for (const b of right) { const d = Math.abs(a.along - b.along); if (d <= 4) pairs.push([d + (a.cls === b.cls ? 0 : 2.5) + (a.level === b.level ? 0 : 5), a, b]); }
       pairs.sort((p, q) => p[0] - q[0]);
-      for (const [, a, b] of pairs) { if (a.done && b.done && root(a.node) !== root(b.node)) continue; if (a.done || b.done) { if (Math.abs(a.along - b.along) > 1) continue; } a.done = b.done = true; same[root(a.node)] = root(b.node); this.stats.joined++; }
+      for (const [, a, b] of pairs) { if (a.done && b.done && root(a.node) !== root(b.node)) continue; if (a.done || b.done) { if (Math.abs(a.along - b.along) > 1 || a.level !== b.level) continue; } a.done = b.done = true; same[root(a.node)] = root(b.node); this.stats.joined++; }
       this.stats.loose += list.filter((o) => !o.done).length;
     }
     // ---- number the junctions afresh, and leave out the ones that only join two pieces of one road ----
