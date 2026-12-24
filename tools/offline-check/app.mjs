@@ -14,7 +14,7 @@ import { boxTiles, AREAS } from './areas.mjs';
 const [, , out, area] = process.argv;
 const PLACES = {
   Ajmer: { start: [26.4499, 74.6399, 12], look: { 'bazaar-close': [26.4563, 74.6282, 16], 'lake': [26.4748, 74.6272, 14.5], 'whole-city': [26.455, 74.64, 13] } },
-  Jaipur: { start: [26.9124, 75.7873, 12], look: { 'old-city-close': [26.9239, 75.8267, 16], 'vaishali-nagar': [26.9110, 75.7430, 15], 'amber': [26.9855, 75.8513, 14.5], 'whole-city': [26.905, 75.80, 13] } },
+  Jaipur: { start: [28.6139, 77.2090, 12], look: { 'whole-city': [26.905, 75.80, 12.4], 'old-city-close': [26.9239, 75.8267, 16], 'vaishali-nagar': [26.9110, 75.7430, 15.2], 'amber': [26.9855, 75.8513, 14.6] } },
 }[area];
 const box = AREAS[area];
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -115,7 +115,7 @@ async function firstDay(name, save) {
     result.networkMB = +(((used['tiles.openfreemap.org'] || 0) - (before['tiles.openfreemap.org'] || 0)) / 1e6).toFixed(2);
     console.log('saved', JSON.stringify(result));
     // Which letters does the map ask for? Look at a few places in both languages while there is internet.
-    result.letters = await page.evaluate(async () => (await (await caches.open('disha-look-1')).keys()).map((r) => r.url));
+    result.letters = await page.evaluate(async () => { const c = await caches.open('disha-look-1'), out = {}; for (const r of await c.keys()) out[decodeURIComponent(r.url.replace('https://tiles.openfreemap.org/', ''))] = (await (await c.match(r)).arrayBuffer()).byteLength; return out; });
     // What could be searched without internet: read the names out of the saved tiles.
     const tiles = await page.evaluate(async (store) => {
       const cache = await caches.open(store), all = [];
@@ -154,16 +154,47 @@ function names(tiles, { readTile, tagsOf, pointsOf, lonLat }) {
   return { readMs: Math.round(performance.now() - t0), names: seen.size, counts, listKB: Math.round(list.length / 1000), listPackedKB: Math.round(zlib.gzipSync(list).length / 1000), some, roads };
 }
 
+/** A new version of the app arrives, as after every change: are the saved tiles still there afterwards? */
+async function updateDay(name) {
+  const before = fs.readFileSync(path.join(app, 'sw.js'), 'utf8');
+  fs.writeFileSync(path.join(app, 'sw.js'), before.replace(/const VERSION = '[^']*';/, "const VERSION = 'hnextversion';"));
+  const context = await browser(name);
+  const page = context.pages()[0] || await context.newPage();
+  const count = () => page.evaluate(async () => { const out = {}; for (const n of await caches.keys()) out[n] = (await (await caches.open(n)).keys()).length; return out; });
+  await page.goto('http://localhost:8099/');
+  await page.waitForFunction(async () => (await caches.keys()).includes('disha-shell-hnextversion'), null, { timeout: 60000 });
+  await page.waitForTimeout(6000);
+  await page.reload();
+  await page.waitForTimeout(3000);
+  const kept = await count();
+  // How quick is a saved tile, compared with one from the internet?
+  const speed = await page.evaluate(async (store) => {
+    const urls = (await (await caches.open(store)).keys()).map((r) => r.url).filter((u) => /\/14\//.test(u)).slice(0, 40);
+    const meta = await (await fetch('https://tiles.openfreemap.org/planet')).json();
+    const t = performance.now();
+    for (const u of urls) { const [, z, x, y] = u.match(/(\d+)\/(\d+)\/(\d+)\.pbf/); await (await fetch(meta.tiles[0].replace('{z}', z).replace('{x}', x).replace('{y}', y))).arrayBuffer(); }
+    return { tiles: urls.length, msEach: +((performance.now() - t) / urls.length).toFixed(1) };
+  }, `area-${area.toLowerCase()}`);
+  console.log(name, 'after an app update:', JSON.stringify({ kept, speed }));
+  await context.close();
+  return { kept, speed };
+}
+
 async function nextDay(name) {
   const context = await browser(name);
   const page = context.pages()[0] || await context.newPage();
   page.on('pageerror', (e) => errors.push(`${name} offline: ${e}`));
   const seen = {};
+  const t0 = Date.now();
+  await page.goto('http://localhost:8099/', { waitUntil: 'commit', timeout: 30000 }).catch((e) => errors.push(`${name}: ${e.message.split('\n')[0]}`));
+  const started = await page.waitForFunction(() => window.__disha?.map?.map, null, { timeout: 30000 }).then(() => Date.now() - t0, () => null);
+  console.log(name, 'started without internet after', started, 'ms');
+  if (started === null) { await page.screenshot({ path: path.join(out, `${name}-did-not-start-offline.png`) }); await context.close(); return { started: false }; }
+  await settled(page, 15000);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: path.join(out, `${name}-0-start.png`) });
   for (const [place, view] of Object.entries(PLACES.look)) {
-    const t0 = Date.now();
-    await page.goto(at(view), { waitUntil: 'commit', timeout: 30000 }).catch((e) => errors.push(`${name} ${place}: ${e.message.split('\n')[0]}`));
-    const started = await page.waitForFunction(() => window.__disha?.map?.map, null, { timeout: 30000 }).then(() => Date.now() - t0, () => null);
-    if (started === null) { seen[place] = { started: false }; await page.screenshot({ path: path.join(out, `${name}-${place}.png`) }); continue; }
+    await page.evaluate(([lat, lon, zoom]) => window.__disha.map.map.jumpTo({ center: [lon, lat], zoom }), view);
     const ready = await settled(page, 15000);
     await page.waitForTimeout(2500);
     seen[place] = { startedMs: started, readyMs: ready, ...(await page.evaluate(async () => {
@@ -183,6 +214,7 @@ const result = { area, box };
 try {
   result.saved = await firstDay('saved', true);
   await firstDay('plain', false);
+  result.update = await updateDay('saved');
   result.used = Object.fromEntries(Object.entries(used).map(([h, n]) => [h, +(n / 1e6).toFixed(2)]));
   cutTheCable();
   result.offlineWithArea = await nextDay('saved');
