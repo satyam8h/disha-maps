@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   chrome:
-    if: ${{ !contains(github.event.head_commit.message, 'phone only') }}
+    if: ${{ !contains(github.event.head_commit.message, 'only') || contains(github.event.head_commit.message, 'chrome only') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -29,8 +29,23 @@ jobs:
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: tools/offline-trial/hand-in.sh offline-trial-chrome
 
+  link:
+    if: ${{ contains(github.event.head_commit.message, 'link only') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-package-lock --prefix tools playwright && mkdir -p out
+      - continue-on-error: true
+        run: node tools/offline-trial/link.mjs out https://raw.githack.com/satyam8h/disha-maps/offline-maps/index.html 2>&1 | cut -c1-2500 | tee out/link.log
+      - if: always()
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: tools/offline-trial/hand-in.sh offline-trial-link
+
   phone:
-    if: ${{ !contains(github.event.head_commit.message, 'chrome only') }}
+    if: ${{ !contains(github.event.head_commit.message, 'only') || contains(github.event.head_commit.message, 'phone only') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
