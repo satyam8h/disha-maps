@@ -1,0 +1,25 @@
+ways 8972757 main 906157 names 45234
+pieces 1383493 roads 1237905
+{"nodes":969053,"bends":4607843,"roads":1237905,"blocks":222,"MB":17.12,"names":0.43,"km":{"trunk":186511,"tertiary":676457,"primary":169498,"secondary":216865,"motorway":16253}}
+5016 trips 1 without a way 191 s
+10032 trips 2 without a way 371 s
+15015 trips 36 without a way 539 s
+20031 trips 37 without a way 732 s
+25014 trips 37 without a way 922 s
+30030 trips 72 without a way 1104 s
+35000 trips 140 without a way 1114 s
+40000 trips 180 without a way 1119 s
+45000 trips 184 without a way 1124 s
+50000 trips 244 without a way 1129 s
+55000 trips 268 without a way 1135 s
+60000 trips 288 without a way 1140 s
+65000 trips 296 without a way 1146 s
+70000 trips 356 without a way 1151 s
+72744 trips 633 without a way
+tertiary roads 557450 kept 71164
+pieces 751619 roads 598532
+{"nodes":496348,"bends":2227162,"roads":598532,"blocks":211,"MB":8.77,"names":0.43,"km":{"trunk":186512,"tertiary":109578,"primary":169499,"secondary":216865,"motorway":16253}}
+
+real	22m39.890s
+user	24m2.990s
+sys	0m44.678s
