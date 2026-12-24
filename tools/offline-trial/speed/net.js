@@ -42,11 +42,13 @@ export class Net {
     const den = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let d = -8; d <= 8; d++) { const yy = y + d; if (yy < 0 || yy >= H) continue; const w = Math.round(Math.sqrt(64 - d * d)), a = Math.max(0, x - w), b = Math.min(W, x + w + 1); s += row[yy * (W + 1) + b] - row[yy * (W + 1) + a]; } den[y * W + x] = Math.min(15, Math.round((s / (Math.PI * 4)) * 0.7)); }
     this.den = new Uint8Array(g.E); for (let e = 0; e < g.E; e++) { const v = g.from[e]; this.den[e] = den[Math.floor((g.ny[v] - y0) / cell) * W + Math.floor((g.nx[v] - x0) / cell)]; }
   }
-  /** For "which road is here?": the roads by square of about 270 m. */
+  /** For "which road is here?": the roads by square of 512 units, about 270 m. */
   _squares() {
-    const g = this, m = new Map(), put = (cx, cy, e) => { const k = cx * 262144 + cy; let l = m.get(k); if (!l) m.set(k, (l = [])); if (l[l.length - 1] !== e) l.push(e); };
-    for (let e = 0; e < g.E; e++) { let x = g.nx[g.from[e]], y = g.ny[g.from[e]]; for (let i = g.shape[e]; i <= g.shape[e + 1]; i++) { const px = i < g.shape[e + 1] ? g.px[i] : g.nx[g.to[e]], py = i < g.shape[e + 1] ? g.py[i] : g.ny[g.to[e]]; for (let cx = Math.min(x, px) >> 9; cx <= Math.max(x, px) >> 9; cx++) for (let cy = Math.min(y, py) >> 9; cy <= Math.max(y, py) >> 9; cy++) put(cx, cy, e); x = px; y = py; } }
-    this.squares = m;
+    const g = this; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const see = (X, Y) => { for (let i = 0; i < X.length; i++) { if (X[i] < x0) x0 = X[i]; if (X[i] > x1) x1 = X[i]; if (Y[i] < y0) y0 = Y[i]; if (Y[i] > y1) y1 = Y[i]; } }; see(g.nx, g.ny); see(g.px, g.py);
+    const cx0 = x0 >> 9, cy0 = y0 >> 9, W = (x1 >> 9) - cx0 + 1, H = (y1 >> 9) - cy0 + 1, head = new Int32Array(W * H).fill(-1); let next = new Int32Array(g.E * 2), road = new Int32Array(g.E * 2), n = 0;
+    const last = new Int32Array(W * H).fill(-1), put = (c, e) => { if (last[c] === e) return; last[c] = e; if (n === next.length) { const a = new Int32Array(n * 2), b = new Int32Array(n * 2); a.set(next); b.set(road); next = a; road = b; } next[n] = head[c]; road[n] = e; head[c] = n++; };
+    for (let e = 0; e < g.E; e++) { let x = g.nx[g.from[e]], y = g.ny[g.from[e]]; const end = g.shape[e + 1]; for (let i = g.shape[e]; i <= end; i++) { const px = i < end ? g.px[i] : g.nx[g.to[e]], py = i < end ? g.py[i] : g.ny[g.to[e]], a = (x < px ? x : px) >> 9, b = (x < px ? px : x) >> 9, c = (y < py ? y : py) >> 9, d = (y < py ? py : y) >> 9; for (let cx = a; cx <= b; cx++) for (let cy = c; cy <= d; cy++) put((cy - cy0) * W + cx - cx0, e); x = px; y = py; } }
+    const none = []; this.squares = { get: (k) => { const cx = Math.floor(k / 262144) - cx0, cy = (k % 262144) - cy0; if (cx < 0 || cy < 0 || cx >= W || cy >= H) return none; const l = []; for (let i = head[cy * W + cx]; i >= 0; i = next[i]) l.push(road[i]); return l; }, has: (k) => { const cx = Math.floor(k / 262144) - cx0, cy = (k % 262144) - cy0; return cx >= 0 && cy >= 0 && cx < W && cy < H && head[cy * W + cx] >= 0; } };
   }
   /** The nearest roads to a point: { e, t (0..1 along), d (m), x, y } sorted by distance. */
   near(lon, lat, ok, reach = 400) {

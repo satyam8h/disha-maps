@@ -14,16 +14,19 @@ const TOL = 2.05; // how far off a line a point may be and still count as on it:
 const CELL = 128, COLS = SIZE / CELL + 1;
 const utf8 = new TextDecoder();
 
-/** Growing typed arrays. */
-class Ints { constructor(n = 1024, T = Int32Array) { this.a = new T(n); this.n = 0; this.T = T; }
-  push(v) { if (this.n === this.a.length) { const b = new this.T(this.n * 2); b.set(this.a); this.a = b; } this.a[this.n++] = v; }
-  done() { return this.a.slice(0, this.n); } }
+// Growing typed arrays. Written out once for each kind: a shared one is several times slower, as the engine then has to
+// ask each time which kind it has.
+class Ints { constructor(n = 1024) { this.a = new Int32Array(n); this.n = 0; } push(v) { if (this.n === this.a.length) this.more(); this.a[this.n++] = v; } more() { const b = new Int32Array(this.n * 2); b.set(this.a); this.a = b; } done() { return this.a.slice(0, this.n); } }
+class Floats { constructor(n = 1024) { this.a = new Float32Array(n); this.n = 0; } push(v) { if (this.n === this.a.length) this.more(); this.a[this.n++] = v; } more() { const b = new Float32Array(this.n * 2); b.set(this.a); this.a = b; } done() { return this.a.slice(0, this.n); } }
+class Bytes { constructor(n = 1024) { this.a = new Uint8Array(n); this.n = 0; } push(v) { if (this.n === this.a.length) this.more(); this.a[this.n++] = v; } more() { const b = new Uint8Array(this.n * 2); b.set(this.a); this.a = b; } done() { return this.a.slice(0, this.n); } }
+class Shorts { constructor(n = 1024) { this.a = new Uint16Array(n); this.n = 0; } push(v) { if (this.n === this.a.length) this.more(); this.a[this.n++] = v; } more() { const b = new Uint16Array(this.n * 2); b.set(this.a); this.a = b; } done() { return this.a.slice(0, this.n); } }
+class Signs { constructor(n = 1024) { this.a = new Int8Array(n); this.n = 0; } push(v) { if (this.n === this.a.length) this.more(); this.a[this.n++] = v; } more() { const b = new Int8Array(this.n * 2); b.set(this.a); this.a = b; } done() { return this.a.slice(0, this.n); } }
 
 export class GraphMaker {
   constructor() {
     this.nx = new Ints(4096); this.ny = new Ints(4096);           // junctions, in units of 1/4096 tile
     this.from = new Ints(4096); this.to = new Ints(4096);         // roads between them
-    this.cls = new Ints(4096, Uint8Array); this.flags = new Ints(4096, Uint16Array); this.len = new Ints(4096, Float32Array);
+    this.cls = new Bytes(4096); this.flags = new Shorts(4096); this.len = new Floats(4096);
     this.shape = new Ints(4096); this.px = new Ints(16384); this.py = new Ints(16384); // the bends of each road
     this.edges = new Map();  // open ends at the edges of tiles: "h|v" + position -> [node, along, class, inward...]
     this.stats = { tiles: 0, lines: 0, points: 0, onLine: 0, crossed: 0, joined: 0, loose: 0 };
@@ -59,7 +62,7 @@ export class GraphMaker {
       for (let cy = Math.max(0, y0); cy <= Math.min(COLS - 1, y1); cy++) for (let cx = Math.max(0, x0); cx <= Math.min(COLS - 1, x1); cx++) { const c = cy * COLS + cx; if (cellHead[c] < 0) used.push(c); cellNext.push(cellHead[c]); cellSeg.push(i); cellHead[c] = cellSeg.n - 1; }
     }
     // ---- points that lie on the middle of another line ----
-    const splitHead = new Int32Array(S).fill(-1), splitNext = new Ints(1024), splitT = new Ints(1024, Float32Array), splitV = new Ints(1024);
+    const splitHead = new Int32Array(S).fill(-1), splitNext = new Ints(1024), splitT = new Floats(1024), splitV = new Ints(1024);
     const split = (s, t, v) => { splitNext.push(splitHead[s]); splitT.push(t); splitV.push(v); splitHead[s] = splitT.n - 1; };
     for (let v = 0; v < own; v++) {
       const x = vx.a[v], y = vy.a[v], c = Math.min(COLS - 1, y >> 7) * COLS + Math.min(COLS - 1, x >> 7);
@@ -159,7 +162,7 @@ function pack(g) {
   const E = g.from.length, N = g.nx.length, deg = new Int32Array(N), a1 = new Int32Array(N).fill(-1), a2 = new Int32Array(N).fill(-1);
   for (let e = 0; e < E; e++) for (const v of [g.from[e], g.to[e]]) { deg[v]++; if (a1[v] < 0) a1[v] = e; else a2[v] = e; }
   const through = (v) => { if (deg[v] !== 2 || a1[v] === a2[v] || a2[v] < 0) return false; const a = a1[v], b = a2[v]; if (g.cls[a] !== g.cls[b] || g.flags[a] !== g.flags[b]) return false; return !(g.flags[a] & F.oneway) || (g.to[a] === v) !== (g.to[b] === v); };
-  const done = new Uint8Array(E), num = new Int32Array(N).fill(-1), nx = new Ints(N / 2 + 8), ny = new Ints(N / 2 + 8), from = new Ints(E), to = new Ints(E), cls = new Ints(E, Uint8Array), flags = new Ints(E, Uint16Array), len = new Ints(E, Float32Array), shape = new Ints(E + 1), px = new Ints(g.px.length + 8), py = new Ints(g.px.length + 8);
+  const done = new Uint8Array(E), num = new Int32Array(N).fill(-1), nx = new Ints(N / 2 + 8), ny = new Ints(N / 2 + 8), from = new Ints(E), to = new Ints(E), cls = new Bytes(E), flags = new Shorts(E), len = new Floats(E), shape = new Ints(E + 1), px = new Ints(g.px.length + 8), py = new Ints(g.px.length + 8);
   const no = (v) => { if (num[v] < 0) { num[v] = nx.n; nx.push(g.nx[v]); ny.push(g.ny[v]); } return num[v]; };
   const bends = (e, back) => { const a = g.shape[e], b = e + 1 < E ? g.shape[e + 1] : g.px.length; if (back) for (let i = b - 1; i >= a; i--) { px.push(g.px[i]); py.push(g.py[i]); } else for (let i = a; i < b; i++) { px.push(g.px[i]); py.push(g.py[i]); } };
   for (let e0 = 0; e0 < E; e0++) {
@@ -198,7 +201,7 @@ export function readRoads(b) {
   const keys = [], values = [], feats = []; p = from;
   while (p < end) { const q = varint(); if (q === 18) { const n = varint(); feats.push(p, p + n); p += n; } else if (q === 26) { const l = varint(); keys.push(utf8.decode(b.subarray(p, p + l))); p += l; } else if (q === 34) { const n = varint(), e = p + n; let v = null; while (p < e) { const w = varint(); if (w === 10) { const l = varint(); v = utf8.decode(b.subarray(p, p + l)); p += l; } else if ((w & 7) === 0) { const x = varint(); v = w >> 3 === 6 ? (x % 2 ? -(x + 1) / 2 : x / 2) : x; } else skip(w & 7); } values.push(v); p = e; } else skip(q & 7); }
   const K = Object.fromEntries(keys.map((k, i) => [k, i]));
-  const X = new Ints(4096), Y = new Ints(4096), start = new Ints(512), cls = new Ints(512, Uint8Array), flags = new Ints(512, Uint16Array), level = new Ints(512, Int8Array);
+  const X = new Ints(4096), Y = new Ints(4096), start = new Ints(512), cls = new Bytes(512), flags = new Shorts(512), level = new Signs(512);
   for (let i = 0; i < feats.length; i += 2) {
     p = feats[i]; const e = feats[i + 1]; let type = 0, gs = 0, ge = 0, ts = 0, te = 0;
     while (p < e) { const q = varint(); if (q === 18) { const n = varint(); ts = p; te = p + n; p += n; } else if (q === 24) type = varint(); else if (q === 34) { const n = varint(); gs = p; ge = p + n; p += n; } else skip(q & 7); }

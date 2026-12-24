@@ -75,7 +75,7 @@ jobs:
           NO=no,private,permit,military,emergency,psv,agricultural,forestry,delivery,customers
           osmium tags-filter --no-progress -o x/rules.osm.pbf x/india.osm.pbf w/motor_vehicle=$NO w/motorcar=$NO w/vehicle=$NO w/motorcycle=$NO w/junction=roundabout,circular w/maxspeed r/type=restriction n/barrier
           osmium add-locations-to-ways --no-progress --keep-member-nodes -o x/rules.loc.osm.pbf x/rules.osm.pbf || osmium add-locations-to-ways --no-progress -n -o x/rules.loc.osm.pbf x/rules.osm.pbf
-          osmium cat --no-progress -f opl,add_metadata=false -o x/rules.opl x/rules.loc.osm.pbf; ls -lh x
+          osmium cat --no-progress -f opl,add_metadata=false,locations_on_ways=true -o x/rules.opl x/rules.loc.osm.pbf; ls -lh x
           node --max-old-space-size=12000 tools/offline-trial/rules.mjs india x/rules.opl out 2>&1 | tee -a out/rules.log
       - if: always()
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
