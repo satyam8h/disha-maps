@@ -163,10 +163,11 @@ export class MapView extends Emitter {
     // every frame, which costs time and shows nothing.
     const paint = map.painter?.drawFunctions;
     if (typeof paint?.sky === 'function') paint.sky = () => {};
-    // Zoomed far out in satellite, the planet covers the pictures under it. No need to draw those too.
-    for (const type of ['background', 'raster']) {
+    // Zoomed far out in satellite, the planet covers the pictures under it, and the blue of the sea. No need
+    // to draw those too. (Other fills are Disha's own, and lie on top.)
+    for (const type of ['background', 'raster', 'fill']) {
       const draw = paint?.[type];
-      if (typeof draw === 'function') paint[type] = (...args) => { if (!this.planet?.covers) draw(...args); };
+      if (typeof draw === 'function') paint[type] = (...args) => { if (!this.planet?.covers || (type === 'fill' && !args.some((a) => a?.id === 'water'))) draw(...args); };
     }
 
     map.on('style.load', () => this._onStyleLoad());

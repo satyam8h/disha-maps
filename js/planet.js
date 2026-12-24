@@ -4,8 +4,8 @@
 // edge of the globe is on screen.
 //
 // It looks natural because nothing in it is painted on: every effect is a formula for light, and the
-// colours were matched to photographs of Earth by NASA. Keep it that way: no glowing rings, no coloured
-// band between day and night.
+// colours were matched to photographs of Earth by NASA, then made a little richer (LIFE), which is what the
+// eye likes. Keep it that way: no glowing rings, no coloured band between day and night.
 //
 // It answers the hand: while the globe turns the stars leave short trails, and the light goes along with
 // the ground under your finger before it swings back to its best side. Dhruv Tara, the Pole Star, stands
@@ -52,6 +52,8 @@ const DAWN_MS = 3000, DAWN_ENOUGH = 0.74;
 /** Names step back when the ground runs faster than this under the screen, and return below the second (pixels). */
 const FAST = [20, 7];
 
+/** How much richer the colours of the sunlit ground are than in a photograph. At zero Earth looks dull, at 0.8 painted. */
+const LIFE = 0.36;
 const AIR = 0.0020; // how fast the air thins out: 1.6 times thicker than life, so it shows on a phone
 const SHARP = ['relief', 'day', 'clouds', 'lights'];
 /** On a slow phone Earth is drawn with fewer pixels while the map moves, a step at a time. At rest it is sharp. */
@@ -177,6 +179,8 @@ ${dawn ? `  // the low sun lights up the air next to it, gold close to the groun
    // clouds stand above most of the dust, so only they catch the last warm light
    vec3 Tc=sunAt(mu,.50);c=mix(c,vec3(.80,.805,.81)*mix(.70,1.06,smoothstep(.05,.95,cl))*((Tc*pow(up,.78)*cr+skyl)*mix(.62,1.,smoothstep(-.05,.35,mu))+night*1.25)+Tc*vec3(1.,.66,.48)*.016*exp(-mu*mu/.0070),(1.-exp(-2.6*cl*cl-.55*cl))*uClouds);
    c=film(c*exp(-(TR*.42+OZ*.4+TM)*max(Cv-.5,0.))+air${dawn ? '+glare*.7' : ''});
+   float li=dot(c,vec3(.2126,.7152,.0722)),lit=smoothstep(.06,.24,li)*smoothstep(-.06,.22,mu); // not the night, nor its lamps
+   c=clamp(mix(vec3(li),c,1.+${LIFE.toFixed(2)}*lit),0.,1.)*(1.+.045*lit*(1.-li));
    ground=mix(ground,vec4(c,1.),uEarth);
   }
  }

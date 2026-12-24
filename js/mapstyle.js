@@ -120,6 +120,16 @@ function quietName(layer, sat) {
   if (typeof (layout['text-padding'] ?? 2) === 'number') layout['text-padding'] = near(water ? 22 : 12, layout['text-padding'] ?? 2);
 }
 
+/**
+ * The satellite photos from far away have golden land and a green sea: their colours were partly made from
+ * infrared. This brings them to what the eye likes, and to the planet of the globe view: calmer land (about a
+ * third less yellow) and, in SEA_TINT, a blue sea. Close by the photos are real ones, so it fades out.
+ * The numbers were fitted to the same places on both sides. Greys stay grey: check that before changing one.
+ */
+const PHOTO_COLORS = { 'raster-saturation': -0.28, 'raster-hue-rotate': -3, 'raster-contrast': 0.013, 'raster-brightness-min': 0.017 };
+const photoColors = () => Object.fromEntries(Object.entries(PHOTO_COLORS).map(([k, v]) => [k, ['interpolate', ['linear'], ['zoom'], 8, v, 12.5, +(v * 0.35).toFixed(4)]]));
+const SEA_TINT = { 'fill-color': 'rgb(26,64,150)', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.36, 9.5, 0], 'fill-antialias': false };
+
 function restyleLayer(layer, P, o, sat) {
   const id = layer.id;
   layer.paint = layer.paint || {};
@@ -157,6 +167,7 @@ function restyleLayer(layer, P, o, sat) {
       paint['line-opacity'] = 0.55;
       return;
     }
+    if (id === 'water') { layer.paint = { ...SEA_TINT }; return; }
     return hide();
   }
 
@@ -317,8 +328,8 @@ export function buildStyle(base, options = {}) {
   const satOnly = { visibility: sat ? 'visible' : 'none' };
   const ground = [
     { id: 'disha-sea', type: 'fill', source: 'disha-sea', 'source-layer': 'water', maxzoom: SEA_LOAD_ZOOM, layout: { visibility: sat ? 'none' : 'visible' }, paint: { 'fill-color': P.water, 'fill-antialias': false, 'fill-opacity': ['step', ['zoom'], 1, SEA_MAXZOOM, 0], 'fill-opacity-transition': { duration: 0, delay: 0 } } },
-    { id: 'disha-world', type: 'raster', source: 'disha-world', layout: { ...satOnly }, paint: { 'raster-fade-duration': 0 } },
-    { id: 'disha-imagery', type: 'raster', source: 'disha-imagery', layout: { ...satOnly }, paint: { 'raster-fade-duration': 200 } },
+    { id: 'disha-world', type: 'raster', source: 'disha-world', layout: { ...satOnly }, paint: { 'raster-fade-duration': 0, ...photoColors() } },
+    { id: 'disha-imagery', type: 'raster', source: 'disha-imagery', layout: { ...satOnly }, paint: { 'raster-fade-duration': 200, ...photoColors() } },
   ];
   ground.forEach((l, i) => insertAt(Math.max(1, indexOf('background') + 1) + i, l));
 
