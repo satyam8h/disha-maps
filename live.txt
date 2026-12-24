@@ -1,0 +1,620 @@
+12-24 22:30:18.413 I/am_uid_running(  514): 1000
+12-24 22:30:18.417 I/am_uid_active(  514): 1000
+12-24 22:30:19.003 I/am_uid_running(  514): 10125
+12-24 22:30:24.812 I/stream_devices_changed(  514): [4,0,2]
+12-24 22:30:24.814 I/stream_devices_changed(  514): [6,0,2]
+12-24 22:30:24.814 I/stream_devices_changed(  514): [3,0,2]
+12-24 22:30:24.814 I/stream_devices_changed(  514): [5,0,2]
+12-24 22:30:24.815 I/stream_devices_changed(  514): [2,0,2]
+12-24 22:30:24.815 I/stream_devices_changed(  514): [0,0,2]
+12-24 22:30:25.622 I/am_uid_running(  514): 10118
+12-24 22:30:25.655 I/am_uid_running(  514): 10130
+12-24 22:30:25.737 I/am_proc_start(  514): [0,812,10118,com.android.systemui,service,{com.android.systemui/com.android.systemui.wallpapers.ImageWallpaper}]
+12-24 22:30:25.777 I/am_proc_start(  514): [0,814,10130,com.android.permissioncontroller,service,{com.android.permissioncontroller/com.android.permissioncontroller.permission.service.PermissionControllerServiceImpl}]
+12-24 22:30:25.857 I/am_proc_bound(  514): [0,812,com.android.systemui]
+12-24 22:30:25.889 I/am_uid_active(  514): 10118
+12-24 22:30:25.910 I/am_proc_bound(  514): [0,814,com.android.permissioncontroller]
+12-24 22:30:25.913 I/am_uid_active(  514): 10130
+12-24 22:30:26.819 I/am_uid_running(  514): 1037
+12-24 22:30:26.991 I/am_proc_start(  514): [0,925,1037,WebViewLoader-x86_64,,]
+12-24 22:30:27.047 I/am_proc_bound(  514): [0,925,WebViewLoader-x86_64]
+12-24 22:30:27.049 I/am_uid_active(  514): 1037
+12-24 22:30:27.541 I/am_proc_died(  514): [0,925,WebViewLoader-x86_64,-700,0]
+12-24 22:30:27.542 I/am_uid_stopped(  514): 1037
+12-24 22:30:27.543 I/am_low_memory(  514): 3
+12-24 22:30:27.618 I/am_uid_running(  514): 1073
+12-24 22:30:27.696 I/am_proc_start(  514): [0,971,1073,com.android.networkstack.process,service,{com.android.networkstack/com.android.server.NetworkStackService}]
+12-24 22:30:27.747 I/am_proc_bound(  514): [0,971,com.android.networkstack.process]
+12-24 22:30:27.749 I/am_uid_active(  514): 1073
+12-24 22:30:27.839 I/sysui_multi_action(  514): [757,1243,758,4,806,org.chromium.webview_shell,1241,android.permission.ACCESS_FINE_LOCATION]
+12-24 22:30:27.848 I/am_uid_running(  514): 1002
+12-24 22:30:27.869 I/am_proc_start(  514): [0,993,1002,com.android.bluetooth,service,{com.android.bluetooth/com.android.bluetooth.btservice.AdapterService}]
+12-24 22:30:27.872 I/am_uid_running(  514): 1068
+12-24 22:30:27.872 I/am_uid_running(  514): 1001
+12-24 22:30:27.877 I/am_wtf  (  514): [0,971,com.android.networkstack.process,680050253,SystemServiceRegistry,No service published for: ethernet]
+12-24 22:30:28.007 I/am_proc_start(  514): [0,1001,1068,com.android.se,added application,com.android.se]
+12-24 22:30:28.013 I/am_proc_bound(  514): [0,993,com.android.bluetooth]
+12-24 22:30:28.016 I/am_uid_active(  514): 1002
+12-24 22:30:28.019 I/am_proc_bound(  514): [0,1001,com.android.se]
+12-24 22:30:28.021 I/am_uid_active(  514): 1068
+12-24 22:30:28.035 I/am_proc_start(  514): [0,1019,1001,com.android.phone,added application,com.android.phone]
+12-24 22:30:28.065 I/am_proc_start(  514): [0,1025,1000,com.android.settings,top-activity,{com.android.settings/com.android.settings.FallbackHome}]
+12-24 22:30:28.113 I/am_proc_bound(  514): [0,1019,com.android.phone]
+12-24 22:30:28.115 I/am_uid_active(  514): 1001
+12-24 22:30:28.121 I/am_proc_bound(  514): [0,1025,com.android.settings]
+12-24 22:30:28.320 I/am_uid_running(  514): 10112
+12-24 22:30:28.374 I/am_proc_start(  514): [0,1064,10112,com.android.launcher3,service,{com.android.launcher3/com.android.quickstep.TouchInteractionService}]
+12-24 22:30:28.439 I/am_proc_bound(  514): [0,1064,com.android.launcher3]
+12-24 22:30:28.576 I/am_uid_active(  514): 10112
+12-24 22:30:30.947 I/am_uid_running(  514): 10127
+12-24 22:30:31.214 I/am_proc_start(  514): [0,1198,10127,com.android.cellbroadcastreceiver.module,broadcast,{com.android.cellbroadcastreceiver.module/com.android.cellbroadcastreceiver.CellBroadcastReceiver}]
+12-24 22:30:31.389 I/am_proc_bound(  514): [0,1198,com.android.cellbroadcastreceiver.module]
+12-24 22:30:32.288 I/am_uid_running(  514): 10064
+12-24 22:30:32.358 I/am_proc_start(  514): [0,1270,10064,com.android.cellbroadcastreceiver,content provider,{com.android.cellbroadcastreceiver/com.android.cellbroadcastreceiver.LegacyCellBroadcastContentProvider}]
+12-24 22:30:32.449 I/am_proc_bound(  514): [0,1270,com.android.cellbroadcastreceiver]
+12-24 22:30:33.101 I/am_wtf  (  514): [0,971,com.android.networkstack.process,680050253,SystemServiceRegistry,No service published for: ethernet]
+12-24 22:30:33.237 I/am_wtf  (  514): [0,971,com.android.networkstack.process,680050253,SystemServiceRegistry,No service published for: ethernet]
+12-24 22:30:34.031 I/am_wtf  (  514): [0,971,com.android.networkstack.process,680050253,SystemServiceRegistry,No service published for: ethernet]
+12-24 22:30:34.807 I/am_uid_running(  514): 10109
+12-24 22:30:34.892 I/am_uid_running(  514): 10111
+12-24 22:30:34.936 I/am_user_state_changed(  514): [0,1]
+12-24 22:30:35.021 I/am_proc_start(  514): [0,1399,10109,com.android.inputmethod.latin,service,{com.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME}]
+12-24 22:30:35.076 I/am_proc_start(  514): [0,1401,10111,com.android.carrierconfig,service,{com.android.carrierconfig/com.android.carrierconfig.DefaultCarrierConfigService}]
+12-24 22:30:35.349 I/am_proc_start(  514): [0,1412,10125,android.ext.services,on-hold,]
+12-24 22:30:35.768 I/am_proc_bound(  514): [0,1401,com.android.carrierconfig]
+12-24 22:30:35.774 I/am_uid_active(  514): 10111
+12-24 22:30:35.793 I/am_user_state_changed(  514): [0,2]
+12-24 22:30:35.864 I/am_proc_bound(  514): [0,1412,android.ext.services]
+12-24 22:30:35.865 I/am_uid_active(  514): 10125
+12-24 22:30:35.867 I/am_proc_bound(  514): [0,1399,com.android.inputmethod.latin]
+12-24 22:30:35.868 I/am_uid_active(  514): 10109
+12-24 22:30:36.078 I/am_uid_running(  514): 10126
+12-24 22:30:36.241 I/am_proc_start(  514): [0,1463,10126,com.android.providers.media.module,service,{com.android.providers.media.module/com.android.providers.media.fuse.ExternalStorageServiceImpl}]
+12-24 22:30:36.457 I/am_user_state_changed(  514): [0,3]
+12-24 22:30:36.976 I/am_proc_bound(  514): [0,1463,com.android.providers.media.module]
+12-24 22:30:37.044 I/am_uid_active(  514): 10126
+12-24 22:30:37.624 I/dvm_lock_sample(  514): [system_server,0,main,544,ActivityManagerService.java,5662,int com.android.server.am.ActivityManagerService.getUidState(int),OomAdjuster.java,609,boolean com.android.server.am.OomAdjuster.updateOomAdjLocked(com.android.server.am.ProcessRecord, int),100]
+12-24 22:30:37.628 I/dvm_lock_sample(  514): [system_server,1,binder:514_A,545,ActivityManagerService.java,7627,boolean com.android.server.am.ActivityManagerService.isUidActive(int, java.lang.String),OomAdjuster.java,609,boolean com.android.server.am.OomAdjuster.updateOomAdjLocked(com.android.server.am.ProcessRecord, int),100]
+12-24 22:30:37.628 I/dvm_lock_sample(  514): [system_server,1,NetworkPolicy.uid,543,ActivityManagerService.java,17733,void com.android.server.am.ActivityManagerService$LocalService.notifyNetworkPolicyRulesUpdated(int, long),OomAdjuster.java,609,boolean com.android.server.am.OomAdjuster.updateOomAdjLocked(com.android.server.am.ProcessRecord, int),100]
+12-24 22:30:37.637 I/am_uid_running(  514): 10057
+12-24 22:30:37.668 I/am_proc_start(  514): [0,1507,1000,com.android.emulator.multidisplay,added application,com.android.emulator.multidisplay]
+12-24 22:30:38.340 I/am_pre_boot(  514): [0,com.android.documentsui]
+12-24 22:30:38.746 I/am_uid_running(  514): 10075
+12-24 22:30:38.904 I/am_wtf  (  514): [0,971,com.android.networkstack.process,680050253,SystemServiceRegistry,No service published for: ethernet]
+12-24 22:30:38.910 I/am_proc_bound(  514): [0,1507,com.android.emulator.multidisplay]
+12-24 22:30:38.928 I/am_uid_running(  514): 10110
+12-24 22:30:38.929 I/am_proc_start(  514): [0,1545,10057,android.process.acore,content provider,{com.android.providers.contacts/com.android.providers.contacts.ContactsProvider2}]
+12-24 22:30:38.945 I/am_uid_running(  514): 10101
+12-24 22:30:38.948 I/am_proc_bound(  514): [0,1545,android.process.acore]
+12-24 22:30:38.967 I/am_uid_active(  514): 10057
+12-24 22:30:38.996 I/am_proc_start(  514): [0,1570,10075,com.android.documentsui,broadcast,{com.android.documentsui/com.android.documentsui.PreBootReceiver}]
+12-24 22:30:39.040 I/am_proc_bound(  514): [0,1570,com.android.documentsui]
+12-24 22:30:39.044 I/am_uid_active(  514): 10075
+12-24 22:30:39.114 I/am_proc_start(  514): [0,1590,10110,com.android.sdksetup,top-activity,{com.android.sdksetup/com.android.sdksetup.DefaultActivity}]
+12-24 22:30:39.515 I/am_proc_start(  514): [0,1595,10101,com.android.music,service,{com.android.music/com.android.music.MediaPlaybackService}]
+12-24 22:30:40.058 I/am_proc_bound(  514): [0,1595,com.android.music]
+12-24 22:30:40.067 I/am_uid_active(  514): 10101
+12-24 22:30:40.190 I/am_proc_bound(  514): [0,1590,com.android.sdksetup]
+12-24 22:30:40.200 I/am_uid_active(  514): 10110
+12-24 22:30:40.290 I/dvm_lock_sample(  514): [system_server,0,backup-0,203,ActivityManagerService.java,5964,boolean com.android.server.am.ActivityManagerService.isAppStartModeDisabled(int, java.lang.String),OomAdjuster.java,609,boolean com.android.server.am.OomAdjuster.updateOomAdjLocked(com.android.server.am.ProcessRecord, int),40]
+12-24 22:30:40.423 I/am_pre_boot(  514): [0,com.android.managedprovisioning]
+12-24 22:30:40.424 I/am_uid_running(  514): 10069
+12-24 22:30:40.827 I/am_proc_start(  514): [0,1651,10069,com.android.managedprovisioning,broadcast,{com.android.managedprovisioning/com.android.managedprovisioning.ota.PreBootListener}]
+12-24 22:30:40.917 I/am_proc_bound(  514): [0,1651,com.android.managedprovisioning]
+12-24 22:30:40.920 I/am_uid_active(  514): 10069
+12-24 22:30:41.161 I/am_uid_running(  514): 10079
+12-24 22:30:41.234 I/am_proc_start(  514): [0,1689,10079,com.android.printspooler,service,{com.android.printspooler/com.android.printspooler.model.PrintSpoolerService}]
+12-24 22:30:41.409 I/am_pre_boot(  514): [0,com.android.providers.calendar]
+12-24 22:30:41.421 I/am_uid_running(  514): 10062
+12-24 22:30:41.850 I/am_proc_start(  514): [0,1700,10062,com.android.providers.calendar,broadcast,{com.android.providers.calendar/com.android.providers.calendar.CalendarUpgradeReceiver}]
+12-24 22:30:41.873 I/am_proc_bound(  514): [0,1700,com.android.providers.calendar]
+12-24 22:30:42.142 I/am_uid_active(  514): 10062
+12-24 22:30:42.143 I/dvm_lock_sample(  514): [system_server,1,NetworkPolicy.uid,15,ActivityManagerService.java,17733,void com.android.server.am.ActivityManagerService$LocalService.notifyNetworkPolicyRulesUpdated(int, long),OomAdjuster.java,920,void com.android.server.am.OomAdjuster.performUpdateOomAdjPendingTargetsLocked(int),3]
+12-24 22:30:42.150 I/am_proc_bound(  514): [0,1689,com.android.printspooler]
+12-24 22:30:42.151 I/am_uid_active(  514): 10079
+12-24 22:30:42.152 I/am_proc_start(  514): [0,1716,1000,com.android.localtransport,service,{com.android.localtransport/com.android.localtransport.LocalTransportService}]
+12-24 22:30:42.154 I/am_proc_bound(  514): [0,1716,com.android.localtransport]
+12-24 22:30:42.175 I/am_uid_running(  514): 10065
+12-24 22:30:42.202 I/am_proc_start(  514): [0,1735,10065,android.process.media,content provider,{com.android.mtp/com.android.mtp.MtpDocumentsProvider}]
+12-24 22:30:42.291 I/am_proc_bound(  514): [0,1735,android.process.media]
+12-24 22:30:42.309 I/am_pre_boot(  514): [0,com.android.providers.contacts]
+12-24 22:30:42.595 I/am_uid_active(  514): 10065
+12-24 22:30:43.542 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:30:44.418 I/init    (    0): Service 'apexd' (pid 201) exited with status 0 oneshot service took 41.216999 seconds in background
+12-24 22:30:44.357 I/am_wtf  (  514): [0,971,com.android.networkstack.process,680050253,SystemServiceRegistry,No service published for: ethernet]
+12-24 22:30:44.470 W/ContentProviderHelper(  514): Slow operation: 92ms so far, now at getContentProviderImpl: after updateOomAdj
+12-24 22:30:44.564 I/auditd  (  514): type=1400 audit(0.0:13): avc:  denied  { getopt } for  comm="binder:514_2" scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:44.564 W/binder:514_2(  514): type=1400 audit(0.0:13): avc:  denied  { getopt } for  scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:44.572 I/auditd  (  514): type=1400 audit(0.0:14): avc:  denied  { getopt } for  comm="binder:514_2" scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:44.572 W/binder:514_2(  514): type=1400 audit(0.0:14): avc:  denied  { getopt } for  scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:44.572 I/auditd  (  514): type=1400 audit(0.0:15): avc:  denied  { getopt } for  comm="binder:514_2" scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:44.572 W/binder:514_2(  514): type=1400 audit(0.0:15): avc:  denied  { getopt } for  scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:44.731 I/am_proc_start(  514): [0,1823,1000,com.android.keychain,service,{com.android.keychain/com.android.keychain.KeyChainService}]
+12-24 22:30:44.835 I/am_uid_running(  514): 10094
+12-24 22:30:44.921 I/am_proc_bound(  514): [0,1823,com.android.keychain]
+12-24 22:30:44.947 I/am_proc_start(  514): [0,1839,10094,com.android.imsserviceentitlement,broadcast,{com.android.imsserviceentitlement/com.android.imsserviceentitlement.ImsEntitlementReceiver}]
+12-24 22:30:45.033 I/am_uid_running(  514): 10070
+12-24 22:30:45.056 I/auditd  (  514): type=1400 audit(0.0:16): avc:  denied  { getopt } for  comm="binder:514_5" scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:45.056 W/binder:514_5(  514): type=1400 audit(0.0:16): avc:  denied  { getopt } for  scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:45.236 I/am_proc_bound(  514): [0,1839,com.android.imsserviceentitlement]
+12-24 22:30:45.253 I/am_pre_boot(  514): [0,com.android.providers.media.module]
+12-24 22:30:45.264 I/am_proc_start(  514): [0,1861,10070,com.android.externalstorage,content provider,{com.android.externalstorage/com.android.externalstorage.ExternalStorageProvider}]
+12-24 22:30:45.267 I/am_uid_running(  514): 10107
+12-24 22:30:45.486 I/am_proc_start(  514): [0,1863,10107,com.android.quicksearchbox,broadcast,{com.android.quicksearchbox/com.android.quicksearchbox.SearchWidgetProvider}]
+12-24 22:30:45.656 I/Launcher.IconCache( 1064): Database bulk icon loading failed, using fallback bulk icon loading for: ComponentInfo{org.chromium.webview_shell/org.chromium.webview_shell.WebViewBrowserActivity}
+12-24 22:30:45.725 I/am_proc_bound(  514): [0,1863,com.android.quicksearchbox]
+12-24 22:30:45.843 I/am_proc_bound(  514): [0,1861,com.android.externalstorage]
+12-24 22:30:46.345 I/am_uid_running(  514): 10108
+12-24 22:30:47.003 I/am_pre_boot(  514): [0,com.android.settings]
+12-24 22:30:47.170 I/Launcher.IconCache( 1064): Database bulk icon loading failed, using fallback bulk icon loading for: ComponentInfo{org.chromium.webview_shell/org.chromium.webview_shell.WebViewBrowserActivity}
+12-24 22:30:47.212 I/am_proc_start(  514): [0,1929,10108,com.android.messaging,broadcast,{com.android.messaging/com.android.messaging.receiver.DefaultSmsSubscriptionChangeReceiver}]
+12-24 22:30:47.286 W/ziparchive( 1928): Unable to open '/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/base.dm': No such file or directory
+12-24 22:30:47.287 W/ziparchive( 1928): Unable to open '/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/base.dm': No such file or directory
+12-24 22:30:47.298 I/Launcher.IconCache( 1064): Database bulk icon loading failed, using fallback bulk icon loading for: ComponentInfo{app.disha.maps.test/app.disha.maps.MainActivity}
+12-24 22:30:47.308 I/artd    ( 1928): Running dex2oat: /apex/com.android.art/bin/art_exec --drop-capabilities --set-task-profile=Dex2OatBootComplete --set-priority=background --keep-fds=7:8:9:10 -- /apex/com.android.art/bin/dex2oat64 --zip-fd=7 --zip-location=/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/base.apk --oat-fd=8 --oat-location=/data/app/~~8ANf_NyrXix
+12-24 22:30:47.308 I/artd    ( 1928): Opened FDs: 7:/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/base.apk 8:/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/oat/x86_64/base.odex.sdwwqX.tmp 9:/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/oat/x86_64/base.vdex.o4xakB.tmp 10:/data/app/~~8ANf_NyrXi
+12-24 22:30:47.353 I/am_pss  (  514): [814,10130,com.android.permissioncontroller,21543936,16744448,0,121933824,0,6,8]
+12-24 22:30:47.389 W/dex2oat64( 1942): /apex/com.android.art/bin/dex2oat64 --zip-fd=7 --zip-location=/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/base.apk --oat-fd=8 --oat-location=/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/oat/x86_64/base.odex --output-vdex-fd=9 --swap-fd=10 --class-loader-context=PCL[] --classpath-dir=/d
+12-24 22:30:47.390 I/dex2oat64( 1942): /apex/com.android.art/bin/dex2oat64 --output-vdex-fd=9 --class-loader-context=PCL[] --classpath-dir=/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ== --compiler-filter=verify --compilation-reason=install --compact-dex-level=none --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --comm
+12-24 22:30:47.467 I/am_proc_bound(  514): [0,1929,com.android.messaging]
+12-24 22:30:47.580 I/am_uid_running(  514): 10092
+12-24 22:30:47.812 I/am_proc_start(  514): [0,1954,10092,com.android.traceur,broadcast,{com.android.traceur/com.android.traceur.Receiver}]
+12-24 22:30:48.220 I/ArtService(  514): Dexopt result: [packageName = app.disha.maps.test] DexContainerFileDexoptResult{dexContainerFile=/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/base.apk, primaryAbi=true, abi=x86_64, actualCompilerFilter=verify, status=PERFORMED, dex2oatWallTimeMillis=906, dex2oatCpuTimeMillis=300, sizeBytes=63244, sizeBeforeBytes=0}
+12-24 22:30:48.229 V/BackupManagerService(  514): [UserID:0] restoreAtInstall pkg=app.disha.maps.test token=1 restoreSet=0
+12-24 22:30:48.340 I/auditd  (  514): type=1400 audit(0.0:17): avc:  denied  { getopt } for  comm="binder:514_5" scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:48.340 W/binder:514_5(  514): type=1400 audit(0.0:17): avc:  denied  { getopt } for  scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:48.344 I/auditd  (  514): type=1400 audit(0.0:18): avc:  denied  { getopt } for  comm="binder:514_5" scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:48.344 W/binder:514_5(  514): type=1400 audit(0.0:18): avc:  denied  { getopt } for  scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:48.424 I/auditd  (  514): type=1400 audit(0.0:19): avc:  denied  { getopt } for  comm="binder:514_5" scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:48.424 W/binder:514_5(  514): type=1400 audit(0.0:19): avc:  denied  { getopt } for  scontext=u:r:system_server:s0 tcontext=u:r:shell:s0 tclass=unix_stream_socket permissive=0
+12-24 22:30:48.435 I/am_proc_bound(  514): [0,1954,com.android.traceur]
+12-24 22:30:48.486 I/am_uid_active(  514): 10092
+12-24 22:30:48.554 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:30:48.587 I/notification_cancel_all(  514): [1000,514,app.disha.maps.test,0,0,0,5,NULL]
+12-24 22:30:48.687 I/sysui_multi_action(  514): [757,1243,758,4,806,app.disha.maps.test,1241,android.permission.POST_NOTIFICATIONS]
+12-24 22:30:48.688 I/SdkSandboxManager(  514): No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10141, mPackageName='app.disha.maps.test, mAppProcessToken='null'}
+12-24 22:30:48.707 I/SafetyLabelChangedBroadcastReceiver(  814): received broadcast packageName: app.disha.maps.test, current user: UserHandle{0}, packageChangeEvent: NEW_INSTALL, intent user: UserHandle{0}
+12-24 22:30:48.799 W/OverlayManager(  514): service 'idmap' died
+12-24 22:30:49.288 I/am_uid_running(  514): 10066
+12-24 22:30:49.306 I/am_proc_start(  514): [0,2017,10066,com.android.packageinstaller,broadcast,{com.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver}]
+12-24 22:30:50.059 D/CarrierSvcBindHelper( 1019): onPackageAdded: app.disha.maps.test
+12-24 22:30:50.202 I/wm_create_activity(  514): [0,125650880,8,app.disha.maps.test/app.disha.maps.MainActivity,NULL,NULL,NULL,268435456]
+12-24 22:30:50.206 V/SplashScreenExceptionList(  514): SplashScreen checking exception for package app.disha.maps.test (target sdk:34) -> false
+12-24 22:30:50.210 I/ActivityTaskManager(  514): START u0 {flg=0x10000000 cmp=app.disha.maps.test/app.disha.maps.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=0
+12-24 22:30:50.216 I/am_uid_running(  514): 10141
+12-24 22:30:50.349 D/ImsResolver( 1019): maybeAddedImsService, packageName: app.disha.maps.test
+12-24 22:30:50.384 I/am_proc_start(  514): [0,2045,10141,app.disha.maps.test,next-top-activity,{app.disha.maps.test/app.disha.maps.MainActivity}]
+12-24 22:30:50.384 I/ActivityManager(  514): Start proc 2045:app.disha.maps.test/u0a141 for next-top-activity {app.disha.maps.test/app.disha.maps.MainActivity}
+12-24 22:30:50.414 V/WindowManagerShell(  812): Transition requested: android.os.BinderProxy@1a8628e TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.disha.maps.test/app.disha.maps.MainActivity } baseActivity=ComponentInfo{app.disha.maps.test/app.disha.maps.MainActivity} topActivity=ComponentInfo{app
+12-24 22:30:50.689 D/CoreBackPreview(  514): Window{6ec0ab9 u0 Splash Screen app.disha.maps.test}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@1c98ac, mPriority=0, mIsAnimationCallback=false}
+12-24 22:30:50.787 I/am_proc_bound(  514): [0,2017,com.android.packageinstaller]
+12-24 22:30:51.111 I/disha.maps.test( 2045): Using CollectorTypeCC GC.
+12-24 22:30:51.112 W/disha.maps.test( 2045): Unexpected CPU variant for x86: x86_64.
+12-24 22:30:51.112 W/disha.maps.test( 2045): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-24 22:30:51.119 E/disha.maps.test( 2045): Not starting debugger since process cannot load the jdwp agent.
+12-24 22:30:51.151 I/am_proc_bound(  514): [0,2045,app.disha.maps.test]
+12-24 22:30:51.162 I/wm_restart_activity(  514): [0,125650880,8,app.disha.maps.test/app.disha.maps.MainActivity]
+12-24 22:30:51.171 I/wm_set_resumed_activity(  514): [0,app.disha.maps.test/app.disha.maps.MainActivity,minimalResumeActivityLocked - onActivityStateChanged]
+12-24 22:30:51.175 I/am_uid_active(  514): 10141
+12-24 22:30:51.863 D/CarrierSvcBindHelper( 1019): onPackageModified: app.disha.maps.test
+12-24 22:30:51.891 D/ImsResolver( 1019): maybeAddedImsService, packageName: app.disha.maps.test
+12-24 22:30:51.898 D/nativeloader( 2045): Configuring clns-6 for other apk /data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.disha.maps.test
+12-24 22:30:52.002 I/am_freeze(  514): [1595,com.android.music]
+12-24 22:30:52.035 V/GraphicsEnvironment( 2045): ANGLE GameManagerService for app.disha.maps.test: false
+12-24 22:30:52.035 V/GraphicsEnvironment( 2045): app.disha.maps.test is not listed in per-application setting
+12-24 22:30:52.065 V/WindowManager(  514): Sent Transition #7 createdAt=12-24 22:30:49.803 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.disha.maps.test/app.disha.maps.MainActivity } baseActivity=ComponentInfo{app.disha.maps.test/app.disha.maps.MainActivity} topActivity=ComponentInfo{a
+12-24 22:30:52.077 V/WindowManager(  514):     info={id=7 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{9deddb1 Task{3a5d7ab #8 type=standard A=10141:app.disha.maps.test}}} m=OPEN f=NONE leash=Surface(name=Task=8)/@0x5f4f3ca sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{da37e17 Task{6713bdd #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=
+12-24 22:30:52.476 I/am_wtf  (  514): [0,971,com.android.networkstack.process,680050253,SystemServiceRegistry,No service published for: ethernet]
+12-24 22:30:52.707 I/am_compact(  514): [1595,com.android.music,ANON,91696,42032,48944,0,-2008,0,-2008,2008,703,SOME,0,975,19,4,-1144]
+12-24 22:30:52.717 I/cr_WVCFactoryProvider( 2045): Loaded version=113.0.5672.136 minSdkVersion=1 isBundle=false multiprocess=true packageId=2
+12-24 22:30:52.860 I/cr_VariationsUtils( 2045): Failed reading seed file "/data/user/0/app.disha.maps.test/app_webview/variations_seed_new"
+12-24 22:30:52.861 I/cr_VariationsUtils( 2045): Failed reading seed file "/data/user/0/app.disha.maps.test/app_webview/variations_seed"
+12-24 22:30:52.861 I/cr_VariationsUtils( 2045): Requesting new seed from IVariationsSeedServer
+12-24 22:30:52.866 I/am_uid_running(  514): 10103
+12-24 22:30:52.887 I/cr_LibraryLoader( 2045): Successfully loaded native library
+12-24 22:30:52.893 I/cr_CachingUmaRecorder( 2045): Flushed 8 samples from 8 histograms.
+12-24 22:30:52.936 I/am_uid_running(  514): 99000
+12-24 22:30:53.318 I/am_freeze(  514): [1401,com.android.carrierconfig]
+12-24 22:30:53.335 W/chromium( 2045): [WARNING:dns_config_service_android.cc(115)] Failed to read DnsConfig.
+12-24 22:30:53.355 I/am_proc_start(  514): [0,2116,10103,com.android.webview:webview_service,service,{com.android.webview/org.chromium.android_webview.services.VariationsSeedServer}]
+12-24 22:30:53.355 I/ActivityManager(  514): Start proc 2116:com.android.webview:webview_service/u0a103 for service {com.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-24 22:30:53.526 I/am_compact(  514): [1401,com.android.carrierconfig,ANON,91984,42276,48980,0,-1968,0,-1968,1968,208,SOME,0,965,19,1148,-696]
+12-24 22:30:53.573 I/am_proc_start(  514): [0,2136,99000,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,,{app.disha.maps.test/org.chromium.content.app.SandboxedProcessService0:0}]
+12-24 22:30:53.573 I/ActivityManager(  514): Start proc 2136:com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {app.disha.maps.test/org.chromium.content.app.SandboxedProcessService0:0}
+12-24 22:30:53.599 I/am_proc_bound(  514): [0,2116,com.android.webview:webview_service]
+12-24 22:30:53.649 I/am_uid_active(  514): 10103
+12-24 22:30:53.661 W/cr_media( 2045): BLUETOOTH_CONNECT permission is missing.
+12-24 22:30:53.664 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:30:53.665 I/am_proc_bound(  514): [0,2136,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0]
+12-24 22:30:53.666 I/am_uid_active(  514): 99000
+12-24 22:30:53.679 W/cr_media( 2045): registerBluetoothIntentsIfNeeded: Requires BLUETOOTH permission
+12-24 22:30:53.684 I/wm_on_create_called( 2045): [125650880,app.disha.maps.MainActivity,performCreate,1499]
+12-24 22:30:53.685 I/wm_on_start_called( 2045): [125650880,app.disha.maps.MainActivity,handleStartActivity,0]
+12-24 22:30:53.691 I/wm_on_resume_called( 2045): [125650880,app.disha.maps.MainActivity,RESUME_ACTIVITY,0]
+12-24 22:30:53.695 I/cr_WebViewApkApp( 2136): Launched version=113.0.5672.136 minSdkVersion=1 isBundle=false processName=com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-24 22:30:53.854 I/am_uid_running(  514): 10136
+12-24 22:30:54.017 I/wm_on_top_resumed_gained_called( 2045): [125650880,app.disha.maps.MainActivity,topStateChangedWhenResumed]
+12-24 22:30:54.029 I/cr_ChildProcessService( 2136): Creating new ChildProcessService pid=2136
+12-24 22:30:54.052 D/CoreBackPreview(  514): Window{8881a88 u0 app.disha.maps.test/app.disha.maps.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@6ebcbe2, mPriority=0, mIsAnimationCallback=false}
+12-24 22:30:54.065 I/input_focus(  514): [Focus request 8881a88 app.disha.maps.test/app.disha.maps.MainActivity,reason=UpdateInputWindows]
+12-24 22:30:54.119 I/am_proc_start(  514): [0,2169,10136,com.android.devicelockcontroller,broadcast,{com.android.devicelockcontroller/com.android.devicelockcontroller.receivers.LockedBootCompletedReceiver}]
+12-24 22:30:54.158 I/cr_LibraryLoader( 2136): Successfully loaded native library
+12-24 22:30:54.477 I/cr_CachingUmaRecorder( 2136): Flushed 2 samples from 2 histograms.
+12-24 22:30:54.872 W/chromium( 2045): [WARNING:display_webview.cc(32)] WebView overlays are enabled!
+12-24 22:30:54.590 I/am_proc_bound(  514): [0,2169,com.android.devicelockcontroller]
+12-24 22:30:55.381 I/cr_WebViewApkApp( 2116): Launched version=113.0.5672.136 minSdkVersion=1 isBundle=false processName=com.android.webview:webview_service
+12-24 22:30:55.549 I/input_focus(  514): [Focus entering 8881a88 app.disha.maps.test/app.disha.maps.MainActivity (server),reason=Window became focusable. Previous reason: NOT_VISIBLE]
+12-24 22:30:55.564 I/am_pss  (  514): [514,1000,system,219458560,190095360,0,388091904,0,0,49]
+12-24 22:30:55.600 W/InputManager-JNI(  514): Input channel object '6ec0ab9 Splash Screen app.disha.maps.test (client)' was disposed without first being removed with the input manager!
+12-24 22:30:55.603 I/ImeTracker(  514): app.disha.maps.test:17aefa01: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-24 22:30:55.603 I/ImeTracker(  514): app.disha.maps.test:17aefa01: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 22:30:55.611 D/CoreBackPreview(  514): Window{6ec0ab9 u0 Splash Screen app.disha.maps.test EXITING}: Setting back callback null
+12-24 22:30:55.938 I/am_uid_active(  514): 10136
+12-24 22:30:55.959 I/am_uid_running(  514): 10102
+12-24 22:30:56.468 I/am_freeze(  514): [1270,com.android.cellbroadcastreceiver]
+12-24 22:30:56.472 I/am_freeze(  514): [1689,com.android.printspooler]
+12-24 22:30:56.487 I/am_proc_start(  514): [0,2210,10102,com.android.calendar,broadcast,{com.android.calendar/com.android.calendar.UpgradeReceiver}]
+12-24 22:30:56.496 I/am_freeze(  514): [1839,com.android.imsserviceentitlement]
+12-24 22:30:56.506 I/am_freeze(  514): [1590,com.android.sdksetup]
+12-24 22:30:56.534 I/am_pss  (  514): [1412,10125,android.ext.services,10997760,5804032,0,113483776,0,5,7]
+12-24 22:30:56.540 I/am_pss  (  514): [1399,10109,com.android.inputmethod.latin,15666176,11051008,0,125419520,0,7,4]
+12-24 22:30:56.567 I/am_pss  (  514): [812,10118,com.android.systemui,84203520,69488640,0,226054144,0,0,12]
+12-24 22:30:56.737 I/am_compact(  514): [1270,com.android.cellbroadcastreceiver,ANON,94224,44624,48880,0,-2200,0,-2200,2200,229,SOME,0,955,19,1844,-724]
+12-24 22:30:56.785 I/sysui_multi_action(  514): [319,2283,321,2277,322,5748,325,57,757,761,758,7,759,1,806,app.disha.maps.test,871,app.disha.maps.MainActivity,904,com.android.shell,905,0,945,1389,1320,4,1321,4]
+12-24 22:30:56.787 I/wm_activity_launch_time(  514): [0,125650880,app.disha.maps.test/app.disha.maps.MainActivity,5748]
+12-24 22:30:56.787 I/ActivityTaskManager(  514): Displayed app.disha.maps.test/app.disha.maps.MainActivity for user 0: +5s748ms
+12-24 22:30:57.221 I/am_proc_bound(  514): [0,2210,com.android.calendar]
+12-24 22:30:57.226 I/cr_VariationsUtils( 2116): Scheduling seed download job
+12-24 22:30:57.656 I/am_compact(  514): [1689,com.android.printspooler,ANON,91240,41588,48932,0,-2036,0,-2036,2036,919,SOME,0,945,19,2568,-680]
+12-24 22:30:57.955 I/am_compact(  514): [1839,com.android.imsserviceentitlement,ANON,92452,42676,49056,0,-2068,0,-2068,2068,281,SOME,0,955,19,3248,-708]
+12-24 22:30:58.052 I/am_uid_active(  514): 10102
+12-24 22:30:58.173 I/am_uid_running(  514): 10106
+12-24 22:30:58.596 I/am_compact(  514): [1590,com.android.sdksetup,ANON,109380,58508,50116,0,-3088,0,-3088,3088,640,SOME,0,935,19,3956,-1000]
+12-24 22:30:58.797 I/init    (    0): Service 'artd' (pid 1928) exited with status 0 oneshot service took 11.648000 seconds in background
+12-24 22:30:59.100 I/am_freeze(  514): [1863,com.android.quicksearchbox]
+12-24 22:30:59.156 I/keystore2(  155): system/security/keystore2/src/watchdog.rs:319 - Watchdog thread idle -> terminating. Have a great day.
+12-24 22:30:59.491 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:30:59.536 I/am_uid_active(  514): 10127
+12-24 22:30:59.549 I/cr_VariationsUtils( 2116): Downloading new seed
+12-24 22:30:59.607 I/am_uid_active(  514): 10094
+12-24 22:30:59.699 I/am_uid_active(  514): 10108
+12-24 22:30:59.810 I/am_compact(  514): [1863,com.android.quicksearchbox,ANON,91200,41404,49076,0,-2012,0,-2012,2012,683,SOME,0,935,19,4956,-532]
+12-24 22:30:59.812 I/am_unfreeze(  514): [1839,com.android.imsserviceentitlement,3]
+12-24 22:30:59.832 I/am_uid_active(  514): 10066
+12-24 22:30:59.906 I/am_proc_start(  514): [0,2302,10106,com.android.camera2,broadcast,{com.android.camera2/com.android.camera.SetActivitiesCameraReceiver}]
+12-24 22:30:59.913 I/dvm_lock_sample(  514): [system_server,1,binder:514_B,39,ActivityManagerService.java,5964,boolean com.android.server.am.ActivityManagerService.isAppStartModeDisabled(int, java.lang.String),OomAdjuster.java,920,void com.android.server.am.OomAdjuster.performUpdateOomAdjPendingTargetsLocked(int),7]
+12-24 22:31:00.123 I/am_proc_start(  514): [0,2306,10103,com.android.webview:webview_apk,service,{com.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}]
+12-24 22:31:00.123 I/ActivityManager(  514): Start proc 2306:com.android.webview:webview_apk/u0a103 for service {com.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-24 22:31:00.272 I/am_proc_bound(  514): [0,2302,com.android.camera2]
+12-24 22:31:00.294 I/am_uid_active(  514): 10106
+12-24 22:31:00.406 I/am_uid_running(  514): 10095
+12-24 22:31:00.437 I/am_proc_bound(  514): [0,2306,com.android.webview:webview_apk]
+12-24 22:31:00.615 I/am_proc_start(  514): [0,2339,10095,com.android.contacts,broadcast,{com.android.contacts/com.android.contacts.interactions.OnBootOrUpgradeReceiver}]
+12-24 22:31:00.698 V/CAM_Profiler( 2302): [  0.000ms][ui] GUARD: CameraApp onCreate() - START
+12-24 22:31:00.698 V/CAM_Profiler( 2302): [  0.000ms][ui] GUARD: FirstRunDetector getTimeOfFirstRun - START
+12-24 22:31:00.700 V/CAM_Profiler( 2302): [  1.757ms][ui] GUARD: FirstRunDetector getTimeOfFirstRun - [ 1.757ms] PreferenceManager.getDefaultSharedPreferences
+12-24 22:31:00.701 V/CAM_Profiler( 2302): [  2.479ms][ui] GUARD: FirstRunDetector getTimeOfFirstRun - [ 0.722ms] preferences.getLong
+12-24 22:31:00.701 V/CAM_Profiler( 2302): [  2.653ms][ui] GUARD: FirstRunDetector getTimeOfFirstRun - [ 0.174ms] getSharedPreferences
+12-24 22:31:00.701 V/CAM_Profiler( 2302): [  3.195ms][ui] GUARD: FirstRunDetector getTimeOfFirstRun - [ 0.542ms] preferences.edit()
+12-24 22:31:00.701 V/CAM_Profiler( 2302): [  3.235ms][ui] GUARD: FirstRunDetector getTimeOfFirstRun - STOP
+12-24 22:31:00.701 V/CAM_Profiler( 2302): [  4.281ms][ui] GUARD: CameraApp onCreate() - [ 4.281ms] initializeTimeOfFirstRun
+12-24 22:31:00.701 V/CAM_Profiler( 2302): [  4.369ms][ui] GUARD: CameraApp onCreate() - [ 0.088ms] UsageStatistics.initialize
+12-24 22:31:00.704 V/CAM_Profiler( 2302): [  6.425ms][ui] GUARD: CameraApp onCreate() - [ 2.056ms] clearNotifications
+12-24 22:31:00.704 V/CAM_Profiler( 2302): [  6.425ms][ui] GUARD: CameraApp onCreate() - STOP
+12-24 22:31:00.704 W/CAM_Log ( 2302): Tag SetActivitiesCameraReceiver is 8 chars longer than limit.
+12-24 22:31:00.705 I/CAM_SetActivitiesCamera( 2302): component state is 1
+12-24 22:31:00.841 I/am_proc_bound(  514): [0,2339,com.android.contacts]
+12-24 22:31:00.844 I/am_uid_active(  514): 10095
+12-24 22:31:00.982 I/cr_WebViewApkApp( 2306): Launched version=113.0.5672.136 minSdkVersion=1 isBundle=false processName=com.android.webview:webview_apk
+12-24 22:31:01.385 I/am_proc_start(  514): [0,2370,1000,com.android.dynsystem,broadcast,{com.android.dynsystem/com.android.dynsystem.BootCompletedReceiver}]
+12-24 22:31:01.420 I/cr_LibraryLoader( 2306): Successfully loaded native library
+12-24 22:31:01.861 I/am_unfreeze(  514): [1401,com.android.carrierconfig,6]
+12-24 22:31:01.896 I/am_proc_bound(  514): [0,2370,com.android.dynsystem]
+12-24 22:31:01.901 I/am_uid_running(  514): 10060
+12-24 22:31:02.006 I/am_proc_start(  514): [0,2401,10060,com.android.intentresolver,broadcast,{com.android.intentresolver/com.android.intentresolver.ChooserActivityReEnabler}]
+12-24 22:31:02.065 I/am_proc_start(  514): [0,2406,1000,com.android.dynsystem:dynsystem,service,{com.android.dynsystem/com.android.dynsystem.DynamicSystemInstallationService}]
+12-24 22:31:02.123 I/am_proc_bound(  514): [0,2406,com.android.dynsystem:dynsystem]
+12-24 22:31:02.140 I/am_proc_bound(  514): [0,2401,com.android.intentresolver]
+12-24 22:31:02.474 I/am_uid_active(  514): 10060
+12-24 22:31:02.477 I/am_uid_running(  514): 1027
+12-24 22:31:02.640 I/am_uid_stopped(  514): 10060
+12-24 22:31:02.641 I/ActivityManager(  514): Killing 2401:com.android.intentresolver/u0a60 (adj 905): change com.android.intentresolver
+12-24 22:31:02.642 I/am_kill (  514): [0,2401,com.android.intentresolver,905,change com.android.intentresolver]
+12-24 22:31:02.657 I/am_proc_start(  514): [0,2435,1027,com.android.nfc,broadcast,{com.android.nfc/com.android.nfc.NfcBootCompletedReceiver}]
+12-24 22:31:02.709 I/Zygote  (  330): Process 2401 exited due to signal 9 (Killed)
+12-24 22:31:02.742 I/cr_VariationsSeedFetch( 2116): Fetched first run seed in 3151 ms
+12-24 22:31:02.843 I/am_proc_bound(  514): [0,2435,com.android.nfc]
+12-24 22:31:02.854 I/am_uid_active(  514): 1027
+12-24 22:31:02.857 I/am_uid_running(  514): 10140
+12-24 22:31:02.886 I/am_proc_start(  514): [0,2447,10140,com.android.rkpdapp,broadcast,{com.android.rkpdapp/com.android.rkpdapp.BootReceiver}]
+12-24 22:31:03.047 I/am_proc_bound(  514): [0,2447,com.android.rkpdapp]
+12-24 22:31:03.060 I/am_uid_active(  514): 10140
+12-24 22:31:03.082 I/am_uid_running(  514): 2000
+12-24 22:31:03.486 I/am_proc_start(  514): [0,2472,2000,com.android.shell,broadcast,{com.android.shell/com.android.shell.HeapDumpReceiver}]
+12-24 22:31:03.570 I/am_uid_stopped(  514): 1027
+12-24 22:31:03.575 I/ActivityManager(  514): Killing 2435:com.android.nfc/1027 (adj 0): change com.android.nfc
+12-24 22:31:03.576 I/am_kill (  514): [0,2435,com.android.nfc,0,change com.android.nfc]
+12-24 22:31:03.599 I/Zygote  (  330): Process 2435 exited due to signal 9 (Killed)
+12-24 22:31:03.625 I/am_proc_bound(  514): [0,2472,com.android.shell]
+12-24 22:31:03.674 I/am_uid_active(  514): 2000
+12-24 22:31:04.026 I/am_uid_running(  514): 10083
+12-24 22:31:04.587 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:31:04.592 I/am_proc_start(  514): [0,2498,10083,com.android.carrierdefaultapp,broadcast,{com.android.carrierdefaultapp/com.android.carrierdefaultapp.CarrierDefaultBroadcastReceiver}]
+12-24 22:31:04.695 I/am_proc_bound(  514): [0,2498,com.android.carrierdefaultapp]
+12-24 22:31:04.712 I/am_uid_running(  514): 10059
+12-24 22:31:04.901 I/am_proc_start(  514): [0,2525,10059,com.android.statementservice,broadcast,{com.android.statementservice/com.android.statementservice.domain.BootCompletedReceiver}]
+12-24 22:31:06.325 W/ContentProviderHelper(  514): Slow operation: 692ms so far, now at getContentProviderImpl: before updateOomAdj
+12-24 22:31:06.330 W/ContentProviderHelper(  514): Slow operation: 697ms so far, now at getContentProviderImpl: after updateOomAdj
+12-24 22:31:06.644 I/am_proc_bound(  514): [0,2525,com.android.statementservice]
+12-24 22:31:07.030 I/am_uid_active(  514): 10059
+12-24 22:31:07.313 W/system_server(  514): Long monitor contention with owner binder:514_12 (1921) at boolean com.android.server.am.OomAdjuster.updateOomAdjLocked(com.android.server.am.ProcessRecord, int)(OomAdjuster.java:609) waiters=0 in com.android.server.am.ProcessRecord com.android.server.am.ActivityManagerService.findAppProcess(android.os.IBinder, java.lang.String) for 189ms
+12-24 22:31:07.313 I/dvm_lock_sample(  514): [system_server,1,binder:514_A,189,ActivityManagerService.java,9122,com.android.server.am.ProcessRecord com.android.server.am.ActivityManagerService.findAppProcess(android.os.IBinder, java.lang.String),OomAdjuster.java,609,boolean com.android.server.am.OomAdjuster.updateOomAdjLocked(com.android.server.am.ProcessRecord, int),37]
+12-24 22:31:07.313 I/am_wtf  (  514): [0,971,com.android.networkstack.process,680050253,SystemServiceRegistry,No service published for: ethernet]
+12-24 22:31:08.629 I/init    (    0): Service 'vendor.drm-clearkey-service' (pid 2521) exited with status 0 oneshot service took 3.703000 seconds in background
+12-24 22:31:09.715 I/am_freeze(  514): [1570,com.android.documentsui]
+12-24 22:31:09.721 I/am_freeze(  514): [1861,com.android.externalstorage]
+12-24 22:31:10.836 I/am_compact(  514): [1570,com.android.documentsui,ANON,107060,57376,48940,0,-3616,0,-3616,3616,1114,SOME,0,985,19,5312,-684]
+12-24 22:31:11.407 I/am_compact(  514): [1861,com.android.externalstorage,ANON,92820,43100,48992,0,-2072,0,-2072,2072,570,SOME,0,995,19,5996,-748]
+12-24 22:31:13.554 I/am_freeze(  514): [2306,com.android.webview:webview_apk]
+12-24 22:31:13.652 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:31:14.298 I/am_compact(  514): [2306,com.android.webview:webview_apk,ANON,136348,85064,50560,0,-3956,0,-3956,3956,726,SOME,0,945,19,6744,-1276]
+12-24 22:31:15.666 I/am_meminfo(  514): [291012608,241639424,8212480,217350144,330801152]
+12-24 22:31:15.752 I/am_pss  (  514): [2045,10141,app.disha.maps.test,69369856,40042496,0,222629888,2,2,13]
+12-24 22:31:15.777 I/am_pss  (  514): [2136,99000,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,23004160,19247104,0,94150656,2,3,7]
+12-24 22:31:15.831 I/am_pss  (  514): [1064,10112,com.android.launcher3,77843456,54206464,0,224329728,2,5,16]
+12-24 22:31:15.876 I/am_pss  (  514): [2116,10103,com.android.webview:webview_service,9124864,5242880,0,111226880,2,3,7]
+12-24 22:31:15.884 I/am_pss  (  514): [1735,10065,android.process.media,9560064,7020544,0,109121536,2,5,6]
+12-24 22:31:15.895 I/am_pss  (  514): [1545,10057,android.process.acore,16237568,12308480,0,123183104,2,5,6]
+12-24 22:31:15.918 I/am_pss  (  514): [1412,10125,android.ext.services,7471104,5206016,0,101449728,2,5,5]
+12-24 22:31:15.931 I/am_pss  (  514): [1198,10127,com.android.cellbroadcastreceiver.module,14819328,8343552,0,117166080,2,19,5]
+12-24 22:31:15.943 I/am_pss  (  514): [1570,10075,com.android.documentsui,11660288,4292608,3702784,112676864,2,19,6]
+12-24 22:31:15.967 I/am_pss  (  514): [1025,1000,com.android.settings,36238336,24866816,0,161071104,2,19,8]
+12-24 22:31:15.987 I/am_pss  (  514): [1861,10070,com.android.externalstorage,5319680,1003520,2121728,97083392,2,19,7]
+12-24 22:31:16.129 I/am_pss  (  514): [1463,10126,com.android.providers.media.module,20017152,15405056,0,129245184,2,0,8]
+12-24 22:31:16.143 I/am_pss  (  514): [993,1002,com.android.bluetooth,30718976,26886144,0,138715136,2,0,10]
+12-24 22:31:16.153 I/am_pss  (  514): [2017,10066,com.android.packageinstaller,6849536,4890624,0,97443840,2,19,9]
+12-24 22:31:16.166 I/am_pss  (  514): [814,10130,com.android.permissioncontroller,23735296,17035264,0,138899456,2,6,7]
+12-24 22:31:16.180 I/am_pss  (  514): [1954,10092,com.android.traceur,8625152,6651904,0,99373056,2,19,8]
+12-24 22:31:16.189 I/am_pss  (  514): [1863,10107,com.android.quicksearchbox,5663744,1462272,2060288,95195136,2,19,8]
+12-24 22:31:16.198 I/am_pss  (  514): [1590,10110,com.android.sdksetup,8525824,1617920,3162112,110821376,2,19,8]
+12-24 22:31:16.209 I/am_pss  (  514): [1399,10109,com.android.inputmethod.latin,15028224,11034624,0,125599744,2,7,8]
+12-24 22:31:16.222 I/am_pss  (  514): [1689,10079,com.android.printspooler,5901312,1761280,2084864,95539200,2,19,6]
+12-24 22:31:16.227 I/am_pss  (  514): [1823,1000,com.android.keychain,8697856,6664192,0,99581952,2,19,5]
+12-24 22:31:16.233 I/am_pss  (  514): [1839,10094,com.android.imsserviceentitlement,8743936,5697536,991232,99442688,2,19,4]
+12-24 22:31:16.546 I/am_pss  (  514): [1270,10064,com.android.cellbroadcastreceiver,6220800,1843200,2252800,97931264,2,19,9]
+12-24 22:31:16.672 I/am_pss  (  514): [1716,1000,com.android.localtransport,5105664,3031040,0,97206272,2,19,6]
+12-24 22:31:16.713 I/am_pss  (  514): [1700,10062,com.android.providers.calendar,6555648,4186112,0,103919616,2,19,6]
+12-24 22:31:16.722 I/am_pss  (  514): [1595,10101,com.android.music,5451776,1282048,2056192,94851072,2,19,7]
+12-24 22:31:16.730 I/am_pss  (  514): [1651,10069,com.android.managedprovisioning,8845312,6774784,0,101212160,2,19,7]
+12-24 22:31:16.737 I/am_pss  (  514): [1507,1000,com.android.emulator.multidisplay,5092352,2953216,0,97366016,2,0,7]
+12-24 22:31:16.744 I/am_pss  (  514): [1019,1001,com.android.phone,27811840,20582400,0,147996672,2,0,7]
+12-24 22:31:16.752 I/am_pss  (  514): [1001,1068,com.android.se,5212160,3153920,0,96329728,2,0,7]
+12-24 22:31:16.766 I/am_pss  (  514): [971,1073,com.android.networkstack.process,13101056,9535488,0,119984128,2,0,7]
+12-24 22:31:16.778 I/am_pss  (  514): [812,10118,com.android.systemui,103585792,87752704,0,256757760,2,0,8]
+12-24 22:31:16.891 I/am_pss  (  514): [514,1000,system,196176896,175505408,0,355995648,2,0,17]
+12-24 22:31:17.745 W/system_server(  514): Long monitor contention with owner android.bg (548) at boolean com.android.server.am.OomAdjuster.updateOomAdjLocked(com.android.server.am.ProcessRecord, int)(OomAdjuster.java:609) waiters=0 in void com.android.server.am.ActivityManagerService$LocalService.notifyNetworkPolicyRulesUpdated(int, long) for 389ms
+12-24 22:31:17.745 I/dvm_lock_sample(  514): [system_server,1,NetworkPolicy.uid,389,ActivityManagerService.java,17733,void com.android.server.am.ActivityManagerService$LocalService.notifyNetworkPolicyRulesUpdated(int, long),OomAdjuster.java,609,boolean com.android.server.am.OomAdjuster.updateOomAdjLocked(com.android.server.am.ProcessRecord, int),77]
+12-24 22:31:17.791 I/am_freeze(  514): [2498,com.android.carrierdefaultapp]
+12-24 22:31:18.299 I/am_compact(  514): [2498,com.android.carrierdefaultapp,ANON,90832,41072,49032,0,-1980,0,-1980,1980,506,SOME,0,925,19,8000,-660]
+12-24 22:31:18.765 I/am_freeze(  514): [1954,com.android.traceur]
+12-24 22:31:18.959 I/am_compact(  514): [1954,com.android.traceur,ANON,94924,45740,48440,0,-2080,0,-2080,2080,192,SOME,0,999,19,8660,-748]
+12-24 22:31:19.021 I/am_pss  (  514): [2045,10141,app.disha.maps.test,71550976,41353216,0,236736512,0,2,43]
+12-24 22:31:19.046 I/am_pss  (  514): [2136,99000,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,81883136,59277312,0,204787712,0,3,13]
+12-24 22:31:19.057 I/am_pss  (  514): [1064,10112,com.android.launcher3,77759488,52502528,0,227446784,0,5,9]
+12-24 22:31:19.062 I/am_pss  (  514): [2116,10103,com.android.webview:webview_service,9126912,5242880,0,111226880,0,3,4]
+12-24 22:31:19.067 I/am_pss  (  514): [1198,10127,com.android.cellbroadcastreceiver.module,14817280,8343552,0,117166080,0,19,4]
+12-24 22:31:19.073 I/am_pss  (  514): [1025,1000,com.android.settings,36244480,24875008,0,161079296,0,19,5]
+12-24 22:31:19.077 I/am_pss  (  514): [2017,10066,com.android.packageinstaller,6852608,4890624,0,97443840,0,19,4]
+12-24 22:31:19.080 I/am_pss  (  514): [1651,10069,com.android.managedprovisioning,8845312,6774784,0,101212160,0,19,2]
+12-24 22:31:19.088 I/am_pss  (  514): [2210,10102,com.android.calendar,6580224,4050944,0,101703680,0,19,8]
+12-24 22:31:19.091 I/am_pss  (  514): [1954,10092,com.android.traceur,8624128,4521984,2129920,97243136,0,19,2]
+12-24 22:31:19.094 I/am_pss  (  514): [1716,1000,com.android.localtransport,5105664,3031040,0,97206272,0,19,2]
+12-24 22:31:19.550 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:31:19.743 I/disha.maps.test( 2045): Background concurrent copying GC freed 57400(2621KB) AllocSpace objects, 7(332KB) LOS objects, 49% free, 2586KB/5173KB, paused 553us,14us total 178.305ms
+12-24 22:31:20.072 I/am_pss  (  514): [1839,10094,com.android.imsserviceentitlement,8623104,5971968,606208,99622912,0,19,5]
+12-24 22:31:20.368 I/am_pss  (  514): [2302,10106,com.android.camera2,7903232,5885952,0,99254272,0,19,9]
+12-24 22:31:20.383 I/am_pss  (  514): [2169,10136,com.android.devicelockcontroller,12129280,9551872,0,111538176,0,19,9]
+12-24 22:31:20.912 I/am_pss  (  514): [2339,10095,com.android.contacts,9337856,6336512,0,102023168,0,19,7]
+12-24 22:31:21.967 I/am_pss  (  514): [2370,1000,com.android.dynsystem,4893696,2875392,0,94437376,0,19,13]
+12-24 22:31:21.998 I/am_pss  (  514): [1401,10111,com.android.carrierconfig,5612544,2928640,462848,97259520,0,6,11]
+12-24 22:31:23.173 I/am_pss  (  514): [1929,10108,com.android.messaging,15563776,12546048,0,116850688,0,19,9]
+12-24 22:31:23.203 I/am_pss  (  514): [2406,1000,com.android.dynsystem:dynsystem,5148672,2945024,0,97120256,0,19,8]
+12-24 22:31:23.219 I/am_pss  (  514): [2306,10103,com.android.webview:webview_apk,20628480,1531904,4050944,141316096,0,19,9]
+12-24 22:31:23.898 I/am_pss  (  514): [2472,2000,com.android.shell,5308416,3366912,0,94924800,0,19,7]
+12-24 22:31:26.564 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:31:27.969 I/am_pss  (  514): [1463,10126,com.android.providers.media.module,25972736,21159936,0,138059776,0,0,34]
+12-24 22:31:28.054 I/am_pss  (  514): [993,1002,com.android.bluetooth,30729216,26910720,0,138739712,0,0,15]
+12-24 22:31:28.072 I/am_pss  (  514): [2447,10140,com.android.rkpdapp,11850752,8470528,0,116408320,0,19,7]
+12-24 22:31:28.098 I/am_pss  (  514): [1823,1000,com.android.keychain,8713216,6680576,0,99921920,0,19,7]
+12-24 22:31:28.112 I/am_pss  (  514): [2498,10083,com.android.carrierdefaultapp,5175296,1011712,2027520,95006720,0,19,6]
+12-24 22:31:28.120 I/am_pss  (  514): [1507,1000,com.android.emulator.multidisplay,5081088,2953216,0,97366016,0,0,6]
+12-24 22:31:28.131 I/am_pss  (  514): [1019,1001,com.android.phone,28008448,20819968,0,148234240,0,0,9]
+12-24 22:31:28.137 I/am_pss  (  514): [1001,1068,com.android.se,5203968,3153920,0,96329728,0,0,6]
+12-24 22:31:28.146 I/am_pss  (  514): [971,1073,com.android.networkstack.process,13101056,9551872,0,120000512,0,0,8]
+12-24 22:31:29.790 I/am_freeze(  514): [2210,com.android.calendar]
+12-24 22:31:29.793 I/am_freeze(  514): [1198,com.android.cellbroadcastreceiver.module]
+12-24 22:31:29.796 I/am_freeze(  514): [1839,com.android.imsserviceentitlement]
+12-24 22:31:29.798 I/am_freeze(  514): [1929,com.android.messaging]
+12-24 22:31:29.839 I/am_compact(  514): [2210,com.android.calendar,ANON,95076,45852,48484,0,-2260,0,-2260,2260,41,SOME,0,995,19,9408,-748]
+12-24 22:31:29.877 I/am_compact(  514): [1198,com.android.cellbroadcastreceiver.module,ANON,111076,60756,49568,0,-3432,0,-3432,3432,37,SOME,0,925,19,10156,-1076]
+12-24 22:31:29.938 I/am_compact(  514): [1929,com.android.messaging,ANON,110568,58232,51524,0,-5904,0,-5904,5904,61,SOME,0,925,19,11232,-2184]
+12-24 22:31:30.315 I/am_freeze(  514): [2302,com.android.camera2]
+12-24 22:31:30.336 I/am_compact(  514): [2302,com.android.camera2,ANON,93064,43924,48404,0,-2104,0,-2104,2104,21,SOME,0,975,19,13416,-740]
+12-24 22:31:30.763 I/am_freeze(  514): [1700,com.android.providers.calendar]
+12-24 22:31:30.798 I/am_compact(  514): [1700,com.android.providers.calendar,ANON,100656,51076,48820,0,-2832,0,-2832,2832,35,SOME,0,905,19,14156,-952]
+12-24 22:31:30.899 I/am_freeze(  514): [2339,com.android.contacts]
+12-24 22:31:30.931 I/am_compact(  514): [2339,com.android.contacts,ANON,93960,44816,48408,0,-2140,0,-2140,2140,30,SOME,0,965,19,15108,-744]
+12-24 22:31:31.950 I/am_freeze(  514): [1823,com.android.keychain]
+12-24 22:31:31.952 I/am_freeze(  514): [2406,com.android.dynsystem:dynsystem]
+12-24 22:31:31.954 I/am_freeze(  514): [2370,com.android.dynsystem]
+12-24 22:31:31.959 I/am_freeze(  514): [1025,com.android.settings]
+12-24 22:31:31.961 I/am_freeze(  514): [1716,com.android.localtransport]
+12-24 22:31:31.989 I/am_compact(  514): [1823,com.android.keychain,ANON,94780,45736,48308,0,-2056,0,-2056,2056,27,SOME,0,935,19,15852,-744]
+12-24 22:31:32.012 I/am_compact(  514): [2406,com.android.dynsystem:dynsystem,ANON,91700,42692,48272,0,-2020,0,-2020,2020,22,SOME,0,945,19,16596,-692]
+12-24 22:31:32.035 I/am_compact(  514): [2370,com.android.dynsystem,ANON,88740,39728,48276,0,-1960,0,-1960,1960,22,SOME,0,955,19,17288,-688]
+12-24 22:31:32.103 I/am_compact(  514): [1025,com.android.settings,ANON,154424,98088,55500,0,-9852,0,-9852,9852,68,SOME,0,965,19,17976,-2012]
+12-24 22:31:32.127 I/am_compact(  514): [1716,com.android.localtransport,ANON,90944,41976,48232,0,-2032,0,-2032,2032,23,SOME,0,999,19,19988,-712]
+12-24 22:31:33.154 I/am_freeze(  514): [2447,com.android.rkpdapp]
+12-24 22:31:33.218 I/am_compact(  514): [2447,com.android.rkpdapp,ANON,108680,55864,52060,0,-5360,0,-5360,5360,62,SOME,0,915,19,20700,-1724]
+12-24 22:31:35.788 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:31:38.038 I/am_freeze(  514): [2525,com.android.statementservice]
+12-24 22:31:38.094 I/am_compact(  514): [2525,com.android.statementservice,ANON,103044,52528,49700,0,-3192,0,-3192,3192,55,SOME,0,905,19,22424,-1036]
+12-24 22:31:40.186 W/cr_AwAutofillManager( 2045): Autofill is disabled: AutofillManager isn't available in given Context.
+12-24 22:31:41.196 I/am_uid_idle(  514): 10101
+12-24 22:31:41.518 I/ImeTracker( 2045): app.disha.maps.test:5576a6d2: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-24 22:31:41.526 I/ImeTracker(  514): app.disha.maps.test:5576a6d2: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 22:31:45.611 I/am_uid_idle(  514): 10079
+12-24 22:31:45.794 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:31:46.167 I/am_uid_idle(  514): 10110
+12-24 22:31:55.960 I/am_freeze(  514): [814,com.android.permissioncontroller]
+12-24 22:31:56.113 I/am_compact(  514): [814,com.android.permissioncontroller,ANON,123528,70656,51916,0,-6808,0,-6808,6808,153,SOME,0,905,19,23460,-2864]
+12-24 22:31:59.755 I/am_uid_idle(  514): 10075
+12-24 22:32:08.543 I/am_uid_idle(  514): 10092
+12-24 22:32:17.362 I/am_uid_idle(  514): 10057
+12-24 22:32:18.135 I/am_uid_idle(  514): 10136
+12-24 22:32:19.552 I/am_uid_idle(  514): 10102
+12-24 22:32:19.751 I/am_uid_idle(  514): 10127
+12-24 22:32:19.753 I/am_uid_idle(  514): 10094
+12-24 22:32:19.755 I/am_uid_idle(  514): 10108
+12-24 22:32:19.755 I/am_uid_idle(  514): 10069
+12-24 22:32:20.025 I/am_uid_idle(  514): 10066
+12-24 22:32:20.038 I/am_uid_idle(  514): 10065
+12-24 22:32:20.317 I/am_uid_idle(  514): 10106
+12-24 22:32:20.762 I/am_uid_idle(  514): 10062
+12-24 22:32:20.895 I/am_uid_idle(  514): 10095
+12-24 22:32:21.179 I/ActivityManager(  514): Force stopping app.disha.maps.test appid=10141 user=0: from pid 3038
+12-24 22:32:21.189 I/am_uid_stopped(  514): 10141
+12-24 22:32:21.200 I/ActivityManager(  514): Killing 2045:app.disha.maps.test/u0a141 (adj 0): stop app.disha.maps.test due to from pid 3038
+12-24 22:32:21.202 I/am_kill (  514): [0,2045,app.disha.maps.test,0,stop app.disha.maps.test due to from pid 3038]
+12-24 22:32:21.224 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:32:21.225 I/ActivityManager(  514): Killing 2136:com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a141i0 (adj 0): isolated not needed
+12-24 22:32:21.226 I/am_kill (  514): [0,2136,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,0,isolated not needed]
+12-24 22:32:21.238 W/ActivityTaskManager(  514): Force removing ActivityRecord{77d47c0 u0 app.disha.maps.test/app.disha.maps.MainActivity t8 f}}: app died, no saved state
+12-24 22:32:21.238 I/wm_finish_activity(  514): [0,125650880,8,app.disha.maps.test/app.disha.maps.MainActivity,proc died without state saved]
+12-24 22:32:21.251 V/WindowManagerShell(  812): Transition requested: android.os.BinderProxy@e9ce9d5 TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=app.disha.maps.test/app.disha.maps.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{app.disha.maps.test/app
+12-24 22:32:21.385 I/input_focus(  514): [Focus leaving 8881a88 app.disha.maps.test/app.disha.maps.MainActivity (server),reason=NO_WINDOW]
+12-24 22:32:21.412 W/system_server(  514): Long monitor contention with owner binder:514_D (1491) at void com.android.server.am.OomAdjuster.updateOomAdjLocked(int)(OomAdjuster.java:570) waiters=1 in void com.android.server.am.ActivityManagerService$LocalService.notifyNetworkPolicyRulesUpdated(int, long) for 176ms
+12-24 22:32:21.413 I/dvm_lock_sample(  514): [system_server,1,NetworkPolicy.uid,176,ActivityManagerService.java,17733,void com.android.server.am.ActivityManagerService$LocalService.notifyNetworkPolicyRulesUpdated(int, long),OomAdjuster.java,570,void com.android.server.am.OomAdjuster.updateOomAdjLocked(int),35]
+12-24 22:32:21.472 D/CarrierSvcBindHelper( 1019): onHandleForceStop: [app.disha.maps.test]
+12-24 22:32:21.483 I/notification_cancel_all(  514): [1000,514,app.disha.maps.test,0,0,0,5,NULL]
+12-24 22:32:21.616 I/am_unfreeze(  514): [2498,com.android.carrierdefaultapp,3]
+12-24 22:32:21.758 I/am_pss  (  514): [814,10130,com.android.permissioncontroller,19648512,7077888,6971392,123211776,0,19,15]
+12-24 22:32:21.765 I/am_pss  (  514): [1545,10057,android.process.acore,13800448,9768960,0,120836096,0,19,6]
+12-24 22:32:21.771 I/am_pss  (  514): [2525,10059,com.android.statementservice,9355264,3383296,3268608,104124416,0,19,5]
+12-24 22:32:21.778 I/am_pss  (  514): [1700,10062,com.android.providers.calendar,6723584,1359872,2899968,101351424,0,19,6]
+12-24 22:32:21.783 I/am_pss  (  514): [2447,10140,com.android.rkpdapp,12006400,2977792,5488640,110882816,0,19,5]
+12-24 22:32:21.788 I/am_pss  (  514): [1929,10108,com.android.messaging,15661056,6496256,6045696,110768128,0,19,5]
+12-24 22:32:21.794 I/am_pss  (  514): [2472,2000,com.android.shell,5455872,3448832,0,95113216,0,19,5]
+12-24 22:32:21.799 I/am_pss  (  514): [2406,1000,com.android.dynsystem:dynsystem,5306368,966656,2068480,95129600,0,19,5]
+12-24 22:32:21.804 I/am_pss  (  514): [2370,1000,com.android.dynsystem,5071872,966656,2007040,93093888,0,19,4]
+12-24 22:32:21.810 I/am_pss  (  514): [1401,10111,com.android.carrierconfig,5720064,2928640,462848,97259520,0,6,6]
+12-24 22:32:21.820 I/am_pss  (  514): [2339,10095,com.android.contacts,9477120,4218880,2191360,99880960,0,19,5]
+12-24 22:32:21.825 I/am_pss  (  514): [1735,10065,android.process.media,9178112,6549504,0,108580864,0,19,5]
+12-24 22:32:21.834 I/am_pss  (  514): [2302,10106,com.android.camera2,7922688,3694592,2154496,96849920,0,19,4]
+12-24 22:32:21.894 W/WindowManager(  514): Failed to deliver inset control state change to w=Window{8881a88 u0 app.disha.maps.test/app.disha.maps.MainActivity}
+12-24 22:32:21.905 I/am_proc_died(  514): [0,2136,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,0,10]
+12-24 22:32:21.906 I/am_uid_stopped(  514): 99000
+12-24 22:32:22.095 I/binder  (    0): undelivered transaction 132546, process died.
+12-24 22:32:22.096 I/binder  (    0): undelivered transaction 132547, process died.
+12-24 22:32:21.928 I/am_pss  (  514): [2169,10136,com.android.devicelockcontroller,11531264,8888320,0,110538752,0,19,5]
+12-24 22:32:21.947 I/am_pss  (  514): [2210,10102,com.android.calendar,6799360,1724416,2314240,99549184,0,19,5]
+12-24 22:32:21.962 I/Zygote  (  953): Process 2136 exited due to signal 9 (Killed)
+12-24 22:32:22.054 V/ActivityManager(  514): Got obituary of 2045:app.disha.maps.test
+12-24 22:32:22.256 I/init    (    0): Service 'wpa_supplicant' (pid 797) exited with status 0 oneshot service took 116.849998 seconds in background
+12-24 22:32:22.084 I/Zygote  (  330): Process 2045 exited due to signal 9 (Killed)
+12-24 22:32:22.086 I/ImeTracker(  514): app.disha.maps.test:49f9c83: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_REMOVE_CLIENT
+12-24 22:32:22.091 I/ImeTracker(  514): app.disha.maps.test:49f9c83: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 22:32:22.105 W/SupplicantStaIfaceHalAidlImpl(  514): ISupplicant binder died. who=android.os.BinderProxy@dde0e92, service=android.os.BinderProxy@dde0e92
+12-24 22:32:22.114 I/WindowManager(  514): WIN DEATH: Window{8881a88 u0 app.disha.maps.test/app.disha.maps.MainActivity}
+12-24 22:32:22.115 W/InputManager-JNI(  514): Input channel object '8881a88 app.disha.maps.test/app.disha.maps.MainActivity (client)' was disposed without first being removed with the input manager!
+12-24 22:32:22.158 I/am_unfreeze(  514): [1823,com.android.keychain,10]
+12-24 22:32:22.166 I/am_unfreeze(  514): [2406,com.android.dynsystem:dynsystem,10]
+12-24 22:32:22.166 I/am_unfreeze(  514): [2370,com.android.dynsystem,10]
+12-24 22:32:22.168 I/am_unfreeze(  514): [1025,com.android.settings,10]
+12-24 22:32:22.170 I/am_unfreeze(  514): [1716,com.android.localtransport,10]
+12-24 22:32:22.373 V/WindowManager(  514): Sent Transition #8 createdAt=12-24 22:32:21.239 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=app.disha.maps.test/app.disha.maps.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{app.disha.maps.test/a
+12-24 22:32:22.373 V/WindowManager(  514):     info={id=8 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{9deddb1 Task{3a5d7ab #8 type=standard A=10141:app.disha.maps.test}}} m=CLOSE f=NONE leash=Surface(name=Task=8)/@0x5f4f3ca sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{da37e17 Task{6713bdd #1 type=home}}} m=TO_FRONT f=SHOW_WALLPAPER leash=Surface(name=Ta
+12-24 22:32:22.517 W/WindowManager(  514): Exception thrown during dispatchAppVisibility Window{8881a88 u0 app.disha.maps.test/app.disha.maps.MainActivity EXITING}
+12-24 22:32:22.533 I/wm_task_removed(  514): [8,8,0,removeChild, last child = ActivityRecord{77d47c0 u0 app.disha.maps.test/app.disha.maps.MainActivity t-1 f}} in Task{3a5d7ab #8 type=standard A=10141:app.disha.maps.test}]
+12-24 22:32:22.868 I/am_unfreeze(  514): [1198,com.android.cellbroadcastreceiver.module,3]
+12-24 22:32:23.124 I/am_uid_idle(  514): 10140
+12-24 22:32:23.860 I/am_uid_idle(  514): 2000
+12-24 22:32:24.105 W/bt_osi_thread(  993): packages/modules/Bluetooth/system/osi/src/thread.cc:240 run_thread: run_thread: thread id 1195, thread name btif_sock exited
+12-24 22:32:24.411 I/bt_osi_alarm(  993): packages/modules/Bluetooth/system/osi/src/alarm.cc:662 callback_dispatch: callback_dispatch Callback thread exited
+12-24 22:32:24.412 W/bt_osi_thread(  993): packages/modules/Bluetooth/system/osi/src/thread.cc:240 run_thread: run_thread: thread id 1128, thread name alarm_dispatcher exited
+12-24 22:32:24.412 W/bt_osi_thread(  993): packages/modules/Bluetooth/system/osi/src/thread.cc:240 run_thread: run_thread: thread id 1127, thread name alarm_default_ca exited
+12-24 22:32:24.443 I/AndroidRuntime(  993): VM exiting with result code 0, cleanup skipped.
+12-24 22:32:24.536 I/ActivityManager(  514): Process com.android.bluetooth (pid 993) has died: fg  SVC 
+12-24 22:32:24.536 I/am_proc_died(  514): [0,993,com.android.bluetooth,0,10]
+12-24 22:32:24.539 I/Zygote  (  330): Process 993 exited cleanly (0)
+12-24 22:32:24.541 E/android.hardware.bluetooth.service.default(  370): Bluetooth remote service has died
+12-24 22:32:24.542 I/am_uid_stopped(  514): 1002
+12-24 22:32:25.144 I/am_unfreeze(  514): [814,com.android.permissioncontroller,6]
+12-24 22:32:25.619 I/wm_create_activity(  514): [0,83662688,9,app.disha.maps.test/app.disha.maps.MainActivity,NULL,NULL,NULL,268435456]
+12-24 22:32:25.620 V/SplashScreenExceptionList(  514): SplashScreen checking exception for package app.disha.maps.test (target sdk:34) -> false
+12-24 22:32:25.624 I/ActivityTaskManager(  514): START u0 {flg=0x10000000 cmp=app.disha.maps.test/app.disha.maps.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=0
+12-24 22:32:25.645 V/WindowManagerShell(  812): Transition requested: android.os.BinderProxy@d960bfa TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=9 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.disha.maps.test/app.disha.maps.MainActivity } baseActivity=ComponentInfo{app.disha.maps.test/app.disha.maps.MainActivity} topActivity=ComponentInfo{app
+12-24 22:32:25.646 I/am_uid_running(  514): 10141
+12-24 22:32:25.690 D/CoreBackPreview(  514): Window{bcda8d5 u0 Splash Screen app.disha.maps.test}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@39077db, mPriority=0, mIsAnimationCallback=false}
+12-24 22:32:25.755 V/WindowManager(  514): Sent Transition #9 createdAt=12-24 22:32:25.608 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=9 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.disha.maps.test/app.disha.maps.MainActivity } baseActivity=ComponentInfo{app.disha.maps.test/app.disha.maps.MainActivity} topActivity=ComponentInfo{a
+12-24 22:32:25.755 V/WindowManager(  514):     info={id=9 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{a1cb9b6 Task{9ebe419 #9 type=standard A=10141:app.disha.maps.test}}} m=OPEN f=NONE leash=Surface(name=Task=9)/@0x769f278 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{da37e17 Task{6713bdd #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=
+12-24 22:32:25.893 I/am_proc_start(  514): [0,3108,10141,app.disha.maps.test,next-top-activity,{app.disha.maps.test/app.disha.maps.MainActivity}]
+12-24 22:32:25.894 I/ActivityManager(  514): Start proc 3108:app.disha.maps.test/u0a141 for next-top-activity {app.disha.maps.test/app.disha.maps.MainActivity}
+12-24 22:32:25.959 I/disha.maps.test( 3108): Using CollectorTypeCC GC.
+12-24 22:32:25.963 W/disha.maps.test( 3108): Unexpected CPU variant for x86: x86_64.
+12-24 22:32:25.963 W/disha.maps.test( 3108): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-24 22:32:25.971 E/disha.maps.test( 3108): Not starting debugger since process cannot load the jdwp agent.
+12-24 22:32:25.983 I/am_proc_bound(  514): [0,3108,app.disha.maps.test]
+12-24 22:32:25.986 I/wm_restart_activity(  514): [0,83662688,9,app.disha.maps.test/app.disha.maps.MainActivity]
+12-24 22:32:25.987 I/wm_set_resumed_activity(  514): [0,app.disha.maps.test/app.disha.maps.MainActivity,minimalResumeActivityLocked - onActivityStateChanged]
+12-24 22:32:25.989 I/am_uid_active(  514): 10141
+12-24 22:32:26.005 D/nativeloader( 3108): Configuring clns-6 for other apk /data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~8ANf_NyrXix8ydFUxFumXQ==/app.disha.maps.test-91dyvnd-SCJfFlxCTmJUUQ==/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.disha.maps.test
+12-24 22:32:26.014 V/GraphicsEnvironment( 3108): ANGLE GameManagerService for app.disha.maps.test: false
+12-24 22:32:26.014 V/GraphicsEnvironment( 3108): app.disha.maps.test is not listed in per-application setting
+12-24 22:32:26.163 I/cr_WVCFactoryProvider( 3108): Loaded version=113.0.5672.136 minSdkVersion=1 isBundle=false multiprocess=true packageId=2
+12-24 22:32:26.186 I/cr_VariationsUtils( 3108): Failed reading seed file "/data/user/0/app.disha.maps.test/app_webview/variations_seed_new"
+12-24 22:32:26.187 I/cr_VariationsUtils( 3108): Failed reading seed file "/data/user/0/app.disha.maps.test/app_webview/variations_seed"
+12-24 22:32:26.194 I/cr_LibraryLoader( 3108): Successfully loaded native library
+12-24 22:32:26.195 I/cr_CachingUmaRecorder( 3108): Flushed 8 samples from 8 histograms.
+12-24 22:32:26.209 I/am_uid_running(  514): 99001
+12-24 22:32:26.253 I/am_proc_start(  514): [0,3132,99001,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,,{app.disha.maps.test/org.chromium.content.app.SandboxedProcessService0:0}]
+12-24 22:32:26.253 I/ActivityManager(  514): Start proc 3132:com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i1 for  {app.disha.maps.test/org.chromium.content.app.SandboxedProcessService0:0}
+12-24 22:32:26.267 I/am_proc_bound(  514): [0,3132,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0]
+12-24 22:32:26.269 I/am_uid_active(  514): 99001
+12-24 22:32:26.290 W/chromium( 3108): [WARNING:dns_config_service_android.cc(115)] Failed to read DnsConfig.
+12-24 22:32:26.297 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:32:26.299 I/cr_WebViewApkApp( 3132): Launched version=113.0.5672.136 minSdkVersion=1 isBundle=false processName=com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-24 22:32:26.308 I/cr_ChildProcessService( 3132): Creating new ChildProcessService pid=3132
+12-24 22:32:26.658 W/cr_media( 3108): BLUETOOTH_CONNECT permission is missing.
+12-24 22:32:26.659 W/cr_media( 3108): registerBluetoothIntentsIfNeeded: Requires BLUETOOTH permission
+12-24 22:32:26.669 I/cr_LibraryLoader( 3132): Successfully loaded native library
+12-24 22:32:26.669 I/cr_CachingUmaRecorder( 3132): Flushed 2 samples from 2 histograms.
+12-24 22:32:26.686 I/wm_on_create_called( 3108): [83662688,app.disha.maps.MainActivity,performCreate,651]
+12-24 22:32:26.688 I/wm_on_start_called( 3108): [83662688,app.disha.maps.MainActivity,handleStartActivity,0]
+12-24 22:32:26.690 I/wm_on_resume_called( 3108): [83662688,app.disha.maps.MainActivity,RESUME_ACTIVITY,0]
+12-24 22:32:27.221 I/wm_on_top_resumed_gained_called( 3108): [83662688,app.disha.maps.MainActivity,topStateChangedWhenResumed]
+12-24 22:32:27.229 D/CoreBackPreview(  514): Window{937b281 u0 app.disha.maps.test/app.disha.maps.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@8505c5f, mPriority=0, mIsAnimationCallback=false}
+12-24 22:32:27.233 I/input_focus(  514): [Focus request 937b281 app.disha.maps.test/app.disha.maps.MainActivity,reason=UpdateInputWindows]
+12-24 22:32:27.763 I/am_uid_idle(  514): 10059
+12-24 22:32:27.879 W/chromium( 3108): [WARNING:display_webview.cc(32)] WebView overlays are enabled!
+12-24 22:32:28.116 I/input_focus(  514): [Focus entering 937b281 app.disha.maps.test/app.disha.maps.MainActivity (server),reason=Window became focusable. Previous reason: NOT_VISIBLE]
+12-24 22:32:28.120 I/sysui_multi_action(  514): [319,157,321,154,322,2488,325,153,757,761,758,7,759,1,806,app.disha.maps.test,871,app.disha.maps.MainActivity,904,com.android.shell,905,0,945,387,1320,4,1321,4]
+12-24 22:32:28.140 I/wm_activity_launch_time(  514): [0,83662688,app.disha.maps.test/app.disha.maps.MainActivity,2488]
+12-24 22:32:28.140 I/ActivityTaskManager(  514): Displayed app.disha.maps.test/app.disha.maps.MainActivity for user 0: +2s488ms
+12-24 22:32:28.176 I/ImeTracker(  514): app.disha.maps.test:519379ad: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-24 22:32:28.176 I/ImeTracker(  514): app.disha.maps.test:519379ad: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 22:32:28.303 D/CoreBackPreview(  514): Window{bcda8d5 u0 Splash Screen app.disha.maps.test EXITING}: Setting back callback null
+12-24 22:32:28.305 W/InputManager-JNI(  514): Input channel object 'bcda8d5 Splash Screen app.disha.maps.test (client)' was disposed without first being removed with the input manager!
+12-24 22:32:31.432 I/am_freeze(  514): [1545,android.process.acore]
+12-24 22:32:31.439 I/am_freeze(  514): [1735,android.process.media]
+12-24 22:32:31.750 I/am_compact(  514): [1545,android.process.acore,ANON,115928,64748,50388,0,-6040,0,-6040,6040,309,SOME,0,915,19,25900,-680]
+12-24 22:32:31.815 I/am_compact(  514): [1735,android.process.media,ANON,104444,54580,49100,0,-3160,0,-3160,3160,63,SOME,0,975,19,26580,-952]
+12-24 22:32:32.950 I/am_freeze(  514): [2498,com.android.carrierdefaultapp]
+12-24 22:32:32.960 I/am_freeze(  514): [1198,com.android.cellbroadcastreceiver.module]
+12-24 22:32:34.110 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:32:40.333 D/OomAdjuster(  514): Not killing cached processes
+12-24 22:32:44.482 I/am_freeze(  514): [1823,com.android.keychain]
+12-24 22:32:44.487 I/am_freeze(  514): [2406,com.android.dynsystem:dynsystem]
+12-24 22:32:44.490 I/am_freeze(  514): [2370,com.android.dynsystem]
+12-24 22:32:44.497 I/am_freeze(  514): [1025,com.android.settings]
+12-24 22:32:44.500 I/am_freeze(  514): [1716,com.android.localtransport]
