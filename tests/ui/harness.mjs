@@ -138,8 +138,8 @@ async function installMocks(context, state) {
 export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 export const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false };
 
-/** A fresh browser context + page with mocks and an error collector. */
-export async function open(browser, base, { init = '', seedView = true, device = PHONE, state = newState(), path: p = '/', colorScheme = 'light', geolocation = { latitude: fx.CENTER.lat, longitude: fx.CENTER.lon, accuracy: 12 }, permissions = ['geolocation'], locale = 'en-IN' } = {}) {
+/** A fresh browser context + page with mocks and an error collector. `route` may answer some requests in its own way. */
+export async function open(browser, base, { init = '', seedView = true, device = PHONE, state = newState(), path: p = '/', colorScheme = 'light', geolocation = { latitude: fx.CENTER.lat, longitude: fx.CENTER.lon, accuracy: 12 }, permissions = ['geolocation'], locale = 'en-IN', route } = {}) {
   const context = await browser.newContext({ ...device, locale, timezoneId: 'Asia/Kolkata', colorScheme, geolocation, permissions });
   await context.addInitScript(INIT_SCRIPT);
   if (init) await context.addInitScript(init);
@@ -149,6 +149,7 @@ export async function open(browser, base, { init = '', seedView = true, device =
     await context.addInitScript(`try { if (!localStorage.getItem('disha:lastview')) localStorage.setItem('disha:lastview', JSON.stringify({ center: [78.9629, 22.5937], zoom: 4.4, ts: Date.now() })); } catch (e) {}`);
   }
   await installMocks(context, state);
+  await route?.(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}\n${(e.stack || '').split('\n').slice(0, 4).join('\n')}`));

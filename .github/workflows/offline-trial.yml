@@ -39,7 +39,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm install --no-save --no-package-lock --prefix tools playwright && mkdir -p out
       - continue-on-error: true
-        run: node tools/offline-trial/link.mjs out https://raw.githack.com/satyam8h/disha-maps/offline-maps/index.html 2>&1 | cut -c1-2500 | tee out/link.log
+        run: node tools/offline-trial/link.mjs out "https://raw.githack.com/satyam8h/disha-maps/$(git ls-remote origin refs/heads/offline-maps | cut -f1)/index.html" 2>&1 | cut -c1-2500 | tee out/link.log
       - if: always()
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: tools/offline-trial/hand-in.sh offline-trial-link

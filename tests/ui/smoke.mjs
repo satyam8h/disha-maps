@@ -227,6 +227,14 @@ try {
       assert.ok(!hit(at, sp), `attribution vs speed ${J(at)} ${J(sp)}`);
       assert.ok(!hit(at, sim), `attribution vs sim ${J(at)} ${J(sim)}`);
       assert.ok(!hit(at, bar) && !hit(sp, bar) && !hit(sim, bar), 'something overlaps the ETA bar');
+      // a long trip on a narrow phone: the words in the bar need two rows, and what stands above it moves up
+      const eta = await page.evaluate(() => { const e = document.querySelector('.nav-rem'), was = e.textContent; e.textContent = '10 hr 45 min · 1,240 km'; return was; });
+      await settle(page, 200);
+      const now = {};
+      for (const [k, q] of [['bar', '.nav-bottom'], ['speed', '.nav-speed'], ['buttons', '.nav-fabs'], ['credits', '#mapinfo']]) now[k] = await page.locator(q).boundingBox();
+      assert.ok(now.bar.height > bar.height + 8, `two rows: ${J(now.bar)}`);
+      for (const k of ['speed', 'buttons', 'credits']) assert.ok(!hit(now[k], now.bar), `${k} ${J(now[k])} under the bar ${J(now.bar)}`);
+      await page.evaluate((was) => { document.querySelector('.nav-rem').textContent = was; }, eta);
     });
     await step('the puck follows the route and the covered part of the line is greyed', async () => {
       await page.locator('.nav-sim button', { hasText: '8×' }).click();
@@ -243,14 +251,17 @@ try {
       assert.equal(await page.evaluate(() => window.__disha.navActive), false);
       assert.equal(await page.evaluate(() => document.getElementById('app').classList.contains('navigating')), false);
     });
-    await step('Preview again, then End asks for confirmation and really ends', async () => {
+    await step('Preview again, then End asks for confirmation and really ends, with the map flat and north up', async () => {
       await page.locator('#panel .btn', { hasText: 'Preview' }).first().click();
       await page.locator('#nav .nav-top').waitFor({ state: 'visible' });
+      await page.waitForFunction(() => window.__stub.maps[0].getPitch() > 20, null, { timeout: 5000 });
       await page.locator('#nav .nav-bottom .btn.danger').click();
       await page.locator('#modal .btn.danger').waitFor({ state: 'visible', timeout: 3000 });
       await page.locator('#modal .btn.danger').click();
       await page.waitForFunction(() => document.getElementById('nav').hidden, null, { timeout: 4000 });
       assert.equal(await page.evaluate(() => window.__disha.navActive), false);
+      await settle(page, 300);
+      assert.deepEqual(await page.evaluate(() => { const m = window.__stub.maps[0]; return [Math.abs(Math.round(m.getBearing())), Math.round(m.getPitch())]; }), [0, 0]);
     });
     await step('Back walks back through directions → place → home', async () => {
       await page.goBack(); await settle(page, 350);
@@ -3023,6 +3034,89 @@ try {
     await step('dark theme on desktop', async () => {
       await page.emulateMedia({ colorScheme: 'dark' }); await settle(page, 400);
       await shot(page, '24-desktop-dark');
+    });
+    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · the light on the globe');
+  {
+    // The stand-in engine draws no Earth, so the tests say themselves that it is seen from space.
+    const init = "if (!localStorage.getItem('disha:settings')) localStorage.setItem('disha:settings', JSON.stringify({ basemap: 'satellite', globe: true }))";
+    const { page, errors, context } = await fresh(browser, base, { init, colorScheme: 'dark' });
+    const space = (on) => page.evaluate((v) => window.__disha.map.emit('space', v), on);
+    const open_ = async () => { await page.click('#c-sun'); await page.locator('#sunbar').waitFor(); await settle(page, 350); };
+    const depth = () => page.evaluate(() => window.__disha.router.depth);
+    const pad = () => page.evaluate(() => { const { top, bottom, left, right } = window.__stub.maps[0].getPadding(); return [top, bottom, left, right]; });
+    await step('the sun button takes the place of the 3D one, seen from space only', async () => {
+      assert.deepEqual([await page.locator('#c-sun').isVisible(), await page.locator('#c-tilt').isVisible()], [false, true]);
+      await space(true);
+      assert.deepEqual([await page.locator('#c-sun').isVisible(), await page.locator('#c-tilt').isVisible()], [true, false]);
+    });
+    await step('the bar opens and makes room; the phone’s Back button closes it and stays in the app', async () => {
+      const before = await pad();
+      await open_();
+      assert.ok((await pad())[1] > before[1] + 100, 'Earth moved up');
+      assert.equal(await depth(), 2);
+      assert.match(await text(page, '#sunbar .say'), /^The light that shows Earth best$/, 'no time beside a light that has nothing to do with it');
+      await shot(page, '29a-sunbar');
+      await page.goBack(); await settle(page, 400);
+      assert.equal(await page.locator('#sunbar').count(), 0);
+      assert.deepEqual([await depth(), await view(page), await pad()], [1, 'explore', before]);
+    });
+    await step('a message does not lie on the bar', async () => {
+      await open_();
+      await page.evaluate(() => window.__disha.map.emit('north-star', { turned: false }));
+      const toast = await page.locator('#toasts .toast').boundingBox(), bar = await page.locator('#sunbar').boundingBox();
+      assert.ok(toast.y + toast.height <= bar.y, `${JSON.stringify(toast)} on ${JSON.stringify(bar)}`);
+    });
+    await step('a place on the map can still be tapped: the bar makes way, and Back from there is the first screen', async () => {
+      await page.evaluate(() => window.__disha.map.emit('place-label', { id: 'l:1', name: 'India', lon: 79, lat: 22, kind: 'country', label: 'Country', source: 'map' }));
+      await page.locator('#panel .view-title', { hasText: 'India' }).waitFor({ timeout: 5000 });
+      assert.deepEqual([await page.locator('#sunbar').count(), await depth()], [0, 2]);
+      await page.goBack(); await settle(page, 400);
+      assert.deepEqual([await view(page), await depth()], ['explore', 1]);
+    });
+    await step('pulling the panel up, or coming closer, puts the bar away', async () => {
+      for (const away of [() => page.evaluate(() => window.__disha.panel.setSnap('half')), () => space(false)]) {
+        await open_();
+        await away(); await settle(page, 400);
+        assert.deepEqual([await page.locator('#sunbar').count(), await depth()], [0, 1]);
+        assert.equal(await page.evaluate(() => document.querySelector('#app').classList.contains('sun-open')), false);
+      }
+      await space(true);
+    });
+    await step('closed twice in a moment, it goes back only once', async () => {
+      await open_();
+      await page.evaluate(() => { const { router } = window.__disha; router.closeOverlay('sun'); router.closeOverlay('sun'); });
+      await settle(page, 400);
+      assert.deepEqual([await depth(), await view(page), await page.locator('#sunbar').count()], [1, 'explore', 0]);
+    });
+    await step('"Right now" is remembered, the slider is only for looking, and "Clear all data" puts the light back too', async () => {
+      const sun = () => page.evaluate(() => { const { sun } = window.__disha.map; return typeof sun === 'number' ? 'a time' : sun; });
+      const kept = () => page.evaluate(() => window.__disha.settings().globeSun);
+      await open_();
+      await page.locator('#sunbar button', { hasText: 'Right now' }).click(); await settle(page, 200);
+      assert.deepEqual([await sun(), await kept(), await page.locator('#sunbar').count()], ['now', 'now', 1]);
+      assert.match(await text(page, '#sunbar .say'), /^\d+:\d\d [ap]m\s*The real sun/i);
+      await page.locator('#sunbar input').fill('1200'); assert.equal(await sun(), 'a time');
+      await page.goBack(); await settle(page, 400);
+      assert.deepEqual([await sun(), await kept()], ['now', 'now']);
+      await page.evaluate(async () => (await import('/js/storage.js')).clearAll()); await settle(page, 300);
+      assert.deepEqual([await sun(), await kept()], [null, 'best']);
+      await page.evaluate(async () => { const { setSetting } = await import('/js/storage.js'); setSetting('basemap', 'satellite'); setSetting('globe', true); }); await settle(page, 300);
+      await space(true);
+    });
+    await step('turned on its side, and on a small tablet, the bar stands beside the panel', async () => {
+      for (const [width, height] of [[720, 360], [844, 390], [800, 1280]]) {
+        await page.setViewportSize({ width, height }); await settle(page, 300);
+        await open_();
+        const bar = await page.locator('#sunbar').boundingBox(), panel = await page.locator('#panel').boundingBox(), info = await page.locator('#mapinfo').boundingBox();
+        assert.ok(bar.x >= panel.x + panel.width && bar.x + bar.width <= width, `${width}: ${JSON.stringify({ bar, panel })}`);
+        assert.ok(info.y + info.height <= bar.y && info.y > 0 && info.x >= panel.x + panel.width, `${width}: the credits are free: ${JSON.stringify({ bar, info })}`);
+        await page.click('#sunbar .icon-btn'); await settle(page, 300);
+      }
     });
     await step('no console errors', async () => assert.deepEqual(errors, []));
     await context.close();

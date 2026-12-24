@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pixelRatioFor, shouldDegrade, meanFrameMs, FrameSampler, WINDOW, clampLevel, MAX_LEVEL, loadPerf, savePerf } from '../js/perf.js';
+import { pixelRatioFor, shouldDegrade, isSlow, meanFrameMs, FrameSampler, WINDOW, clampLevel, MAX_LEVEL, loadPerf, savePerf } from '../js/perf.js';
 import { setJSON } from '../js/storage.js';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -18,10 +18,12 @@ test('pixel ratio is capped by step and never below 1', () => {
 });
 
 test('the step is remembered, but a map that became faster starts at full quality again', () => {
-  savePerf({ level: 2, fps: true });
-  assert.deepEqual(loadPerf(), { level: 2, fps: true });
+  savePerf({ level: 2, globe: 1, fps: true });
+  assert.deepEqual(loadPerf(), { level: 2, globe: 1, fps: true });
   setJSON('perf', { level: 2, fps: true }); // saved by a version before the map became faster
-  assert.deepEqual(loadPerf(), { level: 0, fps: true });
+  assert.deepEqual(loadPerf(), { level: 0, globe: 0, fps: true });
+  setJSON('perf', { level: 2, fps: false, speed: 2 }); // that version let a slow globe lower the whole map
+  assert.deepEqual(loadPerf(), { level: 0, globe: 0, fps: false });
 });
 
 test('levels are clamped, including bad stored values', () => {
@@ -38,6 +40,7 @@ test('only a full window of slow frames steps quality down, and never past the l
   assert.equal(shouldDegrade(slow.slice(0, WINDOW - 1), 0), false);
   assert.equal(shouldDegrade(fast, 0), false);
   assert.equal(shouldDegrade(slow, MAX_LEVEL), false);
+  assert.equal(isSlow(slow), true, 'slow, whatever step the map is at');
   assert.equal(meanFrameMs([]), 0);
 });
 
@@ -57,6 +60,18 @@ test('the sampler ignores pauses and frames outside movement, and reports full w
   s.stop();
   s.tick(t + 10);
   assert.equal(s.deltas.length, 0);
+});
+
+test('frames of the globe and of the flat map are not judged together', () => {
+  const windows = [];
+  const s = new FrameSampler((w) => windows.push([s.what, w.length]));
+  s.start();
+  let t = 0;
+  const frames = (what, n) => { for (let i = 0; i < n; i++) { s.about(what); t += 40; s.tick(t); } };
+  frames('map', WINDOW - 5); frames('globe', WINDOW - 5); frames('map', WINDOW - 5);
+  assert.deepEqual(windows, []);
+  frames('globe', WINDOW + 1);
+  assert.deepEqual(windows, [['globe', WINDOW]]);
 });
 
 test('index.html starts the same style download that config.js names, and preloads real modules', () => {
