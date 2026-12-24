@@ -1074,7 +1074,7 @@ export default {
   "Function halls": "समारोह हॉल",
   "approximate spot": "अनुमानित जगह",
   "Approximate location": "अनुमानित जगह",
-  "The real spot may be a few hundred metres away, sometimes more. Call or ask nearby before a long trip.": "असली जगह कुछ सौ मीटर दूर हो सकती है, कभी-कभी उससे भी ज़्यादा। दूर जाने से पहले फ़ोन करें या आसपास पूछ लें।",
+  "The real spot is often within 1 km, but can be further. Call or ask nearby before a long trip.": "असली जगह अक्सर 1 किमी के अंदर होती है, पर इससे दूर भी हो सकती है। दूर जाने से पहले फ़ोन करें या आसपास पूछ लें।",
   "From a government village survey": "सरकारी ग्रामीण सर्वे से",
   "The spot was noted during the survey. The place may have changed since.": "यह जगह सर्वे के समय दर्ज की गई थी। तब से यहाँ बदलाव हुआ हो सकता है।",
   "Is this place here?": "क्या यह जगह यहाँ है?",

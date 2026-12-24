@@ -207,7 +207,7 @@ export default function placeView(ctx, params) {
   function sureness() {
     if (!place.spot) return '';
     const [title, words] = place.spot === 2
-      ? [t('Approximate location'), t('The real spot may be a few hundred metres away, sometimes more. Call or ask nearby before a long trip.')]
+      ? [t('Approximate location'), t('The real spot is often within 1 km, but can be further. Call or ask nearby before a long trip.')]
       : [t('From a government village survey'), t('The spot was noted during the survey. The place may have changed since.')];
     return h('div', { class: 'notice', id: 'sure' }, ic(place.spot === 2 ? 'crosshair' : 'info', { size: 20 }), h('div', { class: 'n-body' }, h('b', null, title), h('span', null, words)));
   }
