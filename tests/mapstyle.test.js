@@ -123,7 +123,9 @@ test('poi image names are unique and match kinds', () => {
 test('satellite hides the drawn map but keeps labels, imagery and main roads', () => {
   const m = byId(buildStyle(base(), { theme: 'light', basemap: 'satellite' }));
   assert.equal(m['disha-imagery'].layout.visibility, 'visible');
-  assert.equal(m.water.layout.visibility, 'none');
+  assert.notEqual(m.water.layout.visibility, 'none', 'the sea gets a blue tint');
+  assert.deepEqual(m.water.paint['fill-opacity'].slice(-2), [9.5, 0], 'only from far away');
+  for (const id of ['disha-imagery', 'disha-world']) assert.ok(m[id].paint['raster-saturation'].at(-1) > m[id].paint['raster-saturation'][4], 'photos keep more of their own colours close by');
   assert.equal(m.building.layout.visibility, 'none');
   assert.equal(m['building-3d'].layout.visibility, 'none');
   assert.equal(m.road_minor.layout.visibility, 'none');
