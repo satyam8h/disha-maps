@@ -42,7 +42,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 
 **Offline maps**
 - Save a city or town, and its map opens with no internet at all. The list has 913 of them in India, with the size of each: a town takes 3 to 4 MB, Jaipur 7, Delhi 31. Or move the map and save what is in the frame, anywhere in the world
-- Save the road of a trip: the map for about 3 km on both sides, the route with its steps, and the crossings, tolls and speed breakers on it. It can then be driven without internet, with voice. Only a new route needs the internet, and off the road Disha says so once and waits until you are back on it
+- Save the road of a trip: the map for about 3 km on both sides, the route with its steps, and the crossings, tolls and speed breakers on it. It can then be driven without internet, with voice. Only a new route needs the internet: when you leave the road, Disha says so once and draws a line back to it
 - A download that is cut off goes on by itself, also after Disha was closed. In a browser it doesn't go on with mobile data if it began on Wi-Fi (the Android app can't tell the two apart)
 - Settings → Offline maps lists what is saved, with its size and date, to update, rename or delete. The old map works until its update is complete
 
