@@ -1,0 +1,26 @@
+22:30:20   $ getprop ro.build.version.release
+22:30:20   $ dumpsys webviewupdate | grep -i "current webview package"
+22:30:20   $ df -h /data | tail -1
+22:30:20 android {"release":"14","webview":"Current WebView package (name, version): (com.android.webview, 113.0.5672.136)","disk":"/dev/block/dm-38 7.7G 227M  7.3G   3% /data/user/0"}
+22:30:20   $ settings put global window_animation_scale 0
+22:30:21   $ logcat -G 16M
+22:30:21   $ logcat -c
+22:30:21   $ cat /proc/meminfo | head -3
+22:30:21 memory "MemTotal: 2021528 kB MemFree: 275736 kB MemAvailable: 982644 kB"
+22:30:22   $ pm grant app.disha.maps.test android.permission.POST_NOTIFICATIONS
+22:30:34 first start {"ms":11918,"ua":"Mozilla/5.0 (Linux; Android 14; Android SDK built for x86_64 Build/UE1A.230829.036.A1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36 DishaAndroid/1","plain":false,"engine":"6.23.1","webgl2":true,"onLine":true,"line":"unknown","locks":true,"able":true,"estimate":{"quota":4981238169,"usage":0,"usageDetails":{}},"persist":false}
+22:31:06 saved {"seconds":14,"map":{"id":"my24y0yj0","key":"city:Jaipur:Rajasthan","kind":"city","name":"Jaipur","hi":"जयपुर","box":[75.65386,26.74761,75.95747,27.03756],"mb":7.2,"count":315,"store":"area-my24y0yj1","bytes":12365049,"ver":"20261220_080001_pt","at":1798151464958}}
+22:31:08   $ am force-stop app.disha.maps.test
+22:31:08   $ cmd connectivity airplane-mode enable
+22:31:12   $ settings get global airplane_mode_on
+22:31:12 airplane again "1"
+22:31:23 open 11116
+22:31:25   error: Failed to load resource: net::ERR_EMPTY_RESPONSE
+22:31:25   $ ps -A -o RSS,NAME | grep -iE "disha|webview"
+22:31:25 before "73 MB webview_zygote, 84 MB com.android.webview:webview_service, 112 MB com.android.webview:webview_apk, 206 MB app.disha.maps.test, 249 MB com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0"
+22:31:29   waiting 2308 {"dir":{"mode":"drive","status":"loading"},"asked":1,"worker":true,"vis":"visible"}  22:31:29 up 1 min, 0 users, load average: 3.63, 1.57, 0.58 Mem: 1974 1743 231 4 4 206964 81.2 app.disha.maps.test 259724 19.6 com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0  | here 4.5 11996
+22:31:38   waiting 10749 {"dir":{"mode":"drive","status":"loading"},"asked":1,"worker":true,"vis":"visible"} adb: spawnSync adb ETIMEDOUT | here 4.3 11422
+22:31:54   waiting 27061 {"no":"page does not answer"} adb: spawnSync adb ETIMEDOUT | here 3.7 11838
+22:31:56 Error: the phone is gone: Jaipur: Hawa Mahal to the airport
+    at file:///home/runner/work/disha-maps/disha-maps/tools/offline-trial/phone.mjs:117:46
+22:32:26 no logcat Error: spawnSync adb ETIMEDOUT
