@@ -17,6 +17,7 @@ import { getJSON, limiter, isAbort } from './net.js';
 import { decodePolyline, cumulative, bboxOf, haversine } from './geo.js';
 import { valhallaIcon, valhallaKind, osrmIcon, osrmStepText, stepKindFromOSRM } from './instructions.js';
 import { t } from './i18n.js';
+import { onPhone } from './onphone.js';
 
 export const MODES = {
   drive: { id: 'drive', get label() { return t('Drive'); }, icon: 'car', costing: 'auto', osrm: 'car' },
@@ -178,10 +179,10 @@ export function valhallaBody(waypoints, mode, options, lang, wantAlternates, exc
   return body;
 }
 
-async function valhallaRoute(waypoints, mode, options, lang, wantAlternates, signal, exclude) {
+async function valhallaRoute(waypoints, mode, options, lang, wantAlternates, signal, exclude, timeout) {
   const body = valhallaBody(waypoints, mode, options, lang, wantAlternates, exclude);
   const url = `${CONFIG.valhalla}/route?json=${encodeURIComponent(JSON.stringify(body))}`;
-  return getJSON(url, { signal, timeout: 20000 });
+  return getJSON(url, { signal, timeout });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -270,7 +271,10 @@ export class RouteError extends Error {
  * Returns { routes, provider, dropped }. `dropped` lists the settings that were on but could not be
  * applied (the backup server takes none of them), so the screen can say so instead of hiding it.
  * `exclude` is a list of { lat, lon } whose nearest roads the route must not use (a road choice).
- * Throws RouteError with kind 'noroute' | 'same' | 'unavailable' | 'modeunavailable'.
+ * Without internet, and when the router does not answer, the way is found on this phone if a saved map holds
+ * all the places (phoneroutes.js): provider 'phone'.
+ * Throws RouteError with kind 'noroute' | 'same' | 'unavailable' | 'modeunavailable' | 'notsaved' (no internet,
+ * and no saved map for this trip) | 'nophoneroute' (nor a way inside the saved maps).
  */
 export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lang = 'en-US', alternatives = true, exclude = [], signal }) {
   const stops = (waypoints || []).filter((w) => w && !w.through);
@@ -282,8 +286,23 @@ export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lan
   const lim = limiter('routing', CONFIG.throttle.routing);
   const wanted = activeOptions(mode, options);
 
+  const phone = onPhone.routes, saved = !!phone?.covers(waypoints);
+  const byPhone = async () => {
+    try {
+      const routes = await phone.find({ waypoints, mode, options, lang, alternatives: alternatives && waypoints.length === 2, exclude, signal });
+      return routes.length ? { routes, provider: 'phone', dropped: routes[0].dropped } : null;
+    } catch (e) { if (isAbort(e)) throw e; console.warn('Route on this phone:', e); return null; }
+  };
+  if (phone?.isOffline()) {
+    if (!saved) throw new RouteError(t('No internet. Disha can still find a route when the start and the destination are in a map saved on this phone.'), 'notsaved');
+    const found = await byPhone();
+    if (found) return found;
+    throw new RouteError(t('No internet, and Disha found no way inside the maps saved on this phone.'), 'nophoneroute');
+  }
+
   try {
-    const json = await lim.run(() => valhallaRoute(waypoints, mode, options, lang, alternatives, signal, exclude), signal);
+    // (with a saved map there is no need to wait long for a weak signal)
+    const json = await lim.run(() => valhallaRoute(waypoints, mode, options, lang, alternatives, signal, exclude, saved ? 9000 : 20000), signal);
     const routes = parseValhalla(json, { mode });
     if (routes.length) return { routes, provider: 'valhalla', dropped: [] };
   } catch (e) {
@@ -291,6 +310,12 @@ export async function fetchRoutes({ waypoints, mode = 'drive', options = {}, lan
     if (e.status === 400 && VALHALLA_NO_ROUTE.has(e.body?.error_code)) {
       throw new RouteError(t("We couldn't find a route between these places for this way of travelling."), 'noroute');
     }
+  }
+
+  if (phone) phone.failed(); // is it the internet?
+  if (saved) {
+    const found = await byPhone();
+    if (found) return found;
   }
 
   // The backup server has no two-wheeler profile. A car route could use roads closed to two-wheelers,

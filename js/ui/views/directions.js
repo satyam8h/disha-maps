@@ -18,6 +18,7 @@ import { compareRoutes, differences, makeChoice, readChoice, planWithChoices } f
 import { askLink, tipChoice, tipAge, OLD_DAYS, QUESTION_MAX } from '../../roadtip.js';
 import { RULES, partsOf, tilesOf, tooLong } from '../../offline.js';
 import { packTrip, tripMap } from '../../savedtrip.js';
+import { onPhone } from '../../onphone.js';
 import { canSave, loadSizes, mapName, nameStop, percent, saveMap } from './offline.js';
 import { t, tn, placeName, formatLocale } from '../../i18n.js';
 
@@ -769,7 +770,7 @@ export default function directionsView(ctx, params) {
     if (tooLong(tiles.length, mb)) { toast(t('This trip is too long to save. Save it in parts: plan it to a town on the way, then from there.'), { ms: 8000 }); return; }
     const parts = partsOf(tiles.length, mb);
     const ok = await openModal(h('div', null,
-      h('p', { class: 'modal-body' }, t('This saves the map for about 3 km on both sides of the road, and this route with all its steps. You can then drive it without internet. Only a new route still needs it.')),
+      h('p', { class: 'modal-body' }, t('This saves the map for about 3 km on both sides of the road, and this route with all its steps. You can then drive it without internet. If you leave the road, Disha finds a new way inside this strip.')),
       h('p', { class: 'modal-body' }, h('b', null, mb ? t('About {mb} to download', { mb: t('{n} MB', { n: Math.max(1, Math.round(mb)) }) }) : t('The size isn’t known here. A download stops at {mb}.', { mb: t('{n} MB', { n: RULES.bytes / 1e6 }) })), parts > 1 ? ` · ${t('in two downloads')}` : ''),
       ctx.offline.byKey(map.key) ? h('p', { class: 'modal-body' }, t('It takes the place of the other road that you saved for this trip.')) : null,
       h('div', { class: 'modal-actions' },
@@ -788,7 +789,7 @@ export default function directionsView(ctx, params) {
       if (originIsMe()) Object.assign(s.waypoints[0], { lat: NaN, lon: NaN }); // (from where they are now)
       plan({ fit: false });
     };
-    return notice('info', t('The route you saved on {date}.', { date }), ctx.net.offline ? [] : [h('button', { type: 'button', onClick: again }, t('Plan it again'))]);
+    return notice('info', t('The route you saved on {date}.', { date }), ctx.net.offline && !onPhone.routes?.covers(s.waypoints.slice(originIsMe() ? 1 : 0)) ? [] : [h('button', { type: 'button', onClick: again }, t('Plan it again'))]);
   }
 
   /** A saved trip to the same place, for when no route can be had. */
@@ -810,6 +811,7 @@ export default function directionsView(ctx, params) {
     if (s.status === 'loading') {
       bodyHost.append(h('div', { class: 'routes' }, h('div', { class: 'route', 'aria-busy': 'true' },
         h('div', { class: 'skel', style: { height: '24px', width: '45%', marginBottom: '10px' } }), h('div', { class: 'skel', style: { height: '13px', width: '65%' } }))));
+      if (onPhone.routes?.instead(s.waypoints)) bodyHost.append(h('div', { class: 'live-note', role: 'status' }, t('No internet. Finding the way on your phone…')));
       return;
     }
     if (s.status === 'error') {
@@ -823,7 +825,7 @@ export default function directionsView(ctx, params) {
         ], 'alert'));
         return;
       }
-      const action = e.kind === 'unavailable' ? h('button', { type: 'button', onClick: () => plan() }, t('Try again'))
+      const action = ['unavailable', 'notsaved', 'nophoneroute'].includes(e.kind) ? h('button', { type: 'button', onClick: () => plan() }, t('Try again'))
         : e.kind === 'nolocation' ? h('button', { type: 'button', onClick: () => editWaypoint(0) }, t('Choose start')) : null;
       bodyHost.append(h('div', { class: 'notice err', role: 'alert' }, ic('warn', { size: 20 }), h('span', null, e.message), action));
       const there = e.kind === 'noroute' ? null : savedTripThere();
@@ -857,6 +859,13 @@ export default function directionsView(ctx, params) {
         ? t('The backup routing server is in use. It has no alternative routes and can’t apply: {settings}.', { settings: settingNames(dropped) })
         : t('The backup routing server is in use, so there are no alternative routes.');
       bodyHost.append(h('div', { class: 'notice', style: { marginTop: '4px' } }, ic('info', { size: 20 }), h('span', null, text)));
+    }
+    if (r.provider === 'phone') {
+      const dropped = r.dropped || [];
+      const words = [ctx.net.offline ? t('No internet, so your phone found this route in your saved maps.') : t('The route service isn’t answering, so your phone found this route in your saved maps.'), t('It doesn’t include live traffic.')];
+      if (s.mode === 'walk' || s.mode === 'bike') words.push(t('Hills are not counted in the time.'));
+      if (dropped.length) words.push(t('It can’t apply: {settings}.', { settings: settingNames(dropped) }));
+      bodyHost.append(notice('info', words.join(' '), ctx.net.offline ? [] : [h('button', { type: 'button', onClick: () => plan({ fit: false }) }, t('Plan it again'))]));
     }
     const cards = h('div', { class: 'routes' });
     s.routes.forEach((x, i) => cards.append(routeCard(x, i)));

@@ -2260,7 +2260,7 @@ try {
       await row('Trip to Cubbon Park').locator('.item').click();
       await page.locator('#panel .route').first().waitFor({ timeout: 5000 });
       assert.match(await text(page, '#panel'), /The route you saved on/);
-      assert.ok(!/Plan it again/.test(await text(page, '#panel')), 'that needs internet');
+      assert.match(await text(page, '#panel'), /Plan it again/, 'the phone can do that: the trip is in a saved map');
       assert.deepEqual(await page.evaluate(() => window.__disha.dir.routes[0].steps.map((x) => x.text)), steps);
       await shot(page, '86-offline-trip-open');
       await page.locator('#panel .btn.go').click();
@@ -2406,6 +2406,87 @@ try {
       assert.ok(!(await text(page, '#suggest')).includes(say('No internet: these are from the maps saved on your phone.')));
       assert.deepEqual(errors.filter((e) => !/disha: HTTP 404; overpass/.test(e)), []); // (the map was not saved there: it says so)
     });
+    await context.close();
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · directions without internet');
+  for (const hindi of [false, true]) {
+    const state = newState(), C = fx.CENTER, lang = hindi ? 'Hindi' : 'English';
+    const say = (en) => (hindi ? HI[en] : en);
+    // a few streets around the middle: along the south, up on the east side, back along the north, and a short cut
+    const street = (cls, name, pts) => { const path = pts.map(([x, y]) => [C.lon + x / 1000, C.lat + y / 1000]); return [{ layer: 'transportation', tags: { class: cls }, path }, { layer: 'transportation_name', tags: { class: cls, name }, path }]; };
+    state.names = [street('primary', 'Museum Road', [[-12, -5], [12, -5]]), street('secondary', 'Queens Road', [[6, -5], [6, 6]]), street('tertiary', 'Lake Road', [[-12, 6], [12, 6]]), street('minor', 'Short Lane', [[-8, -5], [-8, 6]])].flat();
+    const { page, errors, context } = await fresh(browser, base, { state, permissions: ['geolocation'], geolocation: { latitude: C.lat - 0.005, longitude: C.lon, accuracy: 5 }, ...(hindi ? { locale: 'hi-IN' } : {}) });
+    const go = async (from, to, mode = 'drive') => {
+      await page.evaluate(() => window.__disha.router.home());
+      await settle(page, 400);
+      await page.evaluate(([a, b, m]) => window.dishaOpenLink(`?route=${a.join(',')};${b.join(',')}&names=Start|End&mode=${m}`), [[C.lat + from[1] / 1000, C.lon + from[0] / 1000], [C.lat + to[1] / 1000, C.lon + to[0] / 1000], mode]);
+    };
+    await step(`${lang}: with the map of the town saved, a new route is found on the phone`, async () => {
+      if (hindi) await page.evaluate(async () => (await import('/js/storage.js')).setSetting('voiceLang', 'hi-IN'));
+      await page.evaluate(({ lat, lon }) => window.__disha.offline.save({ key: 'city:B', kind: 'city', name: 'Bengaluru', box: [lon - 0.02, lat - 0.02, lon + 0.02, lat + 0.02], mb: 1 }), C);
+      await page.waitForFunction(() => window.__disha.offline.maps[0]?.store && !window.__disha.offline.maps[0].job, null, { timeout: 20000 });
+      await page.waitForFunction(async () => !!(await caches.match(new URL('offline/roads.json', location.href).href)), null, { timeout: 5000 });
+      // (there is no service worker in these tests, so the worker has to be loaded before the internet goes; tests/engine/offline.mjs has one)
+      await page.evaluate(({ lat, lon }) => window.__disha.phoneRoutes.warm([{ lat, lon }]), C);
+      await context.setOffline(true);
+      await page.waitForFunction(() => window.__disha.net.offline, null, { timeout: 5000 });
+      state.requests.length = 0;
+      await go([0, -5], [8, 6]);
+      await page.locator('#panel .route').first().waitFor({ timeout: 10000 });
+      const t = await text(page, '#panel');
+      assert.ok(t.includes(say('No internet, so your phone found this route in your saved maps.')), t);
+      const r = await page.evaluate(() => { const [x, ...others] = window.__disha.dir.routes; return { by: x.provider, text: x.steps.map((s) => s.text), km: x.distance, others: others.length }; });
+      assert.equal(r.by, 'phone');
+      assert.deepEqual(r.text, hindi ? ['Museum Road पर पूर्व की ओर चलें', 'Queens Road पर बाएँ मुड़ें', 'Lake Road पर दाएँ मुड़ें', 'आप अपनी मंज़िल पर पहुँच गए हैं'] : ['Head east on Museum Road', 'Turn left onto Queens Road', 'Turn right onto Lake Road', 'You have arrived at your destination']);
+      assert.ok(r.km > 1900 && r.km < 2300, `${r.km} m`);
+      assert.ok(!state.requests.some((u) => /valhalla|openstreetmap\.de|osrm/.test(String(u.url || u))), 'no router is asked');
+      await settle(page, 400);
+      await shot(page, `94-route-offline-${lang.toLowerCase()}`);
+    });
+    await step(`${lang}: on foot and by two-wheeler too, and outside the saved map it says why not`, async () => {
+      for (const mode of ['walk', 'moto']) {
+        await go([-10, -5], [-6, 6], mode);
+        await page.waitForFunction((m) => window.__disha.dir?.mode === m && window.__disha.dir.status === 'ready', mode, { timeout: 10000 });
+        assert.equal(await page.evaluate(() => window.__disha.dir.routes[0].via), 'Short Lane');
+      }
+      await go([0, -5], [300, 0]);
+      await page.locator('#panel .notice.err', { hasText: say('No internet. Disha can still find a route when the start and the destination are in a map saved on this phone.') }).waitFor({ timeout: 5000 });
+      await shot(page, `95-route-outside-${lang.toLowerCase()}`);
+    });
+    if (!hindi) await step('leaving the route without internet: a new one from the phone, and a dotted line back where there is none', async () => {
+      await page.evaluate(() => window.__disha.router.home());
+      await page.evaluate(({ lat, lon }) => window.__disha.directionsTo({ lat: lat + 0.006, lon: lon + 0.008, name: 'End', kind: 'generic', id: 'p:e' }), C);
+      await page.locator('#panel .btn.go').waitFor({ timeout: 10000 });
+      await page.locator('#panel .btn.go').click();
+      await page.locator('#nav .nav-dist').waitFor({ timeout: 5000 });
+      const before = await page.evaluate(() => window.__disha.navigator.route.id);
+      const drive = async (x, y) => { await context.setGeolocation({ latitude: C.lat + y / 1000, longitude: C.lon + x / 1000, accuracy: 5 }); await settle(page, 350); };
+      for (let i = 0; i < 6; i++) await drive(-1 - i, -5); // the wrong way along the same road
+      for (let i = 0; i < 4; i++) await drive(-8, -4 + i);
+      await page.waitForFunction((id) => window.__disha.navigator.route.id !== id, before, { timeout: 15000 });
+      const now = await page.evaluate(() => ({ by: window.__disha.navigator.route.provider, text: window.__disha.navigator.route.steps.map((s) => s.text), strayed: window.__disha.navigator.strayed }));
+      assert.equal(now.by, 'phone'); assert.equal(now.strayed, false);
+      assert.ok(now.text.some((x) => /Lake Road/.test(x)), now.text.join(' | '));
+      assert.match(await text(page, '#nav .nav-notice'), /New route found, without internet/);
+      await shot(page, '96-reroute-offline');
+      for (let i = 0; i < 6; i++) await drive(-60 - i, 40);
+      assert.match(await text(page, '#nav .nav-notice'), /No internet, so Disha can’t find a new way/);
+      await page.evaluate(() => window.__disha.navigator.end());
+      await settle(page, 500);
+    });
+    if (!hindi) await step('the router does not answer although there is internet: the phone helps out', async () => {
+      state.fail.valhalla = 99;
+      await context.setOffline(false);
+      await page.waitForFunction(() => !window.__disha.net.offline, null, { timeout: 5000 });
+      await go([0, -5], [8, 6]);
+      await page.locator('#panel .notice', { hasText: 'The route service isn’t answering, so your phone found this route in your saved maps.' }).waitFor({ timeout: 15000 });
+      state.fail.valhalla = 0;
+      await page.locator('#panel .notice button', { hasText: 'Plan it again' }).click();
+      await page.waitForFunction(() => window.__disha.dir.status === 'ready' && window.__disha.dir.routes[0].provider === 'valhalla', null, { timeout: 10000 });
+    });
+    await step(`${lang}: no errors`, async () => { assert.deepEqual(errors.filter((e) => !/HTTP 500|down/.test(e)), []); });
     await context.close();
   }
 

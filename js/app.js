@@ -30,6 +30,7 @@ import { differences } from './roadchoice.js';
 import { LiveTimes } from './livetimes.js';
 import { OfflineMaps } from './offline.js';
 import { PhonePlaces, keepPlaces } from './phoneplaces.js';
+import { PhoneRoutes } from './phoneroutes.js';
 import { onPhone } from './onphone.js';
 import { unpackTrip } from './savedtrip.js';
 import { Connection } from './connection.js';
@@ -98,6 +99,8 @@ export async function initApp() {
 
   // without internet, the search looks in the maps that are saved here
   ctx.phone = onPhone.places = new PhonePlaces(ctx.offline, { offline: () => ctx.net.offline, failed: () => ctx.net.check() });
+  // and new routes are found in them
+  ctx.phoneRoutes = onPhone.routes = new PhoneRoutes(ctx.offline, { offline: () => ctx.net.offline, failed: () => ctx.net.check() });
 
   // ---- controls icons ----
   $('#c-layers').innerHTML = icon('layers', { size: 22 });
@@ -728,6 +731,8 @@ export async function initApp() {
   // ---- offline maps ----
   const say = (text, opts = {}) => { if (!ctx.navActive) toast(text, { ms: 6000, ...opts }); };
   ctx.offline.on('saved', (m) => { if (ctx.router.viewName !== 'offline') say(t('{name} is saved. It now works without internet.', { name: mapName(m) }), { action: toOffline() }); }); // (there you see it)
+  const roadRules = () => ctx.phoneRoutes.keepRules().catch((e) => console.info('Road rules:', e.message)); // for new routes without internet
+  ctx.offline.on('saved', roadRules);
   ctx.offline.on('stopped', async (m) => {
     const why = m.job?.why;
     if (why === 'full') say(t('Your phone is almost full, so the map couldn’t be saved.'), { action: toOffline() });
@@ -739,6 +744,7 @@ export async function initApp() {
     if (offline) return;
     toldOffline = false;
     ctx.offline.back();
+    roadRules();
     if (standIn) { standIn = false; map.setStyleOptions({ basemap: getSettings().basemap }); }
   });
   window.addEventListener('storage', (e) => { if (e.key === 'disha:offline') ctx.offline.sync(); }); // from another page of Disha
@@ -746,7 +752,7 @@ export async function initApp() {
     const lost = await ctx.offline.start().catch((e) => { console.warn(e); return []; });
     if (lost.length) { say(t('Your phone deleted {name} to free up space.', { name: lost.map(mapName).join(', ') }), { ms: 9000, action: toOffline() }); return; }
     if (!ctx.offline.maps.length && !standIn && !ctx.net.offline) return; // (nobody here needs to know)
-    if (await ctx.net.check()) return;
+    if (await ctx.net.check()) { roadRules(); return; }
     toldOffline = true;
     if (getSettings().basemap === 'satellite' && !standIn) { standIn = true; map.setStyleOptions({ basemap: 'map' }); }
     const names = ctx.offline.maps.filter((m) => m.store).map(mapName);
