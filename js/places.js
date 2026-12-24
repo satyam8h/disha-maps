@@ -11,6 +11,7 @@ import { parseOpeningHours } from './openinghours.js';
 import { escapeHTML } from './format.js';
 import { parseRoad } from './routelock.js';
 import { parseTipParams } from './roadtip.js';
+import { areaView } from './areas.js';
 import { t } from './i18n.js';
 
 const detailCache = new Cache(60, 15 * 60 * 1000);
@@ -251,7 +252,7 @@ export function placeLink(place, base = (typeof location !== 'undefined' ? locat
   if (place.osmType && place.osmId) q.set('place', `${place.osmType[0]}${place.osmId}`);
   q.set('ll', `${(+place.lat).toFixed(6)},${(+place.lon).toFixed(6)}`);
   if (place.name && !place.isPin) q.set('name', place.name);
-  q.set('z', '17');
+  q.set('z', String((!place.isPin && areaView(place.kind)) || 17));
   return `${base}?${q}`;
 }
 

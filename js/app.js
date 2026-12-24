@@ -15,7 +15,7 @@ import placeView from './ui/views/place.js';
 import directionsView, { toWaypoint } from './ui/views/directions.js';
 import saved from './ui/views/saved.js';
 import settingsView from './ui/views/settings.js';
-import offlineView, { areaView, mapName } from './ui/views/offline.js';
+import offlineView, { frameView, mapName } from './ui/views/offline.js';
 import tipView from './ui/views/tip.js';
 import markView from './ui/views/mark.js';
 import { h, ic, toast, dismissToast, closeModal, isDesktopLayout, frameThrottle } from './ui/dom.js';
@@ -24,6 +24,7 @@ import { CATEGORIES, GROUP_COLORS } from './kinds.js';
 import { setupSun } from './ui/sunbar.js';
 import { parseLinkParams, fetchById } from './places.js';
 import { reverseGeocode, searchText } from './search.js';
+import { levelForZoom } from './areas.js';
 import { haversine, sliceLine } from './geo.js';
 import { differences } from './roadchoice.js';
 import { LiveTimes } from './livetimes.js';
@@ -172,7 +173,7 @@ export async function initApp() {
   ctx.router.register('saved', saved);
   ctx.router.register('settings', settingsView);
   ctx.router.register('offline', offlineView);
-  ctx.router.register('area', areaView);
+  ctx.router.register('frame', frameView);
   ctx.router.register('tip', tipView);
   ctx.router.register('mark', markView);
 
@@ -220,7 +221,7 @@ export async function initApp() {
     const active = name === 'results' ? inst.categoryId : null;
     for (const [id, el] of chipEls) el.classList.toggle('on', id === active);
     // These screens have their own header and hide the search bar themselves (a tap there would leave them).
-    if (!['directions', 'tip', 'mark', 'area'].includes(name) && !ctx.navActive) ctx.setTopVisible(true);
+    if (!['directions', 'tip', 'mark', 'frame'].includes(name) && !ctx.navActive) ctx.setTopVisible(true);
     if (name !== 'place') ctx.state.place = null;
     liveMod?.onView(ctx, name);
     $('#c-live').classList.toggle('on', !!liveMod?.LIVE_VIEWS.has(name));
@@ -482,7 +483,7 @@ export async function initApp() {
 
   // ---- map taps ----
   const dropPin = (lat, lon) => ({ id: pinId(lat, lon), name: 'Dropped pin', address: '', lat, lon, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' });
-  const blockPlaceTaps = () => ctx.navActive || ['directions', 'area'].includes(ctx.router.viewName) || ctx.router.overlayOpen;
+  const blockPlaceTaps = () => ctx.navActive || ['directions', 'frame'].includes(ctx.router.viewName) || ctx.router.overlayOpen;
 
   map.on('poi', (p) => {
     if (mapPick) { finishPick(p); return; }
@@ -492,7 +493,7 @@ export async function initApp() {
   map.on('place-label', (p) => {
     if (mapPick) { finishPick(p); return; }
     if (blockPlaceTaps()) return;
-    ctx.openPlace(p, { fly: 'focus' });
+    ctx.openPlace(p, { fly: 'pan' }); // and then to all of it, once its size is known
   });
   map.on('empty-click', async ({ lat, lon }) => {
     if (mapPick) {
@@ -505,10 +506,15 @@ export async function initApp() {
     if (v === 'place') ctx.router.back();
     else if (v === 'explore' && ctx.panel.snap !== 'peek') ctx.panel.setSnap('peek');
   });
-  map.on('longpress', ({ lat, lon }) => {
+  ctx.pinExactly = (lat, lon, fly = 'focus') => ctx.openPlace(dropPin(lat, lon), { fly, remember: false });
+  map.on('longpress', ({ lat, lon, label }) => {
     if (blockPlaceTaps()) return;
     if (mapPick) { finishPick(dropPin(lat, lon)); return; }
-    ctx.openPlace(dropPin(lat, lon), { fly: 'pan', remember: false });
+    // From far away a finger covers a whole district: then it means the area, or the name it is on.
+    const level = levelForZoom(map.view().zoom);
+    if (!level) ctx.pinExactly(lat, lon, 'pan');
+    else if (label) ctx.openPlace({ ...label, pressed: { lat, lon } }, { fly: 'pan', remember: false });
+    else ctx.openPlace({ id: `a:${level}:${lat.toFixed(4)},${lon.toFixed(4)}`, name: '', address: '', lat, lon, kind: level, label: '', source: 'press', finding: true, pressed: { lat, lon } }, { fly: false, remember: false });
   });
   map.on('parking-click', () => {
     if (blockPlaceTaps()) return;
@@ -770,6 +776,7 @@ async function openFromLink(ctx, search = location.search) {
       const place = { id: p.id || pinId(p.lat, p.lon), name: p.name || 'Shared place', address: '', lat: p.lat, lon: p.lon, kind: 'generic', label: p.name ? 'Place' : 'Dropped pin', isPin: !p.name && !p.id, osmType: null, osmId: null, extent: null, source: 'link' };
       if (/^[nwr]\d+$/.test(p.id || '')) { place.osmType = { n: 'node', w: 'way', r: 'relation' }[p.id[0]]; place.osmId = +p.id.slice(1); }
       ctx.map.jumpTo([p.lon, p.lat], p.zoom || 17);
+      place.fromAfar = p.zoom < 15; // so it may be a whole area: see areas.js
       ctx.openPlace(place, { fly: false, remember: false });
     } else if (plan.q) {
       ctx.openSearchResults(plan.q);

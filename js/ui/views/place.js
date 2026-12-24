@@ -12,7 +12,7 @@ import { digipinFor, formatDigipin } from '../../digipin.js';
 import { CONFIG } from '../../config.js';
 import { formatCoord, haversine, bboxOf } from '../../geo.js';
 import { fmtDistance } from '../../format.js';
-import { isSaved, savePlace, clearParking, on } from '../../storage.js';
+import { isSaved, savePlace, clearParking, pinId, on } from '../../storage.js';
 import { parkedAgo } from '../../parking.js';
 import { isAbort } from '../../net.js';
 import { button } from '../dom.js';
@@ -21,6 +21,7 @@ import { listPicker } from '../dialogs.js';
 import { canSave } from './offline.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { t, placeName } from '../../i18n.js';
+import { areaAt, areaOf, areaBox, isAreaKind, mayBeArea } from '../../areas.js';
 
 const REACH_MINUTES = { drive: [10, 20, 30], moto: [10, 20, 30], bike: [10, 20, 30], walk: [5, 10, 15] };
 const REACH_DOTS = ['#12b886', '#fab005', '#fd7e14', '#e03131'];
@@ -34,11 +35,19 @@ export default function placeView(ctx, params) {
   const unsubs = [];
   let reach = null; // { mode } while the reachable-area overlay is on
 
+  // A whole area (a state, a city) is shown by its outline and its name, not by a pin on one spot of it.
+  // Until its outline is here, one from a search keeps its pin, and one from the map has none.
+  const nameOnMap = ['map', 'press'].includes(place.source) && isAreaKind(place.kind);
+  const nameAt = place.source === 'map' ? { lat: place.lat, lon: place.lon } : {};
+  const sizeKnown = !!place.extent;
+  let moved = false; // did somebody move the map since? Then it is left alone
+
   ctx.state.place = place;
-  ctx.map.setPlace(place);
+  if (!place.finding) { if (nameOnMap) ctx.map.setArea(place); else ctx.map.setPlace(place); }
 
   // ---- header ----
   const titleEl = h('div', { class: 'view-title' });
+  const localEl = h('div', { class: 'view-sub' }); // an area's name in its own language
   const subEl = h('div', { class: 'view-sub' });
   const statusEl_ = h('div', { class: 'view-sub', style: { fontWeight: '600' } });
   const head = h('div', { class: 'view-head', style: { alignItems: 'flex-start', paddingTop: '4px' } },
@@ -56,9 +65,13 @@ export default function placeView(ctx, params) {
   }
 
   function drawHeader(info) {
+    if (place.finding) { titleEl.textContent = t('Finding the area…'); return; }
+    localEl.textContent = place.localName || '';
+    if (place.localName) titleEl.after(localEl); else localEl.remove();
     titleEl.textContent = placeName(place.name) || (place.label ? t(place.label) : t('Place'));
     const bits = [];
-    const label = (info?.label || place.label) ? t(info?.label || place.label) : '';
+    const word = (!isAreaKind(place.kind) && info?.label) || place.label;
+    const label = word ? t(word) : '';
     if (place.isParking) bits.push(t('Parked {ago}', { ago: parkedAgo(place.parkedAt) }));
     else if (label && place.kind !== 'street' && place.kind !== 'house') bits.push(label);
     const area = place.address ? place.address.split(',').slice(0, 2).join(',').trim() : '';
@@ -76,6 +89,8 @@ export default function placeView(ctx, params) {
 
   function drawActions(info) {
     pills.replaceChildren();
+    const exact = place.pressed && !place.isPin ? pill({ icon: 'mappin', label: t('Pin exact spot'), title: t('Drop a pin exactly where you pressed'), onClick: () => ctx.pinExactly(place.pressed.lat, place.pressed.lon) }) : null;
+    if (place.finding) { pills.append(exact); return; }
     if (place.isParking) {
       pills.append(pill({ icon: 'walk', label: t('Walk back'), primary: true, onClick: () => ctx.directionsTo(place, { mode: 'walk' }) }));
       pills.append(pill({ icon: 'navigate', label: t('Start'), go: true, onClick: () => ctx.directionsTo(place, { autoStart: true, mode: 'walk' }) }));
@@ -85,6 +100,7 @@ export default function placeView(ctx, params) {
     }
     pills.append(pill({ icon: 'directions', label: t('Directions'), primary: true, onClick: () => ctx.directionsTo(place) }));
     pills.append(pill({ icon: 'navigate', label: t('Start'), go: true, onClick: () => ctx.directionsTo(place, { autoStart: true }) }));
+    if (exact) pills.append(exact);
     const saved = isSaved(place);
     pills.append(pill({ icon: saved ? 'star-fill' : 'star', label: saved ? t('Saved') : t('Save'), on: saved, onClick: () => {
       if (isSaved(place)) listPicker(place);
@@ -94,9 +110,9 @@ export default function placeView(ctx, params) {
       }
     } }));
     pills.append(pill({ icon: 'share', label: t('Share'), onClick: () => shareLink({ title: place.name || t('Place on Disha'), text: [place.name, place.address].filter(Boolean).join(', '), url: placeLink(place) }) }));
-    if (['city', 'town', 'village', 'suburb', 'locality'].includes(place.kind) && !place.isPin && canSave(ctx)) {
+    if (['district', 'city', 'town', 'village', 'suburb', 'locality'].includes(place.kind) && !place.isPin && canSave(ctx)) {
       const span = 0.1; // degrees around a place whose size we do not know: about 20 km
-      pills.append(pill({ icon: 'download', label: t('Offline map'), title: t('Save the map around here for use without internet'), onClick: () => ctx.router.open('area', { box: place.extent || [place.lon - span, place.lat - span, place.lon + span, place.lat + span] }) }));
+      pills.append(pill({ icon: 'download', label: t('Offline map'), title: t('Save the map around here for use without internet'), onClick: () => ctx.router.open('frame', { box: place.extent || [place.lon - span, place.lat - span, place.lon + span, place.lat + span] }) }));
     }
     if (place.isPin) pills.append(pill({ icon: 'parking', label: t('Park here'), title: t('Remember that the car is parked here'), onClick: () => ctx.parkHere(place) }));
     if (info?.phone) pills.append(h('a', { class: 'pill', href: `tel:${info.phone.replace(/[^\d+]/g, '')}` }, ic('phone', { size: 19 }), h('span', null, t('Call'))));
@@ -228,11 +244,13 @@ export default function placeView(ctx, params) {
       if (info.email) rows.append(kv({ icon: 'mail', main: info.email, href: `mailto:${info.email}` }));
       if (info.operator && info.operator !== place.name) rows.append(kv({ icon: 'info', main: info.operator, sub: t('Operator') }));
     }
-    const digipin = digipinFor(place, CONFIG.places.area);
+    // the codes of one spot say nothing about a whole state
+    const wide = ['country', 'state', 'district'].includes(place.kind);
+    const digipin = wide ? null : digipinFor(place, CONFIG.places.area);
     if (digipin) rows.append(copyRow('mail', digipin, t('DIGIPIN'), t("DIGIPIN, India Post's address code"), formatDigipin(digipin)));
     const olc = encodeOLC(place.lat, place.lon);
-    rows.append(copyRow('crosshair', olc, t('Plus code'), t('Plus code')));
-    rows.append(copyRow('mappin', formatCoord(place.lat, place.lon), t('Coordinates'), t('Latitude, longitude')));
+    if (!wide) rows.append(copyRow('crosshair', olc, t('Plus code'), t('Plus code')));
+    if (!wide) rows.append(copyRow('mappin', formatCoord(place.lat, place.lon), t('Coordinates'), t('Latitude, longitude')));
     if (place.osmType && place.osmId) {
       rows.append(kv({ icon: 'edit', main: t('Edit on OpenStreetMap'), sub: t('Fix a wrong or missing detail for everyone'), href: `https://www.openstreetmap.org/${place.osmType}/${place.osmId}`, newTab: true, end: ic('external', { size: 18 }) }));
     }
@@ -269,6 +287,43 @@ export default function placeView(ctx, params) {
     }
   }
 
+  /** The outline of an area, its own name and its size; for a press on the map also which area it is. */
+  async function findArea() {
+    let area = null;
+    try {
+      area = place.finding
+        ? await areaAt({ ...place.pressed, level: place.kind, view: ctx.map.view().bbox }, { signal: ctl.signal })
+        : await areaOf(place, { signal: ctl.signal });
+    } catch (e) {
+      if (isAbort(e)) return;
+      if (place.finding) toast(t('Couldn’t find the area, so here is the exact spot.'));
+    }
+    if (ctl.signal.aborted) return;
+    const press = !!place.finding;
+    if (press && !area) { // the sea, or no connection: then it is the spot after all
+      place = { ...place, id: pinId(place.lat, place.lon), kind: 'generic', name: 'Dropped pin', label: 'Dropped pin', isPin: true, source: 'pin', finding: false };
+    } else if (area) {
+      const { source, extent } = place;
+      place = { ...place, ...area.place, source, finding: false, extent: area.place.extent || extent };
+    }
+    params.place = ctx.state.place = place; // so that coming Back to this card finds it as it is now
+    ctx.search.setText(placeName(place.name));
+    if (place.isPin) {
+      ctx.map.setPlace(place);
+      if (!moved) ctx.map.goTo(place.lon, place.lat, { duration: 500 });
+      drawDetails({ info: null });
+      maybeReverse();
+      return;
+    }
+    if (area) {
+      const pin = !area.outline && (!nameOnMap || ctx.map.plain); // nothing better to show
+      ctx.map.setPlace(pin ? place : null);
+      ctx.map.setArea(pin ? null : { ...place, ...nameAt, outline: area.outline });
+    }
+    if (!moved && !sizeKnown) ctx.map.focus({ ...place, extent: areaBox(place.extent) });
+    load();
+  }
+
   async function maybeReverse() {
     if (place.address || place.reversed) return;
     const group = kindInfo(place.kind).group;
@@ -296,8 +351,9 @@ export default function placeView(ctx, params) {
   if (place.isPin) {
     drawDetails({ info: null });
     maybeReverse();
-  } else load();
+  } else if (mayBeArea(place)) { skeleton(); findArea(); } else load();
 
+  unsubs.push(ctx.map.on('userinteract', () => { moved = true; }));
   unsubs.push(on('saved', () => drawActions(lastInfo)));
   unsubs.push(ctx.loc.on('fix', () => drawHeader(lastInfo)));
 
@@ -313,6 +369,7 @@ export default function placeView(ctx, params) {
       unsubs.forEach((u) => u());
       ctx.map.setIsochrone(null);
       ctx.map.setPlace(null);
+      ctx.map.setArea(null);
     },
   };
 }

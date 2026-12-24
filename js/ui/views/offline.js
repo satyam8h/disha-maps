@@ -190,7 +190,7 @@ export default function offlineView(ctx) {
       foot.replaceChildren(h('p', { class: 'fine' }, t('Without internet, the normal map works where you saved it, and saved trips open with their route. Satellite pictures, search and new routes need the internet.')),
         h('p', { class: 'fine' }, t('A phone that runs out of space may delete saved maps. About 2 GB free is enough to keep them safe.')));
     }
-    ctx.map.setAreas(maps.maps.filter((m) => m.store || m.job));
+    ctx.map.setSavedMaps(maps.maps.filter((m) => m.store || m.job));
   }
 
   // ---- saving more ----
@@ -203,7 +203,7 @@ export default function offlineView(ctx) {
     const way = (icon, title, sub, onClick) => h('button', { type: 'button', class: 'setting', onClick }, ic(icon, { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, title), h('div', { class: 's-sub' }, sub)), ic('chev-right', { size: 20 }));
     more.replaceChildren(
       h('div', { class: 'sec', style: { paddingLeft: '0', paddingRight: '0' } },
-        way('expand', t('Choose an area'), t('Move the map, and save what is in the frame'), () => ctx.router.open('area', { fromList: true })),
+        way('expand', t('Choose an area'), t('Move the map, and save what is in the frame'), () => ctx.router.open('frame', { fromList: true })),
         way('route', t('The road of a trip'), t('Plan a route, then tap Save offline'), () => ctx.directionsTo(null))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, t('Cities and towns'))), field, cityList));
     drawCities();
@@ -273,12 +273,12 @@ export default function offlineView(ctx) {
   return {
     el, snap: 'full', peek: 190,
     onShow() { ctx.showResults([]); ctx.net.check(); },
-    dispose() { unsubs.forEach((u) => u()); ctx.map.setAreas([]); },
+    dispose() { unsubs.forEach((u) => u()); ctx.map.setSavedMaps([]); },
   };
 }
 
 /** Choosing an area: a frame over the map, and below it how large the download is. */
-export function areaView(ctx, params = {}) {
+export function frameView(ctx, params = {}) {
   const el = h('div', { class: 'view' });
   const frame = h('div', { class: 'area-frame', 'aria-hidden': 'true' });
   const head = viewHead({ title: t('Choose an area'), sub: '', onBack: () => ctx.router.back() });
@@ -322,7 +322,7 @@ export function areaView(ctx, params = {}) {
       ctx.showResults([]);
       app.append(frame);
       app.classList.add('framing');
-      ctx.map.setAreas(ctx.offline.maps.filter((m) => m.store || m.job));
+      ctx.map.setSavedMaps(ctx.offline.maps.filter((m) => m.store || m.job));
       unsubs.push(ctx.map.on('moveend', measure), ctx.map.on('rotate', frameThrottle(measure)));
       sub.textContent = t('Move and zoom the map until the frame holds what you need.');
       loadSizes().then((s) => { sizes = s; measure(); }, () => measure());
@@ -342,7 +342,7 @@ export function areaView(ctx, params = {}) {
       unsubs.forEach((u) => u());
       frame.remove();
       app.classList.remove('framing');
-      ctx.map.setAreas([]);
+      ctx.map.setSavedMaps([]);
       ctx.setTopVisible(true);
     },
   };
