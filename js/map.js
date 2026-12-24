@@ -15,6 +15,7 @@ import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, 
 import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
+import { areaView } from './areas.js';
 import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed } from './tiles.js';
 import { comparable } from './livetimes.js';
 import { TrafficFeed, TrafficClock, TRAFFIC_SCHEME } from './traffic.js';
@@ -30,12 +31,28 @@ const FROZEN_MS = 1500; // the longest the old look stays while the new one is p
 const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus'];
 const LABEL_LAYERS = ['label_city_capital', 'label_city', 'label_town', 'label_village', 'label_other', 'label_state', 'label_country_1', 'label_country_2', 'label_country_3', 'airport'];
 const LABEL_KIND = { label_city_capital: 'city', label_city: 'city', label_town: 'town', label_village: 'village', label_other: 'suburb', label_state: 'state', label_country_1: 'country', label_country_2: 'country', label_country_3: 'country', airport: 'airport' };
+// Which of those names an area can have on the map. (A district goes by the name of its town.)
+const AREA_LABELS = { country: /^label_country/, state: /^label_state$/, district: /^label_(city|town)/, city: /^label_(city|town)/, town: /^label_(city|town|village)/ };
 const ISO_COLORS = ['#12b886', '#fab005', '#fd7e14', '#e03131', '#9c36b5'];
 
 function routePalette(theme, satellite) {
   if (satellite) return { sel: '#ff5c9a', selCasing: '#ffffff', alt: '#d6d3cc', altCasing: '#2f2d2a', done: '#a9a69f', ref: '#ffc04d' };
   if (theme === 'dark') return { sel: '#ff5c9a', selCasing: '#2a0f1b', alt: '#85837e', altCasing: '#2a2927', done: '#6e6c68', ref: '#f2a93b' };
   return { sel: '#b4145a', selCasing: '#ffffff', alt: '#b5b0a6', altCasing: '#ffffff', done: '#c9a9b8', ref: '#a15c00' };
+}
+
+/** The colour of a selected area: its outline and its name. */
+function areaColors(theme, satellite) {
+  if (satellite) return { line: '#ff6b5e', casing: 'rgba(0,0,0,0.45)', fill: '#ffffff', wash: 0.07, name: '#ff9d94', halo: 'rgba(0,0,0,0.85)' };
+  if (theme === 'dark') return { line: '#ff7b70', casing: 'rgba(0,0,0,0.35)', fill: '#ff7b70', wash: 0.07, name: '#ff9d94', halo: '#17181c' };
+  return { line: '#d93025', casing: 'rgba(255,255,255,0.75)', fill: '#d93025', wash: 0.05, name: '#b3261e', halo: '#ffffff' };
+}
+
+/** What a name on the map says, as setLang() in mapstyle.js has it written there. */
+function writtenName(p, lang) {
+  if (lang === 'local') return p.name || p['name:latin'] || '';
+  if (lang === 'en') return p.name_en || p['name:latin'] || p.name || '';
+  return [p['name:latin'] || p.name_en || p.name, p['name:nonlatin']].filter(Boolean).join('\n');
 }
 
 /** Is there nothing to draw in this overlay? */
@@ -180,7 +197,7 @@ export class MapView extends Emitter {
     // _bindLongPress(), which leaves the pins alone.
     map.on('contextmenu', (e) => { if (!this.touching) this._emitLongPress(e.lngLat, e.point); });
     map.on('movestart', (e) => { if (e.originalEvent) this.emit('userinteract'); });
-    map.on('moveend', () => this.emit('moveend', this.view()));
+    map.on('moveend', () => { this._alignAreaName(); this.emit('moveend', this.view()); });
     const rotate = frameThrottle(() => { this._refreshPuck(); this._updateScale(); this.emit('rotate', { bearing: map.getBearing(), pitch: map.getPitch() }); });
     map.on('move', rotate);
     map.on('error', (e) => this._onError(e));
@@ -342,11 +359,13 @@ export class MapView extends Emitter {
       'd-iso': { type: 'geojson', data: EMPTY },
       'd-measure': { type: 'geojson', data: EMPTY },
       'd-acc': { type: 'geojson', data: EMPTY },
+      'd-saved': { type: 'geojson', data: EMPTY },
       'd-area': { type: 'geojson', data: EMPTY },
+      'd-area-name': { type: 'geojson', data: EMPTY },
     };
     for (const [id, def] of Object.entries(sources)) if (!map.getSource(id)) map.addSource(id, def);
     const before = this._before();
-    for (const layer of this._overlays()) if (!map.getLayer(layer.id)) map.addLayer(layer, before);
+    for (const layer of this._overlays()) if (!map.getLayer(layer.id)) map.addLayer(layer, layer.id === 'd-area-name' ? undefined : before);
   }
 
   /** The layers of all overlays, bottom to top. One with nothing in it is hidden: even an empty layer
@@ -357,8 +376,12 @@ export class MapView extends Emitter {
     const round = { 'line-join': 'round', 'line-cap': 'round' };
 
     layers.push({ id: 'd-acc-fill', type: 'fill', source: 'd-acc', paint: { 'fill-color': '#1a6df0', 'fill-opacity': 0.12 } });
-    layers.push({ id: 'd-area-fill', type: 'fill', source: 'd-area', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#1a6df0', 'fill-opacity': 0.07 } });
-    layers.push({ id: 'd-area-line', type: 'line', source: 'd-area', layout: round, paint: { 'line-color': '#1a6df0', 'line-width': 2.4, 'line-opacity': 0.9 } });
+    layers.push({ id: 'd-saved-fill', type: 'fill', source: 'd-saved', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#1a6df0', 'fill-opacity': 0.07 } });
+    layers.push({ id: 'd-saved-line', type: 'line', source: 'd-saved', layout: round, paint: { 'line-color': '#1a6df0', 'line-width': 2.4, 'line-opacity': 0.9 } });
+    const A = areaColors(theme, basemap === 'satellite');
+    layers.push({ id: 'd-area-fill', type: 'fill', source: 'd-area', paint: { 'fill-color': A.fill, 'fill-opacity': A.wash, 'fill-antialias': false } });
+    layers.push({ id: 'd-area-casing', type: 'line', source: 'd-area', layout: { 'line-join': 'round' }, paint: { 'line-color': A.casing, 'line-width': 4 } });
+    layers.push({ id: 'd-area-line', type: 'line', source: 'd-area', layout: { 'line-join': 'round' }, paint: { 'line-color': A.line, 'line-width': 2.2, 'line-dasharray': [1.5, 1.3] } });
     layers.push({ id: 'd-iso-fill', type: 'fill', source: 'd-iso', paint: { 'fill-color': ['get', '_c'], 'fill-opacity': 0.2 } });
     layers.push({ id: 'd-iso-line', type: 'line', source: 'd-iso', layout: round, paint: { 'line-color': ['get', '_c'], 'line-width': 2.2, 'line-opacity': 0.95 } });
     layers.push({ id: 'd-route-ref', type: 'line', source: 'd-route-ref', layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': C.ref, 'line-width': lineWidth(2.5, 4, 6, 8), 'line-dasharray': [1.4, 1.1], 'line-opacity': 0.9 } });
@@ -372,6 +395,12 @@ export class MapView extends Emitter {
       paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.95] },
     });
     layers.push({ id: 'd-measure-line', type: 'line', source: 'd-measure', layout: round, filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#e8590c', 'line-width': 3.5, 'line-dasharray': [1.5, 1.2] } });
+    // On top of all names, so that the map leaves out its own copy of this one.
+    layers.push({
+      id: 'd-area-name', type: 'symbol', source: 'd-area-name',
+      layout: { 'text-field': ['get', 'text'], 'text-font': ['Noto Sans Bold'], 'text-size': ['match', ['get', 'kind'], 'country', 18, ['state', 'city'], 16, 14], 'text-max-width': 9, 'text-allow-overlap': true },
+      paint: { 'text-color': A.name, 'text-halo-color': A.halo, 'text-halo-width': 1.6 },
+    });
     for (const l of layers) l.layout = { ...l.layout, visibility: isEmpty(this.data[l.source]) ? 'none' : 'visible' };
     return layers;
   }
@@ -657,7 +686,7 @@ export class MapView extends Emitter {
   fitCoords(coords, opts) { if (coords.length) this.fitBBox(bboxOf(coords), opts); }
 
   /** Bring a place into view: whole area for cities, close zoom for shops and addresses. */
-  focus(place, { zoom = 16.5, duration = 800 } = {}) {
+  focus(place, { zoom = areaView(place.kind) ?? 16.5, duration = 800 } = {}) {
     const e = place.extent;
     if (e && e[2] - e[0] > 0.004 && e[3] - e[1] > 0.004) this.fitBBox(e, { maxZoom: 15.5, duration });
     else this.goTo(place.lon, place.lat, { minZoom: zoom, duration });
@@ -709,7 +738,7 @@ export class MapView extends Emitter {
     if (this.measuring || !lngLat || !Number.isFinite(lngLat.lng) || !Number.isFinite(lngLat.lat)) return;
     haptic(18);
     this._lastLong = Date.now();
-    this.emit('longpress', { lon: lngLat.lng, lat: lngLat.lat, point });
+    this.emit('longpress', { lon: lngLat.lng, lat: lngLat.lat, point, label: point && this.styleReady ? this._labelAt(point) : null });
   }
 
   _existing(ids) { return ids.filter((id) => this.map.getLayer(id)); }
@@ -749,20 +778,26 @@ export class MapView extends Emitter {
       const place = this._poiPlace(hits, p);
       if (place) { this.emit('poi', place); return; }
     }
-    const labelIds = this._existing(LABEL_LAYERS);
-    if (labelIds.length) {
-      const hits = this.map.queryRenderedFeatures(box(10), { layers: labelIds });
-      const f = hits.find((x) => x.properties && (x.properties.name || x.properties['name:latin'] || x.properties.name_en));
-      if (f) {
-        const pr = f.properties;
-        const kind = LABEL_KIND[f.layer.id] || 'locality';
-        const c = f.geometry.type === 'Point' ? f.geometry.coordinates : [lng, lat];
-        const name = pr.name_en || pr['name:latin'] || pr.name;
-        this.emit('place-label', { id: `l:${c[0].toFixed(4)},${c[1].toFixed(4)}`, name, lon: c[0], lat: c[1], kind, label: labelFor(kind), source: 'map' });
-        return;
-      }
-    }
+    const label = this._labelAt(p);
+    if (label) { this.emit('place-label', label); return; }
+    // the name of the area that is open already
+    if (this._existing(['d-area-name']).length && this.map.queryRenderedFeatures(box(10), { layers: ['d-area-name'] }).length) return;
     this.emit('empty-click', { lon: lng, lat });
+  }
+
+  /** The name of a country, state, city... at this point of the screen, as a Place, or null. */
+  _labelAt(p) {
+    const ids = this._existing(LABEL_LAYERS);
+    if (!ids.length) return null;
+    const f = this.map.queryRenderedFeatures([[p.x - 10, p.y - 10], [p.x + 10, p.y + 10]], { layers: ids })
+      .find((x) => x.geometry?.type === 'Point' && x.properties && (x.properties.name || x.properties['name:latin'] || x.properties.name_en));
+    if (!f) return null;
+    const pr = f.properties, c = f.geometry.coordinates;
+    const kind = LABEL_KIND[f.layer.id] || 'locality';
+    return {
+      id: `l:${c[0].toFixed(4)},${c[1].toFixed(4)}`, name: pr.name_en || pr['name:latin'] || pr.name, rawName: pr.name || '',
+      lon: c[0], lat: c[1], kind, label: labelFor(kind), source: 'map', written: writtenName(pr, this.opts.lang),
+    };
   }
 
   /** The tapped POI feature nearest to the tap, as a Place. */
@@ -822,6 +857,31 @@ export class MapView extends Emitter {
     m.root.style.zIndex = '3';
     m.root.addEventListener('click', (e) => { e.stopPropagation(); this._markerClick = Date.now(); this.emit('parking-click'); });
     this.markers.parking = m;
+  }
+
+  /**
+   * The selected area: a dotted outline, if there is one, and its name in the same colour. null for none.
+   * @param area { kind, name, lon, lat, outline: a GeoJSON polygon or null, written: the name as the map has it }
+   */
+  setArea(area) {
+    const feature = (geometry, properties = {}) => ({ type: 'FeatureCollection', features: [{ type: 'Feature', properties, geometry }] });
+    this.area = area;
+    this._setData('d-area', area?.outline ? feature(area.outline) : EMPTY);
+    this._setData('d-area-name', area ? feature({ type: 'Point', coordinates: [area.lon, area.lat] }, { text: area.written || area.name, kind: area.kind }) : EMPTY);
+    this._alignAreaName();
+  }
+
+  /** The map has this name itself, often in a slightly other spot: put ours exactly there, over it. */
+  _alignAreaName() {
+    const a = this.area, layer = a && AREA_LABELS[a.kind];
+    if (!layer || !this.styleReady) return;
+    const ids = this._existing(LABEL_LAYERS.filter((id) => layer.test(id)));
+    if (!ids.length) return;
+    const same = (p) => [p.name_en, p['name:latin'], p.name].some((n) => n && n.toLowerCase() === a.name.toLowerCase());
+    const far = (f) => haversine(a.lat, a.lon, f.geometry.coordinates[1], f.geometry.coordinates[0]);
+    const f = this.map.queryRenderedFeatures([[0, 0], [this.container.clientWidth, this.container.clientHeight]], { layers: ids }).filter((x) => x.geometry?.type === 'Point' && same(x.properties || {})).sort((x, y) => far(x) - far(y))[0];
+    if (!f) return;
+    this._setData('d-area-name', { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: f.geometry.coordinates }, properties: { text: writtenName(f.properties, this.opts.lang), kind: a.kind } }] });
   }
 
   /** The selected place: one big pin. */
@@ -957,9 +1017,9 @@ export class MapView extends Emitter {
   }
 
   /** Outlines of the maps that are saved for use without internet (js/offline.js), and the roads of saved trips. */
-  setAreas(maps) {
+  setSavedMaps(maps) {
     const ring = ([w, s, e, n]) => [[[w, s], [e, s], [e, n], [w, n], [w, s]]];
-    this._setData('d-area', { type: 'FeatureCollection', features: maps.map((m) => ({ type: 'Feature', properties: {}, geometry: m.line ? { type: 'LineString', coordinates: decodePolyline(m.line, 5) } : { type: 'Polygon', coordinates: ring(m.box) } })) });
+    this._setData('d-saved', { type: 'FeatureCollection', features: maps.map((m) => ({ type: 'Feature', properties: {}, geometry: m.line ? { type: 'LineString', coordinates: decodePolyline(m.line, 5) } : { type: 'Polygon', coordinates: ring(m.box) } })) });
   }
 
   /** Points of the measuring tool; draws the dashed line and numbered handles. */
