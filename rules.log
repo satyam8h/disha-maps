@@ -1,0 +1,19 @@
+no answer 502 <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+<hr><center>nginx</center>
+</body>
+</html>
+
+judged 272 without an answer 1
+counted {"roads with a speed limit":88893,"closed, not in the tiles":13455,"roundabout pieces without":5916,"closed, and the tiles say so":2460,"roundabout pieces with a direction":2885,"closed at some hours":49,"turn rule not complete":188,"turn rule for others":7,"forbidden turn at a junction":1537,"forbidden turn over a piece of road":955}
+barriers {"gate closed":137367,"gate":29311,"lift_gate closed":5460,"kerb":3683,"toll_booth":2782,"height_restrictor":2021,"lift_gate":1340,"bollard":1030,"entrance":471,"bollard closed":243,"block":188,"yes":168,"cycle_barrier":163,"border_control":123,"swing_gate":98,"turnstile":88,"block closed":73,"sally_port":67,"swing_gate closed":42,"kissing_gate":38}
+all of India {"n":{"closed":13455,"circles":6442,"turns":1537,"blocks":144884,"speed":88893},"kb":{"closed":169.5,"circles":37.2,"turns":10,"blocks":434.5,"speed":2438.2},"rulesKB":651.2}
+Delhi {"n":{"closed":1116,"circles":471,"turns":182,"blocks":21550,"speed":4326},"kb":{"closed":13.2,"circles":2.8,"turns":1.3,"blocks":64.4,"speed":54.6},"rulesKB":81.7}
+Mumbai {"n":{"closed":660,"circles":205,"turns":130,"blocks":29689,"speed":1384},"kb":{"closed":9.5,"circles":1.2,"turns":0.9,"blocks":85,"speed":19.6},"rulesKB":96.6}
+Bengaluru {"n":{"closed":695,"circles":93,"turns":235,"blocks":16517,"speed":5045},"kb":{"closed":7.2,"circles":0.6,"turns":1.5,"blocks":49.7,"speed":58.8},"rulesKB":59}
+Jaipur {"n":{"closed":72,"circles":57,"turns":59,"blocks":2984,"speed":788},"kb":{"closed":0.7,"circles":0.4,"turns":0.4,"blocks":9.3,"speed":10.8},"rulesKB":10.8}
+Shimla {"n":{"closed":4,"circles":0,"turns":0,"blocks":1,"speed":23},"kb":{"closed":0.5,"circles":0,"turns":0,"blocks":0,"speed":7.1},"rulesKB":0.5}
+Hosur {"n":{"closed":11,"circles":13,"turns":1,"blocks":568,"speed":252},"kb":{"closed":0.2,"circles":0.1,"turns":0,"blocks":1.8,"speed":4.6},"rulesKB":2.1}
+per city KB: median 0.1 most [["Mumbai",96.6,19.6],["Delhi",81.7,54.6],["Hyderabad",65.5,65.1],["Bengaluru",59,58.8],["Thane",54.6,6],["Vasai-Virar",45.1,4.6]] speed limits: median 0.5 most 65.1
