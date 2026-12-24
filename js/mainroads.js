@@ -1,7 +1,8 @@
 // The main roads of India, for a way from city to city without internet: offline/main-roads.bin, which
 // tools/offline/main.mjs makes. Runs in the road worker (js/roadworker.js).
 //
-// In the saved maps every road is known. Between them only motorways, trunk, primary and secondary roads are.
+// In the saved maps every road is known. Between them only motorways, trunk, primary and secondary roads are, and the
+// tertiary roads that some good way between two places needs.
 // Here the two are made one network: the main roads end where a saved map begins, and are joined there to
 // the same road in the map. js/roadfind.js and js/roadsteps.js then need not know the difference.
 
@@ -11,6 +12,7 @@ import { applyTurns, speedsAt } from './roadrules.js';
 /** The roads come in squares of 64 by 64 map tiles of zoom 14. */
 export const BLOCK = 64 * 4096;
 const LINK = 4, ONEWAY = 8, ROUND = 16, TOLL = 32, FAST = 64, BRIDGE = 128;
+const SMALL = 8; // (in the second byte) a tertiary road
 const TILE = 4096, DEN = [0, 6, 12]; // country, suburb, town, as RoadNet counts them
 
 const unpack = async (blob) => new Uint8Array(await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -32,11 +34,11 @@ export class MainRoads {
   }
 
   /** The squares that a way between these places may come through: up to a quarter longer than the straight line, and 60 km more. */
-  between(points) {
-    const P = points.map((p) => [xOf(p.lon), yOf(p.lat)]), out = new Set();
+  between(points, times = 1.25, metres = 60000) {
+    const P = (points.length > 1 ? points : [points[0], points[0]]).map((p) => [xOf(p.lon), yOf(p.lat)]), out = new Set();
     for (const [bx, by] of this.head.blocks) {
       const from = ([x, y]) => Math.hypot(Math.max(bx * BLOCK - x, 0, x - (bx + 1) * BLOCK), Math.max(by * BLOCK - y, 0, y - (by + 1) * BLOCK));
-      for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], more = 60000 / metresAt((a[1] + b[1]) / 2); if (from(a) + from(b) <= Math.hypot(a[0] - b[0], a[1] - b[1]) * 1.25 + more) { out.add(`${bx},${by}`); break; } }
+      for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], more = metres / metresAt((a[1] + b[1]) / 2); if (from(a) + from(b) <= Math.hypot(a[0] - b[0], a[1] - b[1]) * times + more) { out.add(`${bx},${by}`); break; } }
     }
     return out;
   }
@@ -123,13 +125,14 @@ export function joined(own, tiles, g, names, rules) {
     return nx.length - 1;
   };
   const flagsOf = (k) => (k & LINK ? F.ramp : 0) | (k & ONEWAY ? F.oneway : 0) | (k & TOLL ? F.toll : 0) | (k & FAST ? F.expressway : 0) | (k & BRIDGE ? F.bridge : 0);
+  const classOf = (e) => (g.zone[e] & SMALL ? 4 : g.kind[e] & 3);
   const road = (e, from, to, bends) => {
     const m = metresAt(ny[from]), longer = 1 + g.longer[e] / 1000;
     let x = nx[from], y = ny[from], len = 0;
     add.shape.push(add.px.length);
     for (let i = 0; i < bends.length; i += 2) { len += Math.hypot(bends[i] - x, bends[i + 1] - y); x = bends[i]; y = bends[i + 1]; add.px.push(x); add.py.push(y); }
     len += Math.hypot(nx[to] - x, ny[to] - y);
-    add.from.push(from); add.to.push(to); add.cls.push(g.kind[e] & 3); add.flags.push(flagsOf(g.kind[e])); add.len.push(len * m * longer); add.e.push(e);
+    add.from.push(from); add.to.push(to); add.cls.push(classOf(e)); add.flags.push(flagsOf(g.kind[e])); add.len.push(len * m * longer); add.e.push(e);
   };
   for (let e = 0; e < g.from.length; e++) {
     const P = [g.nx[g.from[e]], g.ny[g.from[e]]];
@@ -138,7 +141,7 @@ export function joined(own, tiles, g, names, rules) {
     const bends = P.slice(2, -2);
     if (!tiles.size) { road(e, node(g.from[e]), node(g.to[e]), bends); continue; }
     // ---- cut where it goes into a saved map ----
-    const c = g.kind[e] & 3, one = !!(g.kind[e] & ONEWAY);
+    const c = classOf(e), one = !!(g.kind[e] & ONEWAY);
     let start = inside(P[0], P[1]) ? -1 : node(g.from[e]), row = [];
     for (let i = 2; i < P.length; i += 2) {
       const ax = P[i - 2], ay = P[i - 1], dx = P[i] - ax, dy = P[i + 1] - ay, cuts = [];
@@ -173,7 +176,6 @@ export function joined(own, tiles, g, names, rules) {
   const made = new RoadNet(net, [], {
     names: all, name: both(Uint32Array, own?.name, add.e, E - E0, (e) => nameId(g.name[e])), den: both(Uint8Array, own?.den, add.e, E - E0, (e) => DEN[g.zone[e] & 3]),
     round: both(Uint8Array, own?.round, add.e, E - E0, (e) => (g.kind[e] & ROUND ? 1 : 0)), shut: both(Uint8Array, own?.shut, add.e, E - E0, (e) => (g.zone[e] & 4 ? 2 : 0)),
-    kmh: both(Uint8Array, null, add.e, E - E0, (e) => (g.zone[e] >> 3) * 5),
     bar: both(Uint8Array, own?.bar, add.e, E - E0, () => 0), turned: both(Int8Array, own?.turned, add.e, E - E0, () => 0), ban: own ? new Map(own.ban) : new Map(), wide: true, ...area,
   });
   applyTurns(made, rules, E0);
