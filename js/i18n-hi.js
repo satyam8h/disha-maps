@@ -986,6 +986,7 @@ export default {
   "This saves the map for about 3 km on both sides of the road, and this route with all its steps. You can then drive it without internet. Only a new route still needs it.": "इससे सड़क के दोनों ओर करीब 3 किमी का नक्शा और यह पूरा रास्ता, हर मोड़ के निर्देश के साथ, सहेजा जाएगा। फिर आप इस पर बिना इंटरनेट के चल सकते हैं। सिर्फ़ नया रास्ता खोजने के लिए इंटरनेट चाहिए।",
   "in two downloads": "दो डाउनलोड में",
   "No internet, so Disha can’t find a new way. The dotted line leads back to your route.": "इंटरनेट नहीं है, इसलिए दिशा नया रास्ता नहीं ढूँढ सकती। बिंदीदार रेखा आपको आपके रास्ते तक वापस ले जाएगी।",
+  "back to your route": "आपके रास्ते तक",
   "It takes the place of the other road that you saved for this trip.": "यह इस यात्रा के लिए पहले सहेजे गए दूसरे रास्ते की जगह लेगा।",
   "You can use Disha meanwhile. If you close it, the download goes on the next time you open it.": "इस बीच आप दिशा का इस्तेमाल कर सकते हैं। बंद करने पर डाउनलोड अगली बार खोलने पर आगे बढ़ेगा।",
   "This trip is too long to save. Save it in parts: plan it to a town on the way, then from there.": "यह यात्रा सहेजने के लिए बहुत लंबी है। इसे हिस्सों में सहेजें: पहले रास्ते के किसी शहर तक, फिर वहाँ से आगे।",

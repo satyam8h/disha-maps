@@ -244,9 +244,11 @@ export class Navigator {
     this.ctx.map.setRouteProgress(st.progress);
     for (const p of st.prompts) this._say(p);
     this._watchRoad(st, fix);
+    const strayed = this.strayed;
     if (st.offRoute && !this.simulate) this._reroute(fix);
     else if (this.strayed) { this._backOnRoad(); this._hideNotice(); }
     if (this.strayed) this.ctx.map.setReference([[fix.lon, fix.lat], st.snapped]); // a dotted line, straight to their route
+    if (this.strayed !== strayed) this._render(st, fix);
     if (st.arrivedNow) this._arrive();
     this._watchOffer(st);
     this._countTraffic(st, fix);
@@ -295,6 +297,12 @@ export class Navigator {
       this.ui.dist.textContent = t('Arrived');
       this.ui.street.textContent = this._destName();
       this.ui.then.hidden = true;
+    } else if (this.strayed) { // how far their route is, and which way
+      this.ui.turn.innerHTML = icon('arrow-up', { size: 60, sw: 2.2 });
+      this.ui.turn.firstElementChild.style.transform = `rotate(${Math.round(bearing(fix.lat, fix.lon, st.snapped[1], st.snapped[0]) - (this.heading ?? st.routeBearing))}deg)`;
+      this.ui.dist.textContent = fmtDistance(st.distFromRoute, this.units);
+      this.ui.street.textContent = t('back to your route');
+      this.ui.then.hidden = true;
     } else {
       this.ui.turn.innerHTML = icon(stepForIcon.icon || 'arrow-up', { size: 60, sw: 2.2, flip: !!stepForIcon.flip });
       this.ui.dist.textContent = fmtDistance(st.distToNext, this.units);
@@ -305,7 +313,8 @@ export class Navigator {
         this.ui.then.replaceChildren(h('span', null, t('Then')), ic(after.icon || 'arrow-up', { size: 22, flip: !!after.flip }), h('span', { style: { flex: '1', minWidth: '0' } }, after.text || ''));
       } else this.ui.then.hidden = true;
     }
-    this._renderBottom(st.remainingTime, st.remaining, !!st.arrived);
+    const back = this.strayed ? st.distFromRoute : 0;
+    this._renderBottom(st.remainingTime + back / (this.mode === 'walk' ? 1.3 : this.mode === 'bike' ? 4 : 8), st.remaining + back, !!st.arrived);
     const sp = Number.isFinite(fix.speed) ? fix.speed : null;
     if (sp !== null) {
       const v = this.units === 'imperial' ? sp * 2.23694 : sp * 3.6;
