@@ -1,0 +1,41 @@
+Jaipur tiles 210 whole MB 3.5 roads MB 1.6
+Hosur tiles 169 whole MB 1.6 roads MB 0.8
+Bengaluru tiles 672 whole MB 32.5 roads MB 6.1
+Shimla tiles 182 whole MB 1.5 roads MB 0.4
+Trip tiles 265 whole MB 2.4 roads MB 1.0
+2026-12-23T21:21:27Z
+Jaipur ways 80480 points 386463 restrictions 83 gz MB 4.5
+Hosur ways 27207 points 217268 restrictions 1 gz MB 2.3
+Bengaluru ways 278724 points 1134976 restrictions 451 gz MB 14.1
+Shimla ways 2598 points 208096 restrictions 0 gz MB 1.9
+Trip ways 90603 points 541327 restrictions 77 gz MB 6.1
+asked 245 without a route 2
+  Number of relations: 2687
+India motorway+trunk+primary {
+  junctions: 460650,
+  edges: 511722,
+  bends: 775772,
+  names: 6637,
+  rawMB: 9.3,
+  gzMB: 6.8,
+  linksOnlyMB: 3
+}
+India motorway+trunk+primary+secondary {
+  junctions: 656428,
+  edges: 749795,
+  bends: 1460404,
+  names: 16953,
+  rawMB: 14.9,
+  gzMB: 11.2,
+  linksOnlyMB: 4.7
+}
+India motorway+trunk+primary+secondary+tertiary {
+  junctions: 1107334,
+  edges: 1385829,
+  bends: 3853566,
+  names: 34856,
+  rawMB: 31,
+  gzMB: 24.2,
+  linksOnlyMB: 9.5
+}
+km {"primary":168921,"trunk":183031,"primary_link":589,"trunk_link":3502,"motorway_link":1554,"motorway":14807,"secondary":216320,"secondary_link":662,"tertiary":674945,"tertiary_link":2124}
