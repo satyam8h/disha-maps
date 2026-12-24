@@ -43,6 +43,7 @@ const seen = (page) => page.evaluate(async () => {
   return { gap: tiles.hasGap(map, 'openmaptiles'), sharp: there.length, of: need.length, zoom: Math.max(...there.map((k) => own.getTileByID(k).tileID.canonical.z)), names: new Set(drawn.filter((f) => f.layer.type === 'symbol').map((f) => f.properties.name).filter(Boolean)).size };
 });
 
+setTimeout(() => { console.log('Gave up after 30 minutes'); try { shot('gave-up'); } catch { /* no phone */ } process.exit(0); }, 30 * 60 * 1000);
 try {
   say('android', { release: sh('getprop ro.build.version.release'), webview: sh('dumpsys webviewupdate | grep -i "current webview package"'), disk: sh('df -h /data | tail -1') });
   sh('settings put global window_animation_scale 0');
@@ -94,7 +95,7 @@ try {
   say('airplane again', await airplane(true));
   ({ page, ms } = await open());
   await page.waitForFunction(() => window.__disha.net.offline, null, { timeout: 30000 });
-  const pss = () => sh(`dumpsys meminfo ${PKG} | grep "TOTAL PSS"`).replace(/\s+/g, ' ') + ' / web view ' + sh(`dumpsys meminfo | grep -m1 "sandboxed_process.*${PKG}\\|webview:sandboxed"`).replace(/\s+/g, ' ');
+  const pss = () => sh('ps -A -o RSS,NAME | grep -iE "disha|webview"').split('\n').map((l) => l.trim().replace(/^(\d+)\d{3}\s+/, '$1 MB ')).join(', ');
   say('before', pss());
   for (const [name, from, to, mode] of [['Jaipur: Hawa Mahal to the airport', '26.9239,75.8267', '26.8286,75.8056', 'drive'], ['Jaipur: by two-wheeler', '26.9855,75.8513', '26.9110,75.7430', 'moto'], ['Jaipur: on foot', '26.9239,75.8267', '26.9196,75.7878', 'walk'], ['Bengaluru: MG Road to Electronic City', '12.9756,77.6068', '12.8452,77.6602', 'drive'], ['Bengaluru: again', '12.9352,77.6245', '13.0358,77.5970', 'drive']]) {
     await page.evaluate(() => window.__disha.router.home()); await nap(1200);
