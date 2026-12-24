@@ -5,6 +5,7 @@
 import { h, ic, button, toast } from '../dom.js';
 import { searchText } from '../../search.js';
 import { searchCategory } from '../../nearby.js';
+import { hiddenPlaces, on } from '../../storage.js';
 import { isAbort } from '../../net.js';
 import { haversine } from '../../geo.js';
 import { viewHead, placeRow, skeletonRows, emptyState } from '../parts.js';
@@ -40,7 +41,7 @@ export default function results(ctx, params) {
 
   function userPos() { return ctx.loc.last || null; }
 
-  function visible() { return places ? (onlyOpen ? places.filter((p) => p.hours && p.hours.state === 'open') : places) : []; }
+  function visible() { return places ? places.filter((p) => !hiddenPlaces().has(p.id) && (!onlyOpen || (p.hours && p.hours.state === 'open'))) : []; }
 
   function renderFilters() {
     filters.replaceChildren();
@@ -53,7 +54,7 @@ export default function results(ctx, params) {
     const list = visible();
     body.replaceChildren();
     if (!places) { body.append(skeletonRows(5)); subEl.textContent = t('Searching…'); return; }
-    const total = places.length;
+    const total = places.filter((p) => !hiddenPlaces().has(p.id)).length;
     const saved = params.saved && total ? [t('from the map on your phone')] : [];
     subEl.textContent = total ? [(onlyOpen ? tn(list.length, '{n} place open now', '{n} places open now') : tn(list.length, '{n} place', '{n} places')), ...saved].join(' · ') : '';
     if (!list.length) {
@@ -148,6 +149,7 @@ export default function results(ctx, params) {
   }
   function removeArea() { areaBtn?.remove(); areaBtn = null; }
 
+  unsubs.push(on('here', () => { if (places) { renderList(); showPins(); } })); // one was hidden, or is back
   unsubs.push(ctx.map.on('result', (p) => {
     activeId = p.id;
     open(p);

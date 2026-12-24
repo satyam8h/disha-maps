@@ -32,7 +32,10 @@ export const KINDS = {
   shop: ['Shop', 'shop', 'shop'],
   grocery: ['Grocery store', 'cart', 'shop'],
   mall: ['Shopping mall', 'shop', 'shop'],
-  clothing: ['Clothing store', 'shop', 'shop'],
+  clothing: ['Clothing store', 'shirt', 'shop'],
+  electronics: ['Electronics & mobiles', 'mobile', 'shop'],
+  hardware: ['Hardware store', 'wrench', 'shop'],
+  gas: ['Gas agency', 'flame', 'auto'],
   bookshop: ['Bookshop', 'book', 'shop'],
   lodging: ['Hotel', 'bed', 'stay'],
   hostel: ['Hostel', 'bed', 'stay'],
@@ -56,8 +59,10 @@ export const KINDS = {
   dentist: ['Dentist', 'cross', 'medical'],
   pharmacy: ['Pharmacy', 'pill', 'medical'],
   vet: ['Veterinary', 'cross', 'medical'],
+  lab: ['Medical lab', 'flask', 'medical'],
   school: ['School', 'school', 'edu'],
   college: ['College or university', 'school', 'edu'],
+  coaching: ['Coaching centre', 'book', 'edu'],
   library: ['Library', 'book', 'edu'],
   museum: ['Museum', 'landmark', 'culture'],
   gallery: ['Art gallery', 'landmark', 'culture'],
@@ -94,7 +99,9 @@ export const KINDS = {
   community: ['Community centre', 'landmark', 'service'],
   toilets: ['Toilets', 'wc', 'service'],
   laundry: ['Laundry', 'shop', 'service'],
-  salon: ['Salon', 'shop', 'service'],
+  salon: ['Salon', 'scissors', 'service'],
+  hall: ['Function hall', 'ticket', 'service'],
+  office: ['Office', 'work', 'service'],
   worship: ['Place of worship', 'temple', 'worship'],
   city: ['City', 'pin', 'place'],
   town: ['Town', 'pin', 'place'],
@@ -123,7 +130,7 @@ const AMENITY = {
   kindergarten: 'school', college: 'college', university: 'college', library: 'library', place_of_worship: 'worship',
   cinema: 'cinema', theatre: 'theatre', community_centre: 'community', marketplace: 'grocery', car_wash: 'car_wash',
   car_rental: 'car_service', bicycle_rental: 'bike_rental', taxi: 'taxi', bus_station: 'bus', ferry_terminal: 'ferry',
-  embassy: 'embassy', arts_centre: 'gallery', social_centre: 'community',
+  embassy: 'embassy', arts_centre: 'gallery', social_centre: 'community', prep_school: 'coaching', events_venue: 'hall',
 };
 
 const SHOP = {
@@ -131,7 +138,13 @@ const SHOP = {
   department_store: 'mall', mall: 'mall', clothes: 'clothing', shoes: 'clothing', boutique: 'clothing', bakery: 'bakery',
   confectionery: 'ice_cream', books: 'bookshop', car_repair: 'car_service', car: 'car_service', motorcycle: 'car_service',
   hairdresser: 'salon', beauty: 'salon', laundry: 'laundry', dry_cleaning: 'laundry', chemist: 'pharmacy',
-  alcohol: 'shop', electronics: 'shop', mobile_phone: 'shop', jewelry: 'shop', hardware: 'shop',
+  alcohol: 'shop', electronics: 'electronics', mobile_phone: 'electronics', computer: 'electronics', jewelry: 'shop',
+  hardware: 'hardware', doityourself: 'hardware', gas: 'gas',
+};
+
+const OFFICE_LABELS = {
+  financial: 'Finance office', insurance: 'Insurance office', estate_agent: 'Property dealer', travel_agent: 'Travel agency', lawyer: 'Lawyer',
+  courier: 'Courier', cold_storage: 'Cold storage', factory: 'Factory', home_services: 'Home services',
 };
 
 const TOURISM = {
@@ -181,13 +194,14 @@ export function kindFromKV(key, value) {
       if (value === 'water' || value === 'bay') return 'water';
       return 'generic';
     case 'building': return 'house';
-    case 'office': return value === 'government' ? 'townhall' : 'generic';
+    case 'office': return value === 'government' ? 'townhall' : 'office';
+    case 'healthcare': return value === 'laboratory' ? 'lab' : 'clinic';
     case 'boundary': return 'locality';
     default: return 'generic';
   }
 }
 
-const TAG_PRIORITY = ['amenity', 'shop', 'tourism', 'leisure', 'historic', 'railway', 'aeroway', 'public_transport', 'highway', 'natural', 'office', 'place', 'building'];
+const TAG_PRIORITY = ['amenity', 'healthcare', 'shop', 'tourism', 'leisure', 'historic', 'railway', 'aeroway', 'public_transport', 'highway', 'natural', 'office', 'place', 'building'];
 
 /** Best kind for a full OSM tag set. */
 export function kindFromTags(tags = {}) {
@@ -204,6 +218,7 @@ export function kindFromTags(tags = {}) {
 export function labelFor(kindId, tags = {}) {
   if (kindId === 'worship' && tags.religion && RELIGION_LABELS[tags.religion]) return RELIGION_LABELS[tags.religion];
   if (kindId === 'lodging' && tags.tourism === 'guest_house') return 'Guest house';
+  if (kindId === 'office' && OFFICE_LABELS[tags.office]) return OFFICE_LABELS[tags.office];
   if (kindId === 'generic' || kindId === 'house') {
     const v = tags.amenity || tags.shop || tags.tourism || tags.leisure;
     if (v) return humanize(v);
@@ -273,6 +288,17 @@ const HI_WORDS = {
   gyms: ['जिम', 'व्यायामशाला', 'फिटनेस'],
   cinema: ['सिनेमा', 'सिनेमाघर', 'फ़िल्म', 'फिल्म', 'मल्टीप्लेक्स', 'थिएटर'],
   shopping: ['मॉल', 'शॉपिंग', 'बाज़ार', 'बाजार'],
+  schools: ['स्कूल', 'विद्यालय', 'कॉलेज', 'कोचिंग', 'पाठशाला', 'महाविद्यालय'],
+  clothes: ['कपड़े', 'कपड़ा', 'कपड़े की दुकान', 'जूते', 'साड़ी'],
+  electronics: ['मोबाइल', 'मोबाइल की दुकान', 'इलेक्ट्रॉनिक्स', 'मोबाइल रिपेयर'],
+  garages: ['गैरेज', 'गैराज', 'मैकेनिक', 'सर्विस सेंटर', 'बाइक रिपेयर'],
+  hardware: ['हार्डवेयर', 'सीमेंट', 'हार्डवेयर की दुकान'],
+  salons: ['सैलून', 'नाई', 'ब्यूटी पार्लर', 'पार्लर'],
+  post: ['डाकघर', 'पोस्ट ऑफिस', 'डाक घर'],
+  offices: ['सरकारी दफ़्तर', 'सरकारी दफ्तर', 'पुलिस', 'थाना', 'पुलिस स्टेशन', 'पंचायत', 'पंचायत भवन', 'कचहरी', 'ब्लॉक', 'दमकल', 'फायर स्टेशन', 'फायर ब्रिगेड'],
+  labs: ['जाँच घर', 'जांच घर', 'लैब', 'पैथोलॉजी', 'एक्स रे'],
+  halls: ['मैरिज हॉल', 'विवाह भवन', 'बैंक्वेट हॉल', 'शादी हॉल'],
+  gas: ['गैस एजेंसी', 'गैस सिलेंडर', 'सिलेंडर', 'एलपीजी'],
 };
 
 // Search categories shown as chips, and matched against typed queries.
@@ -296,7 +322,27 @@ export const CATEGORIES = [
   { id: 'gyms', label: 'Gyms', icon: 'dumbbell', group: 'sport', sel: ['["leisure"="fitness_centre"]'], words: ['gym', 'gyms', 'fitness'] },
   { id: 'cinema', label: 'Cinemas', icon: 'film', group: 'culture', sel: ['["amenity"="cinema"]'], words: ['cinema', 'cinemas', 'movie', 'movies', 'theatre', 'multiplex'] },
   { id: 'shopping', label: 'Shopping', icon: 'shop', group: 'shop', sel: ['["shop"~"^(mall|department_store)$"]'], words: ['mall', 'malls', 'shopping', 'shopping mall', 'department store'] },
+  // `more`: behind the "More" button of "Explore nearby"
+  { id: 'schools', more: true, label: 'Schools & coaching', icon: 'school', group: 'edu', sel: ['["amenity"~"^(school|college|university|kindergarten|prep_school)$"]'], words: ['school', 'schools', 'college', 'colleges', 'coaching', 'coaching centre', 'coaching center', 'tuition', 'university'] },
+  { id: 'offices', more: true, label: 'Government & police', icon: 'landmark', group: 'service', sel: ['["amenity"~"^(townhall|police|courthouse|fire_station)$"]', '["office"="government"]'], words: ['government office', 'police', 'police station', 'thana', 'panchayat', 'panchayat bhawan', 'block office', 'court', 'fire station', 'fire brigade'] },
+  { id: 'post', more: true, label: 'Post offices', icon: 'mail', group: 'service', sel: ['["amenity"="post_office"]'], words: ['post office', 'post offices', 'post', 'india post'] },
+  { id: 'labs', more: true, label: 'Medical labs', icon: 'flask', group: 'medical', sel: ['["healthcare"="laboratory"]'], words: ['lab', 'labs', 'pathology', 'diagnostic', 'diagnostics', 'diagnostic centre', 'blood test', 'x ray', 'xray'] },
+  { id: 'gas', more: true, label: 'Gas agencies', icon: 'flame', group: 'auto', sel: ['["shop"="gas"]'], words: ['gas agency', 'gas cylinder', 'cylinder', 'lpg', 'indane', 'bharat gas', 'hp gas'] },
+  { id: 'electronics', more: true, label: 'Mobiles & electronics', icon: 'mobile', group: 'shop', sel: ['["shop"~"^(electronics|mobile_phone|computer)$"]'], words: ['electronics', 'mobile', 'mobile shop', 'mobile phone', 'mobile repair', 'computer shop'] },
+  { id: 'clothes', more: true, label: 'Clothes & shoes', icon: 'shirt', group: 'shop', sel: ['["shop"~"^(clothes|shoes|boutique)$"]'], words: ['clothes', 'clothing', 'garments', 'shoes', 'footwear', 'saree', 'cloth shop'] },
+  { id: 'hardware', more: true, label: 'Hardware', icon: 'wrench', group: 'shop', sel: ['["shop"~"^(hardware|doityourself)$"]'], words: ['hardware', 'hardware shop', 'hardware store', 'cement', 'paint shop'] },
+  { id: 'garages', more: true, label: 'Vehicles & repair', icon: 'car', group: 'auto', sel: ['["shop"~"^(car|car_repair|motorcycle|motorcycle_repair|tyres)$"]'], words: ['garage', 'mechanic', 'car repair', 'bike repair', 'service centre', 'service center', 'showroom', 'puncture'] },
+  { id: 'salons', more: true, label: 'Salons', icon: 'scissors', group: 'service', sel: ['["shop"~"^(hairdresser|beauty)$"]'], words: ['salon', 'salons', 'barber', 'parlour', 'beauty parlour', 'beauty parlor', 'haircut'] },
+  { id: 'halls', more: true, label: 'Function halls', icon: 'ticket', group: 'service', sel: ['["amenity"="events_venue"]'], words: ['marriage hall', 'banquet', 'banquet hall', 'function hall', 'community hall', 'vivah bhawan'] },
 ];
+
+/** Do these tags belong to a category? The same question that its Overpass selectors ask. */
+export function inCategory(cat, tags) {
+  return cat.sel.some((sel) => [...sel.matchAll(/\["([^"]+)"(!?[=~]+)"([^"]*)"\]/g)].every(([, key, op, value]) => {
+    const v = tags[key], fits = op.includes('~') ? v !== undefined && new RegExp(value).test(v) : v === value;
+    return op.startsWith('!') ? !fits : fits;
+  }));
+}
 
 export const categoryById = (id) => CATEGORIES.find((c) => c.id === id) || null;
 

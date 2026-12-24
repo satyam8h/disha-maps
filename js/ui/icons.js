@@ -79,6 +79,11 @@ export const ICONS = {
   upload: ['M12 16V5', 'M7 9l5-5 5 5', 'M5 20h14'],
   reach: [c(12, 12, 2.5), c(12, 12, 6.5), c(12, 12, 10)],
   crosshair: [c(12, 12, 2), 'M12 3v5', 'M12 16v5', 'M3 12h5', 'M16 12h5'],
+  shirt: ['M8.5 4L3 7l2 4 2-1v10h10V10l2 1 2-4-5.5-3a3.5 3.5 0 0 1-7 0z'],
+  scissors: [c(6.5, 6.5, 2.7), c(6.5, 17.5, 2.7), 'M8.7 8.1L20 17.5', 'M8.7 15.9L20 6.5'],
+  wrench: ['M14.8 6.2a4.4 4.4 0 0 1 5.4-1.9L17.4 7l.5 2.1 2.1.5 2.7-2.8a4.4 4.4 0 0 1-6 5.4L8.2 20.6a2.3 2.3 0 0 1-3.3-3.2l8.6-8.5a4.4 4.4 0 0 1 1.3-2.7z'],
+  flask: ['M9.5 3.5h5', 'M10.5 3.5v6L5 18.6A1.3 1.3 0 0 0 6.1 20.5h11.8a1.3 1.3 0 0 0 1.1-1.9L13.5 9.5v-6', 'M7.8 14.5h8.4'],
+  mobile: ['M8 2.8h8a1.6 1.6 0 0 1 1.6 1.6v15.2a1.6 1.6 0 0 1-1.6 1.6H8a1.6 1.6 0 0 1-1.6-1.6V4.4A1.6 1.6 0 0 1 8 2.8z', 'M10.8 18.2h2.4'],
   mappin: ['F:M12 22s-7.5-6.2-7.5-12a7.5 7.5 0 0 1 15 0c0 5.8-7.5 12-7.5 12z'],
 
   // modes of travel
@@ -172,7 +177,7 @@ export function drawIcon(ctx, name, x, y, size, { color = '#fff', lineWidth = 2 
  * Coloured round badge with a white glyph, as ImageData for map.addImage (draw size 26 css px at
  * pixelRatio 2). `ring` is the outline colour so badges read on both light and dark maps.
  */
-export function makeBadge(iconName, color, { px = 52, ring = '#ffffff' } = {}) {
+export function makeBadge(iconName, color, { px = 52, ring = '#ffffff', hollow = false } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = px;
   const ctx = canvas.getContext('2d');
@@ -185,8 +190,21 @@ export function makeBadge(iconName, color, { px = 52, ring = '#ffffff' } = {}) {
   ctx.arc(r, r, r - 3.5, 0, Math.PI * 2);
   ctx.fillStyle = color;
   ctx.fill();
+  if (hollow) { // white, with a dashed edge: about here, not exactly here
+    ctx.beginPath();
+    ctx.arc(r, r, r - 1, 0, Math.PI * 2);
+    ctx.fillStyle = ring;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(r, r, r - 3.5, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = px * 0.07;
+    ctx.setLineDash([(r - 3.5) * Math.PI / 8 * 1.15, (r - 3.5) * Math.PI / 8 * 0.85]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   const g = px * 0.52;
-  drawIcon(ctx, iconName, r - g / 2, r - g / 2, g, { color: '#fff', lineWidth: 2.1 });
+  drawIcon(ctx, iconName, r - g / 2, r - g / 2, g, { color: hollow ? color : '#fff', lineWidth: 2.1 });
   return ctx.getImageData(0, 0, px, px);
 }
 

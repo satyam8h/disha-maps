@@ -16,6 +16,7 @@ import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
 import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
 import { areaView } from './areas.js';
+import { bare } from './moreplaces.js';
 import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed } from './tiles.js';
 import { comparable } from './livetimes.js';
 import { TrafficFeed, TrafficClock, TRAFFIC_SCHEME } from './traffic.js';
@@ -28,7 +29,7 @@ const DAWN_ZOOM = 2.3; // Disha opens with a sunrise on a view from at least thi
 const DAWN_WAIT_MS = 2500; // the dark before it lasts no longer than this, whatever the connection
 const FLIGHT_MS = 1400; // a far flight takes at least this long: time to load where it is going
 const FROZEN_MS = 1500; // the longest the old look stays while the new one is prepared
-const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus'];
+const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus', 'd-more'];
 const LABEL_LAYERS = ['label_city_capital', 'label_city', 'label_town', 'label_village', 'label_other', 'label_state', 'label_country_1', 'label_country_2', 'label_country_3', 'airport'];
 const LABEL_KIND = { label_city_capital: 'city', label_city: 'city', label_town: 'town', label_village: 'village', label_other: 'suburb', label_state: 'state', label_country_1: 'country', label_country_2: 'country', label_country_3: 'country', airport: 'airport' };
 // Which of those names an area can have on the map. (A district goes by the name of its town.)
@@ -91,6 +92,7 @@ export class MapView extends Emitter {
     this.start = { center: opts.center || [78.96, 22.59], zoom: opts.zoom ?? 4.4, dawn: !!opts.dawn };
     this.units = opts.units || 'metric';
     this.data = {};            // overlay source id -> latest GeoJSON
+    this.more = [];            // places of moreplaces.js: setMore()
     this.routes = [];          // routes on the map
     this.selectedRouteId = null;
     this.progress = 0;
@@ -350,10 +352,10 @@ export class MapView extends Emitter {
 
   /** POI badge images are drawn on demand, the first time the map asks for one. */
   _onImageMissing(id) {
-    const m = /^poi-([a-z]+)-([a-z]+)$/.exec(id);
+    const m = /^(?:poi|about)-([a-z]+)-([a-z]+)$/.exec(id);
     if (!m || this.map.hasImage(id)) return;
     const color = GROUP_COLORS[m[1]] || GROUP_COLORS.generic;
-    this.map.addImage(id, makeBadge(m[2], color, { px: 52 }), { pixelRatio: 2 });
+    this.map.addImage(id, makeBadge(m[2], color, { px: 52, hollow: id.startsWith('about-') }), { pixelRatio: 2 });
   }
 
   _before() {
@@ -371,6 +373,7 @@ export class MapView extends Emitter {
       'd-acc': { type: 'geojson', data: EMPTY },
       'd-saved': { type: 'geojson', data: EMPTY },
       'd-area': { type: 'geojson', data: EMPTY },
+      'd-more': { type: 'geojson', data: EMPTY },
       'd-area-name': { type: 'geojson', data: EMPTY },
     };
     for (const [id, def] of Object.entries(sources)) if (!map.getSource(id)) map.addSource(id, def);
@@ -405,6 +408,14 @@ export class MapView extends Emitter {
       paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.95] },
     });
     layers.push({ id: 'd-measure-line', type: 'line', source: 'd-measure', layout: round, filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#e8590c', 'line-width': 3.5, 'line-dasharray': [1.5, 1.2] } });
+    // Places of moreplaces.js. Under the map's own names and icons, which are surer: where there is no room for
+    // both, theirs stay. An approximate one has a white badge with a dashed edge.
+    const sat = basemap === 'satellite', small = { 'icon-padding': 2, 'text-optional': true, 'text-padding': 2 };
+    layers.push({
+      id: 'd-more', type: 'symbol', source: 'd-more', minzoom: 15.5,
+      layout: { ...small, 'icon-image': ['get', 'image'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 15, 0.55, 19, 0.82], 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': ['step', ['zoom'], 0, 16, 11, 18, 12.5], 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-max-width': 7, 'symbol-sort-key': ['get', 'spot'] },
+      paint: { 'text-color': sat ? '#ffffff' : theme === 'dark' ? '#bec3cb' : '#4a4d54', 'text-halo-color': sat ? 'rgba(0,0,0,0.78)' : theme === 'dark' ? '#17181c' : '#ffffff', 'text-halo-width': 1.3, 'text-halo-blur': 0.3 },
+    });
     // On top of all names, so that the map leaves out its own copy of this one.
     layers.push({
       id: 'd-area-name', type: 'symbol', source: 'd-area-name',
@@ -865,6 +876,31 @@ export class MapView extends Emitter {
     };
   }
 
+  /** The places of moreplaces.js around here, drawn from street zoom. Those that the map itself names already are left out. */
+  setMore(places) {
+    this.more = places;
+    this._drawMore();
+    if (places.length) this.map.once('idle', () => this._drawMore()); // by then all of the map's own names are there
+  }
+
+  _drawMore() {
+    if (!this.styleReady) return;
+    const own = new Map();
+    let features = [];
+    try { features = this.more.length ? this.map.querySourceFeatures(CONFIG.streets.source, { sourceLayer: 'poi' }) : []; } catch { /* not loaded yet */ }
+    for (const { properties: p, geometry: g } of features) {
+      for (const n of new Set([p.name, p.name_en, p['name:latin']].map(bare))) if (n && g?.type === 'Point') own.set(n, [...(own.get(n) || []), g.coordinates]);
+    }
+    const drawn = this.more.filter((p) => !(own.get(bare(p.name)) || []).some(([lon, lat]) => haversine(lat, lon, p.lat, p.lon) < 400));
+    const key = drawn.map((p) => p.id).join();
+    if (key === this.moreKey) return;
+    this.moreKey = key;
+    this._setData('d-more', drawn.length ? {
+      type: 'FeatureCollection',
+      features: drawn.map((p) => { const k = kindInfo(p.kind); return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { id: p.id, name: p.name, spot: p.spot, image: `${p.spot === 2 ? 'about' : 'poi'}-${k.group}-${k.icon}` } }; }),
+    } : EMPTY);
+  }
+
   /** The tapped POI feature nearest to the tap, as a Place. */
   _poiPlace(features, point) {
     let best = null, bestD = Infinity;
@@ -877,6 +913,7 @@ export class MapView extends Emitter {
     }
     if (!best) return null;
     const pr = best.properties || {};
+    if (best.layer?.id === 'd-more') return this.more.find((p) => p.id === pr.id) || null;
     const [lon, lat] = best.geometry.coordinates;
     const kind = OMT_CLASS_TO_KIND[pr.class] || 'generic';
     const name = pr.name_en || pr['name:latin'] || pr.name || '';

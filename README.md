@@ -26,6 +26,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Voice search with the mic in the search bar. Say a place, or a kind of place ("coffee", "पेट्रोल पंप", "ATM near me")
 - "Explore nearby" categories (food, coffee, fuel, ATMs, pharmacies, hospitals, parking, EV charging, and more), an "Open now" filter, and "Search this area". It looks within 2 km, then 5 and 10 km if there is little (in India 25 and 50 km if there is nothing), whatever the zoom
 - Tap any point of interest on the map for details: address, opening hours with live open/closed status, phone, website, accessibility and amenity tags, and a Wikipedia photo and summary where one exists
+- In Bihar, Uttar Pradesh, Jharkhand, Delhi, West Bengal, Madhya Pradesh, Rajasthan and Maharashtra: 8.5 lakh more places from other open lists (Overture Maps, and the government's survey of village facilities), on the map from street zoom, in Explore nearby and in search near you. Many have a phone number and an address. Where the spot is only approximate, the map, the list and the card say so, and the card asks "Is this place here?". The answer stays on the phone; "No" hides the place
 - Share links for places and routes; copy address or coordinates. A route link keeps the road you picked (see [Shared routes](#shared-routes))
 
 **Directions and navigation**
@@ -44,7 +45,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - Save a city or town, and its map opens with no internet at all. The list has 913 of them in India, with the size of each: a town takes 3 to 4 MB, Jaipur 7, Delhi 31. Or move the map and save what is in the frame, anywhere in the world
 - Save the road of a trip: the map for about 3 km on both sides, the route with its steps, and the crossings, tolls and speed breakers on it. It can then be driven without internet, with voice. When you leave the road, your phone finds a new way inside that strip; if there is none, Disha says so once and draws a line back to it
 - Directions work without internet when the start and the destination are in your saved maps, for all four ways of travelling, with other ways to choose from, voice, and Avoid tolls and highways. Your phone builds the road network from the map tiles it already has, so this costs no extra download except one file of 0.4 MB for all of India: closed roads, forbidden turns, roundabouts and usual speeds. The same happens when the route service doesn't answer
-- Search and Explore nearby work in saved maps too: streets, areas, shops, stations and the 19 kinds of place, with opening hours and phone numbers where they are known. The names come from the map itself and cost nothing extra; the places in India add about 0.1 MB for a town and 0.8 MB for Bengaluru. A name may be spelled another way, or typed in Hindi. With a weak signal, what is on the phone is shown when the search service takes too long
+- Search and Explore nearby work in saved maps too: streets, areas, shops, stations and the kinds of place, with opening hours and phone numbers where they are known. The names come from the map itself and cost nothing extra; the places in India add about 0.1 MB for a town and 0.8 MB for Bengaluru. A name may be spelled another way, or typed in Hindi. With a weak signal, what is on the phone is shown when the search service takes too long
 - A download that is cut off goes on by itself, also after Disha was closed. In a browser it doesn't go on with mobile data if it began on Wi-Fi (the Android app can't tell the two apart)
 - Settings → Offline maps lists what is saved, with its size and date, to update, rename or delete. The old map works until its update is complete
 
@@ -146,6 +147,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Full search and reverse geocoding | [Nominatim](https://nominatim.openstreetmap.org) | Used only on an explicit search submit and for reverse lookups, never for autocomplete, at most one request per second, per the [usage policy](https://operations.osmfoundation.org/policies/nominatim/). |
 | Routing | Valhalla at `valhalla1.openstreetmap.de` (FOSSGIS), OSRM as fallback | Community servers for light use, about one request per second from this app. |
 | Nearby places in India | [disha-live-data](https://github.com/satyam8h/disha-live-data/tree/main/places) on GitHub Pages | Our own files, built weekly from OpenStreetMap (ODbL). |
+| More places in eight states of India | [disha-live-data](https://github.com/satyam8h/disha-live-data/tree/main/states) on GitHub Pages | Built from [Overture Maps](https://docs.overturemaps.org/attribution/) places and the PMGSY rural facilities survey (Government of India). Built weekly, less what OpenStreetMap has by then. An extra: without it the app works as before. |
 | Railway crossings, tolls, speed breakers in India | [disha-live-data](https://github.com/satyam8h/disha-live-data/tree/main/places) on GitHub Pages | Our own files, built weekly from OpenStreetMap (ODbL). Only the half-degree squares along a drive are loaded. |
 | Place details; nearby places elsewhere, and backup | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
 | Landmark photos and summaries | Wikipedia REST API and Wikidata | Read-only, light use. |
@@ -252,6 +254,7 @@ js/
   phoneplaces.js, tilenames.js, onphone.js  searching in the saved maps, and reading the names in a map tile
   savedtrip.js, connection.js  the route of a saved trip; is there internet?
   traffic.js          traffic colours: loading them, when to load it afresh, and stopping at the limit
+  ownplaces.js, moreplaces.js, squares.js  our own files of places: OpenStreetMap, the other open lists, and how they are cut
   search.js, places.js  geocoding, place details, link building
   routing.js, instructions.js, navigation.js  route parsing, turn text, live guidance engine
   routelock.js        keeping a chosen road in a share link, and checking it when the link opens

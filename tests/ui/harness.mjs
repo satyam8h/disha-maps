@@ -130,7 +130,9 @@ async function installMocks(context, state) {
     // Railway crossings, tolls and breakers: none by default.
     if (/\/v1\/alerts\//.test(url.pathname)) { const out = state.alerts?.(url.pathname.split('/alerts/')[1]); return out ? json(out) : json({}, 404); }
     // Our own places: not there by default, so the tests also cover the services behind them.
-    if (url.pathname.startsWith('/disha-live-data/places/')) { const out = state.ownPlaces?.(url.pathname.split('/v1/')[1]); return out ? json(out) : json({}, 404); }
+    if (url.pathname.startsWith('/disha-live-data/places/v1/')) { const out = state.ownPlaces?.(url.pathname.split('/v1/')[1]); return out ? json(out) : json({}, 404); }
+    // Places from other open lists (js/moreplaces.js): none by default.
+    if (url.pathname.includes('/more/v1/')) { const out = state.morePlaces?.(url.pathname.split('/more/v1/')[1]); return out ? json(out) : json({}, 404); }
     if (/overpass/.test(host)) {
       if (fail('overpass')) return json({ error: 'busy' }, 429);
       return json(fx.overpass(req.postData() || ''));

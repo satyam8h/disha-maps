@@ -10,6 +10,8 @@
 import { clipTiles, tileAt, tilesOf, keyOf } from './offline.js';
 import { namesIn } from './tilenames.js';
 import { placesOn } from './ownplaces.js';
+import { toElement } from './moreplaces.js';
+import { hiddenPlaces } from './storage.js';
 import { OMT_CLASS_TO_KIND, kindFromKV, kindInfo, labelFor, humanize } from './kinds.js';
 import { overpassToPlace, addressFromTags } from './search.js';
 import { haversine } from './geo.js';
@@ -157,8 +159,8 @@ export class PhonePlaces {
       const map = plain([m.name, m.hi, m.from].filter(Boolean).join(' '));
       const entry = (name, other, kind, lat, lon, more) => { const p = plain(name), o = other.split(' | ').map(plain).filter(Boolean).join(' | '); return { name, kind, lat, lon, plain: p, other: o, hay: ` ${p}${o ? ` | ${o}` : ''}`, map, ...more }; };
       const all = names.p.filter((e) => e[0]).map(([name, other, kind, lat, lon, cls]) => entry(name, other, kind, lat, lon, { cls }));
-      const elements = (own?.all || []).map(([id, lat, lon, tags]) => ({ type: { n: 'node', w: 'way', r: 'relation' }[id[0]], id: +id.slice(1), lat, lon, tags }));
-      for (const el of elements) if (el.tags.name) all.push(entry(el.tags['name:en'] || el.tags.name, [el.tags.name, el.tags['name:hi']].filter(Boolean).join(' | '), '', el.lat, el.lon, { el }));
+      const elements = (own?.all || []).map(toElement);
+      for (const el of elements) if (el.tags.name) all.push(entry(el.tags['name:en'] || el.tags.name, [el.tags.name, el.tags['name:hi'], el.tags['name:latn']].filter(Boolean).join(' | '), '', el.lat, el.lon, { el }));
       const areas = new Map();
       for (const e of all) if (REACH[e.kind]) { const key = `${Math.floor(e.lon / CELL)},${Math.floor(e.lat / CELL)}`; if (!areas.has(key)) areas.set(key, []); areas.get(key).push(e); }
       return Object.assign(kept, { all, areas, elements, cats: own?.cats || null, pois: own ? null : names.p.filter((e) => e[5]) });
@@ -199,10 +201,11 @@ export class PhonePlaces {
     q.bones = bones(text).split(' ').filter(Boolean);
     if (q.bones.join('').length < 3 || q.bones.length < q.words.length) q.bones = []; // too little to go by
     if (!q.words.length) return [];
-    const hits = [], from = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+    const hidden = hiddenPlaces(), hits = [], from = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
     for (const m of this.ready) {
       const data = await this._read(m).catch((e) => { console.warn(e); return null; });
       for (const e of data?.all || []) {
+        if (e.el && hidden.has(e.el.id)) continue;
         const f = fit(e, q, (x) => this._areas(data, x));
         if (f === null || f > worst) continue;
         const kind = e.kind || (e.kind = overpassToPlace(e.el).kind);
@@ -239,7 +242,8 @@ export class PhonePlaces {
         : (d.pois || []).filter((e) => e[5].split(' ').some((w) => values.has(w))).map(([name, , , lat, lon, cls], i) => ({ type: 'node', id: -i - 1, lat, lon, name, cls }));
       for (const el of list) all.set(d.cats ? `${el.type}${el.id}` : `${el.lat},${el.lon}`, el);
     }
-    return (radius) => [...all.values()].filter((el) => haversine(center[1], center[0], el.lat, el.lon) <= radius);
+    const hidden = hiddenPlaces();
+    return (radius) => [...all.values()].filter((el) => !hidden.has(el.id) && haversine(center[1], center[0], el.lat, el.lon) <= radius);
   }
 
   /** An element from open() -> Place. */
@@ -253,6 +257,12 @@ export class PhonePlaces {
   async near({ lat, lon }, metres = 90) {
     const data = await Promise.all(this.around([lon, lat]).map((m) => this._read(m).catch(() => null)));
     return data.flatMap((d) => (d?.elements || []).filter((el) => Math.abs(el.lat - lat) < 0.002 && haversine(lat, lon, el.lat, el.lon) <= metres));
+  }
+
+  /** Those of our places in a box [w, s, e, n] that the map's own tiles don't have, as elements. */
+  async inBox([w, s, e, n]) {
+    const data = await Promise.all(this.around([(w + e) / 2, (s + n) / 2]).map((m) => this._read(m).catch(() => null))), hidden = hiddenPlaces();
+    return data.flatMap((d) => (d?.elements || []).filter((el) => !el.type && el.lon >= w && el.lon <= e && el.lat >= s && el.lat <= n && !hidden.has(el.id)));
   }
 
   /** "Bapu Nagar, Jaipur" for a spot, or ''. */

@@ -93,7 +93,9 @@ export const CONFIG = {
   // Disha's own places for India (js/ownplaces.js), built every week from OpenStreetMap by
   // github.com/satyam8h/disha-live-data (places). `area` is a rough box [west, south, east, north] around
   // India: outside it these files are not asked at all.
-  places: { data: 'https://satyam8h.github.io/disha-live-data/places/v1/', area: [68, 6, 97.5, 37.5] },
+  // `more`: places from other open lists, for some states (js/moreplaces.js). Where they can't be had, the app
+  // does without.
+  places: { data: 'https://satyam8h.github.io/disha-live-data/places/v1/', more: 'https://satyam8h.github.io/disha-live-data/places/more/v1/', area: [68, 6, 97.5, 37.5] },
 
   // Railway crossings, tolls and speed breakers on the way (js/roadalerts.js), from the same weekly build.
   // (a list: the first address that answers is used)

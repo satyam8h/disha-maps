@@ -321,6 +321,10 @@ button.kv:hover { background: var(--surface-2); }
 .about { padding: 0 16px 10px; color: var(--text); font-size: 14.5px; line-height: 1.5; }
 .about .src { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
 
+.askhere { display: flex; align-items: center; gap: 8px; margin: 8px 16px; padding: 10px 10px 10px 14px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 14.5px; }
+.askhere .ask-main { flex: 1; min-width: 0; }
+.askhere .pill { background: var(--surface); }
+
 .skel { background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%); background-size: 400% 100%; animation: shimmer 1.3s ease infinite; border-radius: 8px; }
 @keyframes shimmer { from { background-position: 100% 50%; } to { background-position: 0 50%; } }
 .empty { text-align: center; color: var(--text-2); padding: 28px 24px; }

@@ -38,6 +38,7 @@ import { fmtDistance } from './format.js';
 import { getSettings, setSetting, on, addRecent, getLastView, setLastView, getJSON, setJSON, pinId, getParking, setParking, getHome, getWork } from './storage.js';
 import { parkingPlace } from './parking.js';
 import { initWeather } from './ui/weather.js';
+import { showMorePlaces } from './ui/morelayer.js';
 import { startPlan, locationPermission } from './startview.js';
 import { debounce, isAbort } from './net.js';
 import { t, placeName } from './i18n.js';
@@ -686,6 +687,7 @@ export async function initApp() {
   window.addEventListener('resize', frameThrottle(() => { map.resize(); ctx.panel.apply(false); }));
 
   initWeather(ctx);
+  showMorePlaces(ctx);
 
   // ---- go ----
   ctx.router.start('explore');
