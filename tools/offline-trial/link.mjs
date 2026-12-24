@@ -75,6 +75,12 @@ try {
   console.log('without internet:', told);
   await page.waitForTimeout(5000);
   await shot(page, '4-without-internet');
+  for (const q of ['bus stand', 'hosur railway']) { await page.click('#q'); await page.fill('#q', ''); await page.waitForTimeout(500); await page.fill('#q', q); await page.locator('#suggest .suggest-hint', { hasText: 'maps saved' }).waitFor({ timeout: 10000 }); console.log('search', q, JSON.stringify((await page.locator('#suggest .item').allInnerTexts()).slice(0, 3))); }
+  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+  await page.goto(LINK + '?ll=12.7360,77.8300&z=15.5'); await page.locator('#toasts .toast', { hasText: 'No internet' }).waitFor({ timeout: 20000 });
+  await page.keyboard.press('Escape'); await page.locator('#panel .icon-btn[aria-label="Close"]').first().click(); await page.waitForTimeout(800);
+  await page.locator('#chips .chip', { hasText: 'Fuel' }).click(); await page.locator('#panel .view-sub', { hasText: 'on your phone' }).waitFor({ timeout: 15000 });
+  console.log('fuel', await page.locator('#panel .view-sub').first().innerText());
   console.log('refused', JSON.stringify(refused));
   await phone.context.close();
   console.log('Done.');
