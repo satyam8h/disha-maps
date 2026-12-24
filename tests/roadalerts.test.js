@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoadAlerts, onRoute, squaresOf, leadOf, spokenAlert, limitAt, isOver, loadPoints, forgetRoadAlerts } from '../js/roadalerts.js';
 import { cumulative } from '../js/geo.js';
+import { CONFIG } from '../js/config.js';
 
 // A straight road east near Bengaluru; 0.001 degree is about 108 m.
 const ROAD = Array.from({ length: 101 }, (_, i) => [77.6 + i * 0.001, 12.97]);
@@ -69,12 +70,13 @@ test('the next stretch is loaded on the way, and a failure is tried again later,
 
 test('squares, files and the backup address', async (t) => {
   forgetRoadAlerts();
-  const real = globalThis.fetch;
-  t.after(() => { globalThis.fetch = real; forgetRoadAlerts(); });
+  const real = globalThis.fetch, own = CONFIG.alerts.data;
+  CONFIG.alerts.data = [...own, 'https://backup.example/'];
+  t.after(() => { globalThis.fetch = real; CONFIG.alerts.data = own; forgetRoadAlerts(); });
   const asked = [];
   globalThis.fetch = async (url) => {
     asked.push(url);
-    if (!url.includes('raw.')) return new Response('no', { status: 404 });
+    if (!url.includes('backup.')) return new Response('no', { status: 404 });
     return new Response(JSON.stringify(url.endsWith('index.json') ? { v: 1, size: 0.5, squares: '155_25 1_1' } : { x: at(50) }));
   };
   assert.deepEqual(squaresOf([[77.6, 12.97], [78.1, 12.97]], 0.5), ['155_25', '156_25']);

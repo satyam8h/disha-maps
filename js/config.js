@@ -96,8 +96,8 @@ export const CONFIG = {
   places: { data: 'https://satyam8h.github.io/disha-live-data/places/v1/', area: [68, 6, 97.5, 37.5] },
 
   // Railway crossings, tolls and speed breakers on the way (js/roadalerts.js), from the same weekly build.
-  // The first address that answers is used.
-  alerts: { data: ['https://satyam8h.github.io/disha-live-data/places/v1/alerts/', 'https://raw.githubusercontent.com/satyam8h/disha-live-data/alerts-trial/v1/'] },
+  // (a list: the first address that answers is used)
+  alerts: { data: ['https://satyam8h.github.io/disha-live-data/places/v1/alerts/'] },
 
   // Photos and descriptions for landmarks.
   wikipedia: 'https://{lang}.wikipedia.org/api/rest_v1/page/summary/',
