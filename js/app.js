@@ -103,6 +103,7 @@ export async function initApp() {
       appEl.classList.toggle('sheet-drag', !!dragging);
       topEl.classList.toggle('away', !desktop && snap === 'full' && !dragging);
       $('#controls').classList.toggle('hide', !desktop && snap === 'full');
+      if (!dragging) ctx.onPanel?.(snap);
     },
     onDismiss: () => { if (ctx.router.viewName === 'place' || ctx.router.viewName === 'results') ctx.router.back(); },
   });
@@ -146,14 +147,16 @@ export async function initApp() {
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
   attrib.append(link('https://openfreemap.org', 'OpenFreeMap'), ' ', link('https://openmaptiles.org/', '© OpenMapTiles'), ' Data from ', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'));
   const refreshAttrib = () => {
+    const earth = !!map.planet?.seen; // the pictures of the globe view are named while they are shown
     attrib.querySelectorAll('.extra').forEach((n) => n.remove());
-    if (getSettings().basemap === 'satellite') attrib.append(h('span', { class: 'extra' }, ` · Imagery © Esri, Maxar · NASA${getSettings().globe ? ' · Solar System Scope (CC BY 4.0)' : ''}${getSettings().globe && map.sun !== null ? ' · Contains modified EUMETSAT data' : ''}`));
+    if (getSettings().basemap === 'satellite') attrib.append(h('span', { class: 'extra' }, ` · Imagery © Esri, Maxar · NASA${earth ? ' · Solar System Scope (CC BY 4.0)' : ''}${earth && map.sun !== null ? ' · Contains modified EUMETSAT data' : ''}`));
     if (getSettings().hillshade || getSettings().terrain3d) attrib.append(h('span', { class: 'extra' }, ' · Terrain © Mapzen, USGS'));
     if (getSettings().rail) attrib.append(h('span', { class: 'extra' }, ' · © OpenRailwayMap'));
     if (getSettings().traffic) attrib.append(h('span', { class: 'extra' }, ' · Traffic © TomTom'));
   };
   refreshAttrib();
   map.on('sun', refreshAttrib);
+  map.on('earth', refreshAttrib);
 
   // ---- router, views ----
   ctx.router = new Router(ctx);
@@ -374,7 +377,7 @@ export async function initApp() {
     ctx.panel.lock(false);
     ctx.panel.apply(false);
     map.setUser(ctx.loc.last || null);
-    map.ease({ pitch: 0, bearing: 0, duration: 600 });
+    map.level();
     if (ctx.loc.state === 'on') ctx.loc.watch({ high: false });
     ctx.router.refresh();
     if (ctx.updateWaits) setTimeout(() => ctx.offerUpdate(), 1500);
@@ -456,7 +459,7 @@ export async function initApp() {
 
   // ---- map taps ----
   const dropPin = (lat, lon) => ({ id: pinId(lat, lon), name: 'Dropped pin', address: '', lat, lon, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' });
-  const blockPlaceTaps = () => ctx.navActive || ['directions'].includes(ctx.router.viewName) || ctx.router.overlayOpen;
+  const blockPlaceTaps = () => ctx.navActive || ['directions'].includes(ctx.router.viewName) || (ctx.router.overlayOpen && ctx.router.top.id !== 'sun');
 
   map.on('poi', (p) => {
     if (mapPick) { finishPick(p); return; }
@@ -468,8 +471,9 @@ export async function initApp() {
     if (blockPlaceTaps()) return;
     ctx.openPlace(p, { fly: 'focus' });
   });
-  map.on('empty-click', async ({ lat, lon }) => {
+  map.on('empty-click', async ({ lat, lon, space }) => {
     if (mapPick) {
+      if (space) return; // beside the globe there is no place to pick
       const pin = dropPin(lat, lon);
       try { const r = await reverseGeocode(lat, lon); finishPick(r); } catch { finishPick(pin); }
       return;
@@ -611,6 +615,7 @@ export async function initApp() {
     const t = applyTheme(s.theme);
     map.setStyleOptions(styleOptions(s, t));
     map.setUnits(s.units);
+    if ((s.globeSun === 'now') !== (map.sun !== null)) map.setSun(s.globeSun === 'now' ? 'now' : null); // "Clear all data"
     refreshAttrib();
   };
   on('settings', ({ key }) => {

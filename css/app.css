@@ -90,6 +90,9 @@ a:hover { text-decoration: underline; }
 /* the dark before the sunrise: MapView._awaitDawn() */
 #map .maplibregl-canvas { transition: opacity 0.45s linear; }
 #map.before-dawn .maplibregl-canvas { opacity: 0; transition: none; }
+#map.before-dawn .mk { visibility: hidden; }
+/* a pin round the back of Earth: MapView._hideBehind() */
+#map.round-earth .maplibregl-marker-covered { opacity: 0 !important; pointer-events: none !important; }
 /* Dhruv Tara, over the North Pole of the globe: MapView._placeNorthStar() moves it. Its middle is the star. */
 .north-star { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: #fff4dc; background: radial-gradient(circle, rgba(255, 240, 210, 0.26), rgba(255, 236, 200, 0.07) 32%, transparent 58%); }
 .north-star[hidden] { display: none; }
@@ -206,9 +209,10 @@ a:hover { text-decoration: underline; }
 #sunbar .say b { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sun-open #controls { opacity: 0; pointer-events: none; visibility: hidden; }
 .sun-open #mapinfo { bottom: calc(var(--ph) + 10px + 140px); max-width: calc(100% - 20px); }
+.sun-open #toasts { bottom: calc(var(--ph) + 10px + 142px); }
 .sun-open #mapinfo .attrib { font-size: 9px; line-height: 12px; }
 #app.navigating #sunbar { display: none; }
-@media (min-width: 900px) { #sunbar { left: auto; right: 20px; bottom: 28px; width: 360px; } .sun-open #mapinfo { bottom: calc(var(--ph) + 8px); } }
+@media (min-width: 700px) { #sunbar { left: auto; right: calc(12px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); width: min(360px, calc(100% - 428px - var(--safe-r))); } .sun-open #mapinfo { right: calc(12px + var(--safe-r)); bottom: calc(154px + var(--safe-b)); max-width: calc(100% - 428px); } .sun-open #toasts { bottom: calc(160px + var(--safe-b)); } }
 #c-compass .needle { transition: transform 0.1s linear; }
 .zoom-pair { display: none; flex-direction: column; border-radius: 23px; background: var(--surface); box-shadow: var(--shadow-1); border: 1px solid var(--line); overflow: hidden; }
 .zoom-pair button { width: 46px; height: 44px; display: grid; place-items: center; color: var(--text-2); }
@@ -217,7 +221,7 @@ a:hover { text-decoration: underline; }
 
 #mapinfo { position: absolute; z-index: 24; left: calc(8px + var(--safe-l)); bottom: calc(var(--ph) + 8px); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 72px); pointer-events: none; transition: bottom 0.3s var(--ease); }
 #app.sheet-drag #mapinfo { transition: none; }
-#app.navigating #mapinfo { left: calc(76px + var(--safe-l)); bottom: calc(var(--safe-b) + 90px); max-width: calc(100% - 146px); }
+#app.navigating #mapinfo { left: calc(76px + var(--safe-l)); bottom: calc(var(--trip, 70px) + 20px + var(--safe-b)); max-width: calc(100% - 146px); }
 #app.navigating #scale { display: none; }
 .attrib { font-size: 10px; color: var(--text-2); background: color-mix(in srgb, var(--surface) 88%, transparent); padding: 2px 8px; border-radius: 10px; line-height: 1.5; pointer-events: auto; }
 .attrib a { color: inherit; text-decoration: underline; text-decoration-color: transparent; }
@@ -426,8 +430,8 @@ mark { background: none; color: inherit; font-weight: 800; }
 .nav-sim { background: var(--surface); border-radius: 18px; padding: 4px 6px 4px 12px; display: flex; align-items: center; gap: 6px; box-shadow: var(--shadow-1); font-size: 13px; font-weight: 600; border: 1px solid var(--line); }
 .nav-sim button { height: 28px; padding: 0 10px; border-radius: 14px; background: var(--surface-2); font-weight: 650; }
 .nav-sim button.on { background: var(--accent); color: var(--accent-ink); }
-.nav-fabs { position: absolute; right: calc(10px + var(--safe-r)); bottom: calc(86px + var(--safe-b)); display: flex; flex-direction: column; gap: 10px; }
-.nav-low { position: absolute; left: calc(10px + var(--safe-l)); bottom: calc(86px + var(--safe-b)); display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 8px; pointer-events: none; }
+.nav-fabs { position: absolute; right: calc(10px + var(--safe-r)); bottom: calc(var(--trip, 70px) + 16px + var(--safe-b)); display: flex; flex-direction: column; gap: 10px; }
+.nav-low { position: absolute; left: calc(10px + var(--safe-l)); bottom: calc(var(--trip, 70px) + 16px + var(--safe-b)); display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 8px; pointer-events: none; }
 .nav-low > * { pointer-events: auto; }
 .nav-speed { min-width: 58px; height: 58px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-1); display: grid; place-items: center; text-align: center; border: 1px solid var(--line); font-weight: 750; font-size: 20px; line-height: 1; padding-top: 4px; }
 .nav-speed small { display: block; font-size: 10px; font-weight: 650; color: var(--text-2); margin-top: 2px; }

@@ -40,7 +40,6 @@ const JUMP = 30;
 /** Dhruv Tara stands this far from the middle of Earth, straight over the North Pole, and leaves on the way in. */
 const STAR_AT = 1.165, STAR_FADE = [3.2, 3.8];
 
-/** The sunrise: how long it takes, and from which part of it on the light is good enough to go on (names, a flight). */
 /** Real time: how fast the light moves to another time or back (milliseconds), and how dark the night is on the drawn map. */
 const SUN_MS = 170, NIGHT_ON_MAP = 0.46, NIGHT_FADE = [2.1, 2.85];
 /** The bar and the button for the sun are for views from at least this far away. */
@@ -48,6 +47,7 @@ const SPACE_VIEW = 2.9;
 /** Today's clouds: infrared pictures by weather satellites, joined and put online every three hours. */
 const CLOUDS_URL = 'https://clouds.matteason.co.uk/images/{size}/clouds.jpg';
 const CLOUDS_OLD_MS = 36 * 36e5, CLOUDS_AGAIN_MS = 36e5;
+/** The sunrise: how long it takes, and from which part of it on the light is good enough to go on (names, a flight). */
 const DAWN_MS = 3000, DAWN_ENOUGH = 0.74;
 /** Names step back when the ground runs faster than this under the screen, and return below the second (pixels). */
 const FAST = [20, 7];
@@ -56,11 +56,16 @@ const FAST = [20, 7];
 const LIFE = 0.36;
 const AIR = 0.0020; // how fast the air thins out: 1.6 times thicker than life, so it shows on a phone
 const SHARP = ['relief', 'day', 'clouds', 'lights'];
+/** The sharp pictures take over 100 MB on the phone. They are fetched when Earth is about to be seen, from this zoom
+ *  outwards, and given back when it has been out of sight for so long, on a trip for example (milliseconds). */
+export const SHARP_ZOOM = 4.2, AWAY_MS = 120000;
 /** On a slow phone Earth is drawn with fewer pixels while the map moves, a step at a time. At rest it is sharp. */
 const STEPS = [1, 0.7, 0.5];
 const WAIT_MS = 2500; // a sharp picture waits this long for the map to stop moving
 
 // ---- shaders ----
+// Phones differ in what they do with a sum that has no answer, so there must be none: no power of a number that can fall
+// below zero (not even by a rounding error: clamp it), and no smoothstep from a higher to a lower value.
 
 const COMMON = `#version 300 es
 precision highp float;
@@ -68,7 +73,7 @@ uniform vec2 uC;uniform vec3 uO;uniform float uF;
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));} // fine noise: no rings in dark gradients
 // how close the line of sight through this pixel passes to the middle of Earth, and how much of the pixel Earth fills
 float missBy(vec3 rd,out float b,out vec3 pc){b=dot(uO,rd);pc=uO-b*rd;float r=length(pc);return b>0.?2.*length(uO)-r:r;}
-float inside(float rho){float px=length(uO)/uF;return smoothstep(1.+px*.8,1.-px*.8,rho);}
+float inside(float rho){float px=length(uO)/uF;return 1.-smoothstep(1.-px*.8,1.+px*.8,rho);}
 `;
 
 const VS_FULL = `#version 300 es
@@ -138,17 +143,17 @@ ${dawn ? ` float ang=acos(clamp(cs,-1.,1.));vec3 glare=uSeen*(uSunlight*.00011/(
   if(h<.085){float dn=exp(-h/H);vec3 acc=vec3(0);
    for(int i=0;i<3;i++){vec3 p=pc+rd*(float(i)-1.)*${(0.10 * Math.sqrt(AIR / 0.0072)).toFixed(5)};float r=length(p);acc+=(i==1?.44:.28)*sunAt(dot(p,uS)/r,exp(-(r-1.)/H));}
    c=(1.-exp(-TR*2./K*dn))*acc*ph*vec3(.205,.216,.234)+(1.-exp(-TM*2./K*exp(-h/H*2.4)))*acc*.027/pow(max(1.64-1.6*cs,.004),1.5)*vec3(1.,.93,.84);
-   c+=(vec3(.30,.46,.44)*.0018*exp(-pow((h-.0100)/.0050,2.))+vec3(.05,.10,.22)*.026*dn)*(1.-clamp(acc.g*1.6,0.,1.));}
+   float g=(h-.0100)/.0050;c+=(vec3(.30,.46,.44)*.0018*exp(-g*g)+vec3(.05,.10,.22)*.026*dn)*(1.-clamp(acc.g*1.6,0.,1.));}
   float mt=dot(pc,uS)/length(pc);c*=mix(.60,1.,smoothstep(-.05,.45,mt));
   c+=vec3(.45,.62,1.)*(exp(-h*80.)*.0080+exp(-h*16.)*.0016)*smoothstep(-.25,.55,mt); // the faint bloom any lens, or eye, adds to a bright edge
 ${dawn ? `  // the low sun lights up the air next to it, gold close to the ground; then its own bright disc and the glare around it
   float arc=uSeen*exp((dot(normalize(pc.xy+1e-5),normalize(uS.xy+1e-5))-1.)*11.);
   c+=(vec3(1.,.52,.20)*exp(-h*170.)*.62+vec3(1.,.76,.56)*exp(-h*60.)*.12)*arc;
-  c+=uSunlight*smoothstep(.0098,.0068,ang)*9.*uSeen*exp(-(TR+OZ+TM)*2./K*exp(-h/H))+glare;
+  c+=uSunlight*(1.-smoothstep(.0068,.0098,ang))*9.*uSeen*exp(-(TR+OZ+TM)*2./K*exp(-h/H))+glare;
 ` : ''}  c=film(c);sky=vec4(c,clamp(max(c.r,max(c.g,c.b))*1.25,0.,1.));
  }
  if(edge>0.){
-  float nv=max(-dot(P,rd),0.),mu=dot(P,uS),up=max(mu,0.),rise=mix(.30,1.,smoothstep(-.06,.50,mu));
+  float nv=clamp(-dot(P,rd),0.,1.),mu=dot(P,uS),up=max(mu,0.),rise=mix(.30,1.,smoothstep(-.06,.50,mu));
   // air between the ground and the eye: sunlight scattered once, worked out exactly, so it fades by itself into dusk
   float Cs=chap(mu),Cv=chap(nv),share=Cv/(Cs+Cv);
   vec3 air=(1.-exp(-TR*(Cv+min(Cs,4.5))))*share*rise*mix(.44,1.,pow(1.-nv,1.4))*ph*vec3(.335,.345,.36)+(1.-exp(-.055*(Cs+Cv)))*share*rise*vec3(.056,.061,.072)
@@ -171,11 +176,11 @@ ${dawn ? `  // the low sun lights up the air next to it, gold close to the groun
    vec3 c=al*((T*nl*sh+skyl)*rise+night);
    // sunlight on rough water: a wide soft sheen, broken up by the wind, never a round spot
    vec3 hv=normalize(uS-rd);float nh=max(dot(P,hv),.05),t2=(1.-nh*nh)/(nh*nh);
-   if(mu>-.05&&t2<.40){float s2=mix(.030,.085,clamp(textureLod(tClouds,uv*2.+.31,3.5).r*1.6,0.,1.)),fr=.02+.98*pow(1.-max(-dot(hv,rd),0.),5.);
+   if(mu>-.05&&t2<.40){float s2=mix(.030,.085,clamp(textureLod(tClouds,uv*2.+.31,3.5).r*1.6,0.,1.)),fr=.02+.98*pow(1.-clamp(-dot(hv,rd),0.,1.),5.);
     c+=T*vec3(1.,.95,.87)*sea*sh*min(exp(-t2/s2)/s2*fr*.25/max(nv*nh*nh*nh*nh,.12),.35)*.55*smoothstep(-.02,.15,mu);}
    // city lights come on little by little through twilight
    if(mu<.06){float L0=textureGrad(tLights,uv,dx*uBias.z,dy*uBias.z).r,L1=textureLod(tLights,uv,3.6).r;
-    c+=(vec3(1.,.77,.46)*pow(L0,1.7)*1.45+vec3(1.,.56,.26)*(L1*L1*.95+L1*.070))*smoothstep(.05,-.17,mu)*(.35+.65*nv);}
+    c+=(vec3(1.,.77,.46)*pow(L0,1.7)*1.45+vec3(1.,.56,.26)*(L1*L1*.95+L1*.070))*(1.-smoothstep(-.17,.05,mu))*(.35+.65*nv);}
    // clouds stand above most of the dust, so only they catch the last warm light
    vec3 Tc=sunAt(mu,.50);c=mix(c,vec3(.80,.805,.81)*mix(.70,1.06,smoothstep(.05,.95,cl))*((Tc*pow(up,.78)*cr+skyl)*mix(.62,1.,smoothstep(-.05,.35,mu))+night*1.25)+Tc*vec3(1.,.66,.48)*.016*exp(-mu*mu/.0070),(1.-exp(-2.6*cl*cl-.55*cl))*uClouds);
    c=film(c*exp(-(TR*.42+OZ*.4+TM)*max(Cv-.5,0.))+air${dawn ? '+glare*.7' : ''});
@@ -328,6 +333,33 @@ export function northStar({ axes: cam, at }, f, middle) {
 
 // ---- the layer ----
 
+/** Work that needs the internet. start() does it, unless that is going on already. If it fails it is done again: in a
+ *  moment, then less and less often, and at once when the connection is back. */
+export class Task {
+  constructor(work, soon = 3000, most = 120000) {
+    Object.assign(this, { work, soon, most, wait: soon, timer: 0, busy: false });
+    this.online = () => { if (this.timer) { this.wait = this.soon; this._do(); } };
+    globalThis.addEventListener?.('online', this.online);
+  }
+
+  start() { if (!this.busy && !this.timer && !this.stopped) this._do(); }
+
+  async _do() {
+    clearTimeout(this.timer);
+    this.timer = 0; this.busy = true;
+    try { await this.work(); this.wait = this.soon; } catch (e) {
+      if (!this.stopped) {
+        console.warn('The globe is waiting for the internet:', e?.message);
+        this.timer = setTimeout(() => this._do(), this.wait);
+        this.wait = Math.min(this.wait * 2, this.most);
+      }
+    }
+    this.busy = false;
+  }
+
+  stop() { this.stopped = true; clearTimeout(this.timer); this.timer = 0; globalThis.removeEventListener?.('online', this.online); }
+}
+
 export class PlanetLayer {
   /**
    * @param earth draw Earth itself too, not only the sky around the map (the satellite look)
@@ -339,11 +371,13 @@ export class PlanetLayer {
    * @param sun null for the light that looks best, 'now' for the real one, or a time in milliseconds
    * @param onClouds told about today's clouds: null while they load, then { ok, at: Date or null }
    * @param onSpace told true when Earth is seen from space, and false when it no longer is
+   * @param onSeen told true when the pictures of Earth are on screen, and false when they no longer are
    * @param onRush told true when the globe starts to turn fast, and false when it no longer does
+   * @param step how much less it draws while it moves, from an earlier day on this phone: see ease()
    */
-  constructor({ earth = false, base = 'globe/', onNorth = () => {}, dawn = false, onDawn = () => {}, onRush = () => {}, sun = null, onClouds = () => {}, onSpace = () => {} } = {}) {
+  constructor({ earth = false, base = 'globe/', onNorth = () => {}, dawn = false, onDawn = () => {}, onRush = () => {}, sun = null, onClouds = () => {}, onSpace = () => {}, onSeen = () => {}, step = 0 } = {}) {
     this.calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; // then nothing trails behind
-    Object.assign(this, { onNorth, onDawn, onRush, rush: false, clock: sun, turning: false, onClouds, onSpace, space: false, dawn: dawn && !this.calm ? { k: 0 } : null, id: PLANET_ID, type: 'custom', renderingMode: '2d', earth, base, covers: false, step: 0 });
+    Object.assign(this, { onNorth, onDawn, onRush, rush: false, clock: sun, turning: false, onClouds, onSpace, onSeen, space: false, seen: false, dawn: dawn && !this.calm ? { k: 0 } : null, id: PLANET_ID, type: 'custom', renderingMode: '2d', earth, base, covers: false, step, on: {}, tasks: {}, waiting: [] });
     this.bias = { day: 1, clouds: 1, lights: 1, relief: 1 };
   }
 
@@ -356,7 +390,7 @@ export class PlanetLayer {
     this._begin(gl);
   }
 
-  /** The map is slow. Can the planet do with less, before the whole map has to? */
+  /** It is slow. Can Earth do with less while it moves? @returns false if it cannot */
   ease() {
     if (!this.now?.earth || this.step === STEPS.length - 1) return false;
     this.step++;
@@ -366,9 +400,11 @@ export class PlanetLayer {
   /** Stop, without touching the drawing context: it may be gone. */
   letGo() {
     for (const [event, does] of Object.entries(this.on)) this.map?.off(event, does);
+    for (const task of Object.values(this.tasks)) task.stop();
     this.map = null;
     this.covers = false;
     this._rest();
+    clearTimeout(this.away);
     for (const { image } of [...this.waiting, ...(this.first?.pictures || [])]) image.close?.();
     this.waiting = []; this.first = null;
   }
@@ -377,16 +413,16 @@ export class PlanetLayer {
     this.letGo();
     for (const t of Object.values(this.tex)) gl.deleteTexture(t.texture);
     for (const { program } of Object.values(this.programs)) gl.deleteProgram(program);
-    gl.deleteVertexArray(this.vao); gl.deleteBuffer(this.stars); for (const p of Object.values(this.plates)) { gl.deleteTexture(p.texture); gl.deleteFramebuffer(p.frame); }
+    if (this.vao) { gl.deleteVertexArray(this.vao); gl.deleteBuffer(this.stars); } // not on a phone with the old WebGL
+    for (const p of Object.values(this.plates)) { gl.deleteTexture(p.texture); gl.deleteFramebuffer(p.frame); }
     this.tex = {}; this.programs = {}; this.plates = {};
   }
 
   setEarth(on) {
     if (this.earth === on) return;
     this.earth = on;
-    if (on) this._loadToday();
+    if (on) this.tasks.today?.start();
     if (this.dawn?.from) this._sunIsUp(); // another look, chosen in the middle of the sunrise
-    this._loadSharp();
     this.map?.triggerRepaint();
   }
 
@@ -396,23 +432,23 @@ export class PlanetLayer {
     if (this.dawn?.from) this._sunIsUp();
     if (real !== (this.clock !== null) && this.tex?.today) this.bias.clouds = 5; // the other clouds come into focus
     this.clock = clock; this.turning = true;
-    if (real) this._loadToday();
+    if (real) this.tasks.today?.start();
     this.map?.triggerRepaint();
   }
 
   get time() { return typeof this.clock === 'number' ? this.clock : Date.now(); }
 
   _begin(gl) {
-    Object.assign(this, { gl, tex: {}, programs: {}, waiting: [], first: null, plates: {}, ready: false, failed: false, sharp: false, detail: 1, last: 0 });
+    Object.assign(this, { gl, tex: {}, programs: {}, waiting: [], first: null, plates: {}, ready: false, failed: false, sharp: new Set(), detail: 1, last: 0, fresh: 0, away: 0, wide: 0 });
     if (!gl.texStorage2D) { this.failed = true; this._noDawn(); return; } // needs WebGL 2
     this.compiled = gl.getExtension('KHR_parallel_shader_compile');
     this.blur = gl.getExtension('EXT_texture_filter_anisotropic');
     this.programs = { space: this._program(VS_FULL, FS_SPACE), copy: this._program(VS_FULL, FS_COPY), paste: this._program(VS_FULL, FS_PASTE), star: this._program(VS_STAR, FS_STAR), earth: this._program(VS_FULL, earthShader(false)) };
     if (this.dawn) this.programs.dawn = this._program(VS_FULL, earthShader(true));
-    this.asked = 0;
     this.vao = gl.createVertexArray();
     this.stars = gl.createBuffer();
-    this._loadFirst().catch((e) => { console.warn('No planet:', e); this._noDawn(); });
+    this.tasks = { first: new Task(() => this._loadFirst()), sharp: new Task(() => this._loadSharp()), today: new Task(() => this._loadToday(), 60000, CLOUDS_AGAIN_MS) };
+    this.tasks.first.start();
   }
 
   _program(vertex, fragment) {
@@ -447,61 +483,84 @@ export class PlanetLayer {
 
   // ---- pictures: small ones first, all at once; then the sharp ones, one by one ----
 
-  async _get(name) {
-    const res = await fetch(this.base + name);
+  async _get(name, most = 90000) {
+    const res = await fetch(this.base + name, { signal: AbortSignal.timeout?.(most) });
     if (!res.ok) throw new Error(`${name}: ${res.status}`);
     return res;
   }
 
-  async _picture(name, options) {
-    return createImageBitmap(await (await this._get(`${name}.webp`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...options });
+  async _picture(name, options, most) {
+    return createImageBitmap(await (await this._get(`${name}.webp`, most)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...options });
   }
+
+  _small() { return Promise.all(SHARP.map((name) => this._picture(`${name}-small`))); }
 
   async _loadFirst() {
-    const [stars, ...pictures] = await Promise.all([this._get('stars.bin').then((r) => r.arrayBuffer()), this._picture('milkyway'), ...SHARP.map((n) => this._picture(`${n}-small`))]);
-    if (!this.map) return;
-    this.first = { stars, pictures: ['milkyway', ...SHARP].map((name, i) => ({ name, image: pictures[i] })) };
-    this._loadSharp();
-    this.map.triggerRepaint();
+    try {
+      const [stars, milkyway, small] = await Promise.all([this._get('stars.bin').then((r) => r.arrayBuffer()), this._picture('milkyway'), this._small()]);
+      if (!this.map) return;
+      this.first = { stars, pictures: [{ name: 'milkyway', image: milkyway }, ...SHARP.map((name, i) => ({ name, image: small[i] }))] };
+      this.map.triggerRepaint();
+    } catch (e) { this._noDawn(); throw e; } // the map does not wait for it any longer
   }
 
-  /** The sharp pictures are only needed for Earth itself. */
+  /** The sharp pictures, for Earth itself. Asked for in every picture in which they would show: see _look(). */
   async _loadSharp() {
-    if (this.sharp || !this.earth || !this.map || this.failed || (!this.first && !this.ready)) return;
-    this.sharp = true;
     const { gl } = this;
     // a phone with little memory gets them at half size
     const options = (navigator.deviceMemory || 8) < 4 || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096 ? { resizeWidth: 2048, resizeHeight: 1024, resizeQuality: 'high' } : {};
     for (const name of SHARP) {
-      try {
-        const image = await this._picture(name, options);
-        if (!this.map) { image.close?.(); return; }
-        this.waiting.push({ name, image, since: performance.now() });
-        this.map.triggerRepaint();
-      } catch { this.sharp = false; } // the small one stays; asked for again when the look changes
+      if (this.sharp.has(name)) continue;
+      if (!this.map || !this.earth || this.away) return; // nobody needs them now
+      const image = await this._picture(name, options, 180000);
+      if (!this.map || this.away) { image.close?.(); return; }
+      this.sharp.add(name);
+      this.waiting.push({ name, image, since: performance.now() });
+      this.map.triggerRepaint();
     }
+  }
+
+  /** Earth has been out of sight for a while. Go back to the small pictures, which gives the phone its memory back. */
+  async _forgetSharp() {
+    if (!this.sharp.size) return;
+    const small = await this._small();
+    if (!this.map || !this.away) { for (const image of small) image.close?.(); return; } // it is back
+    this.waiting.push(...SHARP.map((name, i) => ({ name, image: small[i], small: true })));
+    this.sharp.clear();
+    this.map.triggerRepaint();
+  }
+
+  /** Is Earth on screen, or about to be? Then its sharp pictures are wanted. */
+  _near(yes) {
+    if (yes !== !this.away) {
+      clearTimeout(this.away);
+      this.away = yes ? 0 : setTimeout(() => this._forgetSharp().catch(() => {}), AWAY_MS);
+      if (!yes) { // on the way in, say right after the sunrise: what has not been used yet is not worth keeping
+        const unused = this.waiting.filter((w) => !w.small && this.sharp.has(w.name));
+        for (const w of unused) { w.image.close?.(); this.sharp.delete(w.name); }
+        this.waiting = this.waiting.filter((w) => !unused.includes(w));
+      }
+    }
+    if (yes && this.sharp.size < SHARP.length) this.tasks.sharp.start();
   }
 
   /** Today's clouds, for the real sun over Earth. Without them the usual ones stay. */
   async _loadToday() {
-    if (this.clock === null || !this.earth || !this.map || this.failed) return;
-    if (this.asked && performance.now() - this.asked < CLOUDS_AGAIN_MS) return;
-    this.asked = performance.now();
-    if (!this.tex.today) this.onClouds(null);
+    if (this.clock === null || !this.earth || !this.space || performance.now() < this.fresh) return;
+    const none = () => { if (!this.tex.today) this.onClouds({ ok: false, at: null }); };
+    if (navigator.connection?.saveData) { none(); return; }
+    if (!this.tex.today && !this.asked) this.onClouds(null);
+    this.asked = true;
     try {
-      if (navigator.connection?.saveData) throw new Error('saving data');
-      const res = await fetch(CLOUDS_URL.replace('{size}', (navigator.deviceMemory || 8) < 4 ? '1024x512' : '2048x1024'), { signal: AbortSignal.timeout?.(30000) });
+      const res = await fetch(CLOUDS_URL.replace('{size}', (navigator.deviceMemory || 8) < 4 ? '1024x512' : '2048x1024'), { signal: AbortSignal.timeout?.(60000) });
       const said = Date.parse(res.headers.get('last-modified')), at = said ? new Date(said) : null; // not every server says
-      if (!res.ok || (at && Date.now() - at > CLOUDS_OLD_MS)) throw new Error(`clouds: ${res.status}, ${res.headers.get('last-modified')}`);
+      if (!res.ok || (at && Date.now() - at > CLOUDS_OLD_MS)) { res.body?.cancel?.(); throw new Error(`clouds: ${res.status}, ${res.headers.get('last-modified')}`); }
       const image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
       if (!this.map) { image.close?.(); return; }
+      this.fresh = performance.now() + CLOUDS_AGAIN_MS;
       this.waiting.push({ name: 'live', image, at, since: performance.now() });
       this.map.triggerRepaint();
-    } catch (e) {
-      console.warn('No clouds of today:', e.message);
-      this.asked = performance.now() - CLOUDS_AGAIN_MS + 60000; // may be tried again in a minute
-      if (!this.tex.today) this.onClouds({ ok: false, at: null });
-    }
+    } catch (e) { if (this.map) none(); throw e; }
   }
 
   /** Make clouds of the infrared picture, once both are there. */
@@ -552,7 +611,7 @@ export class PlanetLayer {
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.stars); gl.bufferData(gl.ARRAY_BUFFER, values, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(0, 1); gl.bindVertexArray(null);
     this.ready = true;
-    this._loadToday();
+    this.shown = this.dawn ? 1 : 0; // without a sunrise it fades in, over the map that is there already
   }
 
   // ---- drawing ----
@@ -566,11 +625,13 @@ export class PlanetLayer {
   _draw(gl, args) {
     this.now = null;
     this.covers = false;
-    if (this.failed || !this.map || !(args.defaultProjectionData?.projectionTransition > 0)) return;
+    const round = args.defaultProjectionData?.projectionTransition > 0; // close by the map is flat
+    if (this.failed || !this.map || !(round || this.ready)) return;
     try {
       if (!this.ready) { if (!this.first) return; if (!this._linked()) { this.map.triggerRepaint(); return; } this._start(); }
-      const moving = this.map.isMoving(), next = this.waiting[0];
-      if (next && !this.dawn?.from && (!moving || performance.now() - next.since > WAIT_MS)) { this.waiting.shift(); this._upload(next); if (this.waiting.length) this.map.triggerRepaint(); }
+      const moving = this.map.isMoving(), next = this.waiting.findIndex((w) => w.small || (round && !this.away && !this.dawn?.from && (!moving || performance.now() - w.since > WAIT_MS)));
+      if (next >= 0) { this._upload(this.waiting.splice(next, 1)[0]); if (this.waiting.length) this.map.triggerRepaint(); }
+      if (!round) { this._near(false); return; }
       if (this.tex.live) this._makeToday(gl);
       this._settle(moving);
       this._look(gl, args.defaultProjectionData.mainMatrix);
@@ -578,9 +639,13 @@ export class PlanetLayer {
   }
 
   /** The globe is not to be seen: forget how it moved, and put Dhruv Tara away. */
-  _rest() { this._say(false); this.past = this.sun = null; this.onNorth(null); this._hurry(0); if (this.dawn?.from) this._sunIsUp(); }
+  _rest() { this._say(false, false); this.past = this.sun = null; this.onNorth(null); this._hurry(0); if (this.dawn?.from) this._sunIsUp(); }
 
-  _say(space) { if (space !== this.space) { this.space = space; this.onSpace(space); } }
+  /** Tell the app what is on screen, when that changes: Earth from space, for its buttons, and pictures of Earth, for the credits. */
+  _say(space, seen) {
+    if (space !== this.space) { this.space = space; this.onSpace(space); if (space) this.tasks.today?.start(); }
+    if (seen !== this.seen) { this.seen = seen; this.onSeen(seen); }
+  }
 
   /** @param pixels how far the ground moved under the screen in the last moment */
   _hurry(pixels) {
@@ -663,14 +728,17 @@ export class PlanetLayer {
 
   _look(gl, matrix) {
     const cam = cameraFrom(matrix), width = gl.drawingBufferWidth, height = gl.drawingBufferHeight, zoom = zoomOf(cam.radius);
-    const show = 1 - smooth(SPACE_FADE, zoom), earth = this.earth ? 1 - smooth(EARTH_FADE, zoom) : 0, far = reach(cam, width, height);
+    this._near(this.earth && zoom < SHARP_ZOOM);
+    if (this.shown < 1) { this.shown = Math.min(1, this.shown + this.dt / 450); this.map.triggerRepaint(); }
+    const there = smooth([0, 1], this.shown), show = there * (1 - smooth(SPACE_FADE, zoom)), earth = this.earth ? there * (1 - smooth(EARTH_FADE, zoom)) : 0, far = reach(cam, width, height);
     if (!show || (!earth && far < 0.75)) return; // only the map itself is on screen
+    if (width !== this.wide) { this.wide = width; this.scale = this.map.getCanvas().clientWidth / width; } // measuring the page in every picture would cost time
     const { lat, lng } = this.map.getCenter(), flat = axes(lat, lng, this.map.getBearing());
     const best = unit([0, 1, 2].map((i) => LIGHT.reduce((sum, v, k) => sum + v * flat[k][i], 0)));
     const f = cam.focal * width, { time } = this;
     this._lag(cam.axes, this.clock === null ? best : sunAt(time));
     this.covers = earth === 1;
-    this._say(zoom < SPACE_VIEW);
+    this._say(zoom < SPACE_VIEW, earth > 0);
     this.now = {
       night: this.clock === null || this.earth ? 0 : NIGHT_ON_MAP * (1 - smooth(NIGHT_FADE, zoom)),
       width, height, show, earth, far, f, clouds: 1 - 0.62 * smooth(CLOUD_FADE, zoom),
@@ -697,7 +765,7 @@ export class PlanetLayer {
   }
 
   _north(cam, zoom) {
-    const { now } = this, show = (1 - smooth(STAR_FADE, zoom)) * (this.dawn ? smooth([DAWN_ENOUGH - 0.15, 1], this.dawn.k) : 1), star = show && northStar(cam, now.f, now.middle), k = this.map.getCanvas().clientWidth / now.width;
+    const { now } = this, show = (1 - smooth(STAR_FADE, zoom)) * (this.dawn ? smooth([DAWN_ENOUGH - 0.15, 1], this.dawn.k) : 1), star = show && northStar(cam, now.f, now.middle), k = this.scale;
     const px = ([x, y]) => [x * k, (now.height - y) * k];
     if (!star) { this.onNorth(null); return; }
     const [x, y] = px([star.x, star.y]);
@@ -772,7 +840,7 @@ export class PlanetLayer {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this._use('copy'); this._texture(0, 'tSpace', plates.space.texture, 'copy'); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.blendFunc(gl.ONE, gl.ONE);
-      this._use('star', { uShow: now.show * (now.starlight ?? 1), uDpr: now.width / this.map.getCanvas().clientWidth });
+      this._use('star', { uShow: now.show * (now.starlight ?? 1), uDpr: 1 / this.scale });
       gl.bindVertexArray(this.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count); gl.bindVertexArray(null);
     }
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

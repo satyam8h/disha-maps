@@ -18,7 +18,7 @@ import { t, placeName } from './i18n.js';
 import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed } from './tiles.js';
 import { comparable } from './livetimes.js';
 import { TrafficFeed, TrafficClock, TRAFFIC_SCHEME } from './traffic.js';
-import { loadPerf, savePerf, pixelRatioFor, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
+import { loadPerf, savePerf, pixelRatioFor, isSlow, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const RETRY_MS = 2000; // first wait before asking again for a tile that failed; it doubles from there
@@ -70,6 +70,7 @@ export class MapView extends Emitter {
     this.container = container;
     this.opts = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, terrain3d: false, rail: false, traffic: false, globe: false, ...(opts.style || {}) };
     this.getInsets = opts.getInsets || (() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
+    this.home = null;          // the padding to go back to, while something lies over the map: aside()
     this.start = { center: opts.center || [78.96, 22.59], zoom: opts.zoom ?? 4.4, dawn: !!opts.dawn };
     this.units = opts.units || 'metric';
     this.data = {};            // overlay source id -> latest GeoJSON
@@ -83,6 +84,7 @@ export class MapView extends Emitter {
     this.planet = null;     // the globe's planet and sky, while the globe is on: see planet.js
     this.markers = { place: null, results: new Map(), wps: [], bubbles: [], me: null, measure: [], splits: [] };
     this.user = null;          // last position fix shown
+    this.circle = null;        // the circle drawn around it: see _showAccuracy()
     this.userHeading = null;
     this.userNav = false;
     this.measuring = false;
@@ -159,17 +161,7 @@ export class MapView extends Emitter {
     this.canvas = map.getCanvasContainer();
     this._awaitDawn();
     this._followSun();
-    // Disha's map has no sky. MapLibre 6 would still paint a transparent one over the whole screen in
-    // every frame, which costs time and shows nothing.
-    const paint = map.painter?.drawFunctions;
-    if (typeof paint?.sky === 'function') paint.sky = () => {};
-    // Zoomed far out in satellite, the planet covers the pictures under it, and the blue of the sea. No need
-    // to draw those too. (Other fills are Disha's own, and lie on top.)
-    for (const type of ['background', 'raster', 'fill']) {
-      const draw = paint?.[type];
-      if (typeof draw === 'function') paint[type] = (...args) => { if (!this.planet?.covers || (type === 'fill' && !args.some((a) => a?.id === 'water'))) draw(...args); };
-    }
-
+    this._spareUnseen(map);
     map.on('style.load', () => this._onStyleLoad());
     this._watchSmoothness(map);
     // POI badges are drawn when the map asks for one. (The old MapLibre asks with an event.)
@@ -181,13 +173,13 @@ export class MapView extends Emitter {
     map.on('contextmenu', (e) => { if (!this.touching) this._emitLongPress(e.lngLat, e.point); });
     map.on('movestart', (e) => { if (e.originalEvent) this.emit('userinteract'); });
     map.on('moveend', () => this.emit('moveend', this.view()));
-    const rotate = frameThrottle(() => { this._refreshPuck(); this._updateScale(); this.emit('rotate', { bearing: map.getBearing(), pitch: map.getPitch() }); });
+    const rotate = frameThrottle(() => { this._refreshPuck(); this._updateScale(); if (this.user) this._showAccuracy(); this.emit('rotate', { bearing: map.getBearing(), pitch: map.getPitch() }); });
     map.on('move', rotate);
     map.on('error', (e) => this._onError(e));
     map.on('sourcedata', (e) => this._onTile(e));
     // A quiet moment: load some of the coarser map around here, unless the phone is told to save data.
     map.on('idle', () => { if (!navigator.connection?.saveData) loadMore(map, CONFIG.streets.source); });
-    document.addEventListener('visibilitychange', () => this.trafficClock.check());
+    document.addEventListener('visibilitychange', () => { this.trafficClock.check(); this._sunNow(); });
     window.addEventListener('online', () => { this.noPhoto.clear(); this._retryNow(); });
     map.on('mousemove', frameThrottle((e) => this._hover(e)));
     this._bindLongPress();
@@ -205,6 +197,20 @@ export class MapView extends Emitter {
     this._updateScale();
   }
 
+  /** Leave out what nobody would see: it costs time in every frame. */
+  _spareUnseen(map) {
+    // Disha's map has no sky. MapLibre 6 would still paint a transparent one over the whole screen.
+    const paint = map.painter?.drawFunctions;
+    if (typeof paint?.sky === 'function') paint.sky = () => {};
+    // Zoomed far out in satellite, the planet covers the pictures under it, and the blue of the sea. (Other
+    // fills are Disha's own, and lie on top.) But with 3D terrain the engine draws the ground only once and
+    // keeps it, also for when the planet is gone again: then nothing may be missing.
+    for (const type of ['background', 'raster', 'fill']) {
+      const draw = paint?.[type];
+      if (typeof draw === 'function') paint[type] = (...args) => { if (!this.planet?.covers || map.terrain || (type === 'fill' && !args.some((a) => a?.id === 'water'))) draw(...args); };
+    }
+  }
+
   async _plain(options) {
     this.container.replaceChildren(); // whatever a failed start left behind
     this.ml = (await import('./plainmap.js')).default;
@@ -215,17 +221,21 @@ export class MapView extends Emitter {
   /** Watches frame times while the map moves and steps the drawing quality down if it is slow. */
   _watchSmoothness(map) {
     this.sampler = new FrameSampler((deltas) => {
-      if (!shouldDegrade(deltas, this.perf.level)) return;
-      if (this.planet?.ease()) return; // slow because of the globe: that steps down first, not the whole map
-      this.perf = { ...this.perf, level: this.perf.level + 1 };
+      if (this.sampler.what === 'globe') { // that steps down by itself, and the map stays as it is
+        if (!isSlow(deltas) || !this.planet?.ease()) return;
+        this.perf = { ...this.perf, globe: this.planet.step };
+      } else {
+        if (!shouldDegrade(deltas, this.perf.level)) return;
+        this.perf = { ...this.perf, level: this.perf.level + 1 };
+        if (typeof map.setPixelRatio === 'function') map.setPixelRatio(pixelRatioFor(window.devicePixelRatio, this.perf.level));
+        this._applyPerfLayers();
+      }
       savePerf(this.perf);
-      if (typeof map.setPixelRatio === 'function') map.setPixelRatio(pixelRatioFor(window.devicePixelRatio, this.perf.level));
-      this._applyPerfLayers();
     });
     map.on('movestart', () => this.sampler.start());
     map.on('moveend', () => this.sampler.stop());
-    map.on('render', () => this.sampler.tick(performance.now()));
-    this.overlay = new FpsOverlay(() => `${this.sampler.fps()} fps  step ${this.perf.level}/${MAX_LEVEL}\npx ${window.devicePixelRatio} -> ${pixelRatioFor(window.devicePixelRatio, this.perf.level)}\nMapLibre ${this.version}${this.plain ? ' (simple map)' : ''}`);
+    map.on('render', () => { this.sampler.about(this.planet?.now ? 'globe' : 'map'); this.sampler.tick(performance.now()); });
+    this.overlay = new FpsOverlay(() => `${this.sampler.fps()} fps  step ${this.perf.level}/${MAX_LEVEL}${this.planet?.now ? `  globe ${this.planet.step}/${MAX_LEVEL}` : ''}\npx ${window.devicePixelRatio} -> ${pixelRatioFor(window.devicePixelRatio, this.perf.level)}\nMapLibre ${this.version}${this.plain ? ' (simple map)' : ''}`);
     this.overlay.set(this.perf.fps);
     window.addEventListener('disha-fps', () => { this.perf = loadPerf(); this.overlay.set(this.perf.fps); });
   }
@@ -401,9 +411,11 @@ export class MapView extends Emitter {
   async _applyPlanet() {
     const wanted = () => this.opts.globe && !this.plain && !this.degraded && this.styleReady;
     this.container.classList.toggle('in-space', !!this.opts.globe && !this.plain && !this.degraded);
+    this._hideBehind();
     if (!wanted()) {
-      if (this.map.getLayer?.('disha-planet')) this.map.removeLayer('disha-planet');
       this.planet = null;
+      this.dawnDue?.('none');
+      try { if (this.map.getLayer?.('disha-planet')) this.map.removeLayer('disha-planet'); } catch (e) { console.warn(e); }
       return;
     }
     try {
@@ -413,9 +425,10 @@ export class MapView extends Emitter {
       if (this.planet && this.map.getLayer(PLANET_ID)) { this.planet.setEarth(earth); return; }
       this.planet?.letGo(); // one from before the map started afresh
       this.planet = new PlanetLayer({
-        earth, dawn: !!this.dawnDue,
+        earth, dawn: !!this.dawnDue, step: this.perf.globe,
         onNorth: (at) => this._placeNorthStar(at), onDawn: (stage) => this.dawnDue?.(stage), onRush: (fast) => this._hushNames(fast),
-        sun: this.sun, onClouds: (got) => this.emit('clouds', got), onSpace: (on) => this.emit('space', on),
+        sun: this.sun, onClouds: (got) => this.emit('clouds', got), onSpace: (on) => { this._hideBehind(); this.emit('space', on); },
+        onSeen: (on) => this.emit('earth', on),
       });
       this.map.addLayer(this.planet, 'd-acc-fill'); // under everything Disha draws on the map, and the names
     } catch (e) { console.warn(e); this.planet = null; this.dawnDue?.('none'); }
@@ -454,11 +467,13 @@ export class MapView extends Emitter {
     this.emit('sun', sun);
   }
 
-  /** The real sun moves on by itself: a new picture every minute, while somebody looks. */
+  /** The real sun moves on by itself: a new picture every minute, while somebody looks, and one on coming back. */
   _followSun() {
     clearInterval(this.sunTimer);
-    if (this.sun === 'now') this.sunTimer = setInterval(() => { if (this.planet?.space && !document.hidden) this.planet.setSun('now'); }, 60000);
+    if (this.sun === 'now') this.sunTimer = setInterval(() => this._sunNow(), 60000);
   }
+
+  _sunNow() { if (this.sun === 'now' && this.planet?.space && !document.hidden) this.planet.setSun('now'); }
 
   /** The names on the globe step back while it turns fast, so that you see Earth and not a swarm of words. */
   _hushNames(quiet) {
@@ -476,10 +491,10 @@ export class MapView extends Emitter {
   /** Dhruv Tara over the North Pole of the globe. A tap on it turns north up.
    *  @param at where it is: { x, y, foot, show }, or null while it cannot be seen */
   _placeNorthStar(at) {
-    if (!at && !this.northStar) return;
-    const now = performance.now(), { clientWidth, clientHeight } = this.container;
-    if (!(now - this.starInset?.at < 250)) this.starInset = { at: now, ...this.getInsets() }; // measuring the page in every picture would cost time
-    const inset = this.starInset;
+    if (!at && (!this.northStar || this.northStar.hidden)) return;
+    const now = performance.now();
+    if (!(now - this.starInset?.at < 250)) this.starInset = { at: now, ...this.getInsets(), clientWidth: this.container.clientWidth, clientHeight: this.container.clientHeight }; // measuring the page in every picture would cost time
+    const inset = this.starInset, { clientWidth, clientHeight } = inset;
     // it goes out before it slips under the search bar or the panel
     const show = at ? at.show * Math.min(1, Math.max(0, (at.y - inset.top) / 24), Math.max(0, (clientHeight - inset.bottom - at.y) / 24)) : 0;
     if (!this.northStar) {
@@ -511,7 +526,14 @@ export class MapView extends Emitter {
     label.style.transform = `translate(${nx.toFixed(1)}px, ${ny}px)`;
   }
 
+  /** On the globe a pin can be round the back of Earth. The engine marks those, but also the ones behind a hill, with
+   *  3D terrain. Only where Earth is in the way are they hidden, by css/app.css: a hill lets them show a little. */
+  _hideBehind() {
+    this.container.classList.toggle('round-earth', !!this.opts.globe && !this.plain && (!this.opts.terrain3d || !!this.planet?.space));
+  }
+
   _applyTerrain() {
+    this._hideBehind();
     if (!this.styleReady || this.degraded) return;
     try {
       if (this.opts.terrain3d && this.opts.basemap !== undefined) this.map.setTerrain({ source: 'disha-dem', exaggeration: 1.25 });
@@ -592,12 +614,14 @@ export class MapView extends Emitter {
 
   jumpTo(center, zoom) {
     if (!center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) return;
+    this.home = null;
     this.map.jumpTo({ center, zoom, padding: this.padding() });
   }
 
   /** Centre on a point; flies when the trip is long, eases when it is short. */
   goTo(lon, lat, { zoom, minZoom, duration = 800, bearing, pitch, padding } = {}) {
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+    this.home = null;
     const map = this.map;
     const cur = map.getZoom();
     let z = zoom ?? cur;
@@ -635,9 +659,10 @@ export class MapView extends Emitter {
   fitBBox(bbox, { maxZoom = 17, duration = 800, padding, minSpan = 0.003 } = {}) {
     const b = padBBox(bbox, minSpan);
     const pad = padding || this.padding({ top: 24, bottom: 24, left: 24, right: 24 });
-    const bearing = this.map.getBearing();
+    this.home = null;
+    const bearing = this.levelling ? 0 : this.map.getBearing(), pitch = this.levelling ? 0 : this.map.getPitch();
     const cam = fitCamera(b, { width: this.container.clientWidth, height: this.container.clientHeight, padding: pad, bearing, maxZoom });
-    const view = { center: cam.center, zoom: cam.zoom, padding: pad, bearing, pitch: this.map.getPitch() }, flight = duration > 0 && this._fromSpace(cam.center, cam.zoom);
+    const view = { center: cam.center, zoom: cam.zoom, padding: pad, bearing, pitch }, flight = duration > 0 && this._fromSpace(cam.center, cam.zoom);
     if (flight) this.map.flyTo({ ...view, ...flight }); else this.map.easeTo({ ...view, duration });
     if (duration > 0) this._loadAhead({ center: cam.center, zoom: cam.zoom, padding: pad });
   }
@@ -651,9 +676,40 @@ export class MapView extends Emitter {
     else this.goTo(place.lon, place.lat, { minZoom: zoom, duration });
   }
 
-  ease(opts) { this.map.easeTo(opts); }
+  ease(opts) { if (opts.padding) this.home = null; this.map.easeTo(opts); }
+
+  /** Lay the map flat with north up. A box that is shown before it is done (fitBBox) is shown that way too. */
+  level(duration = 600) {
+    this.map.stop();
+    this.levelling = true;
+    this.map.once('moveend', () => { this.levelling = false; });
+    this.map.easeTo({ pitch: 0, bearing: 0, duration });
+  }
+
+  /**
+   * Make room for something that lies over the map for a while: move the middle of the view aside, and with null back again.
+   * It goes back once the map is at rest, not under somebody's finger, and not at all if the map has gone somewhere since:
+   * every flight has a padding of its own.
+   */
+  aside(padding) {
+    const { map } = this;
+    this.pushed = !!padding;
+    if (padding) { this.home ||= map.getPadding(); map.easeTo({ padding, duration: 450 }); return; }
+    const back = () => {
+      const to = this.home, now = map.getPadding();
+      if (!to || this.pushed) return;
+      if (map.isMoving()) { map.once('moveend', () => setTimeout(back, 60)); return; }
+      if (['top', 'bottom', 'left', 'right'].every((side) => Math.abs((now[side] || 0) - (to[side] || 0)) < 1)) { this.home = null; return; }
+      // close by, nothing on the screen moves with it
+      const { clientWidth: w, clientHeight: h } = this.container, space = !!this.planet?.space;
+      const center = space ? {} : { center: map.unproject([(w + (to.left || 0) - (to.right || 0)) / 2, (h + (to.top || 0) - (to.bottom || 0)) / 2]) };
+      map.easeTo({ ...center, padding: to, duration: space ? 450 : 200 });
+      map.once('moveend', () => setTimeout(back, 60)); // there? or did a finger stop it on the way
+    };
+    back();
+  }
   stop() { this.map.stop(); }
-  zoomBy(d) { this.map.easeTo({ zoom: this.map.getZoom() + d, duration: 250, padding: this.padding() }); }
+  zoomBy(d) { this.home = null; this.map.easeTo({ zoom: this.map.getZoom() + d, duration: 250, padding: this.padding() }); }
   resetNorth() { this.map.easeTo({ bearing: 0, pitch: 0, duration: 500 }); }
   toggleTilt() {
     const p = this.map.getPitch();
@@ -693,8 +749,15 @@ export class MapView extends Emitter {
     el.addEventListener('touchcancel', lift, { passive: true });
   }
 
+  /** Is this point of the screen in space, beside the globe? For such a point the engine names the nearest place on the edge. */
+  _inSpace({ x, y }) {
+    if (!this.opts.globe || this.plain || this.map.getZoom() > 7) return false;
+    const at = this.map.project(this.map.unproject([x, y]));
+    return Math.hypot(at.x - x, at.y - y) > 4;
+  }
+
   _emitLongPress(lngLat, point) {
-    if (this.measuring || !lngLat || !Number.isFinite(lngLat.lng) || !Number.isFinite(lngLat.lat)) return;
+    if (this.measuring || !lngLat || !Number.isFinite(lngLat.lng) || !Number.isFinite(lngLat.lat) || this._inSpace(point)) return;
     haptic(18);
     this._lastLong = Date.now();
     this.emit('longpress', { lon: lngLat.lng, lat: lngLat.lat, point });
@@ -720,7 +783,7 @@ export class MapView extends Emitter {
     if (this.held) { this.held = false; return; }
     if (Date.now() - (this._markerClick || 0) < 120 || Date.now() - (this._lastLong || 0) < 400) return;
     const { lng, lat } = e.lngLat;
-    if (this.measuring) { this.emit('measure-point', { lon: lng, lat }); return; }
+    if (this.measuring) { if (!this._inSpace(e.point)) this.emit('measure-point', { lon: lng, lat }); return; }
     if (!this.styleReady) return;
     const p = e.point;
     const box = (r) => [[p.x - r, p.y - r], [p.x + r, p.y + r]];
@@ -750,7 +813,7 @@ export class MapView extends Emitter {
         return;
       }
     }
-    this.emit('empty-click', { lon: lng, lat });
+    this.emit('empty-click', { lon: lng, lat, space: this._inSpace(p) });
   }
 
   /** The tapped POI feature nearest to the tap, as a Place. */
@@ -965,7 +1028,7 @@ export class MapView extends Emitter {
       this.markers.me?.marker.remove();
       this.markers.me = null;
       this.user = null;
-      this._setData('d-acc', EMPTY);
+      this._showAccuracy();
       return;
     }
     this.user = fix;
@@ -982,10 +1045,22 @@ export class MapView extends Emitter {
     el.classList.toggle('nav', nav);
     if (Number.isFinite(fix.heading)) this.userHeading = fix.heading;
     this._refreshPuck();
-    const acc = fix.accuracy;
-    if (acc && acc > 25 && !nav) {
-      this._setData('d-acc', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circlePolygon(fix.lat, fix.lon, Math.min(acc, 2000), 40)] } });
-    } else if (this.data['d-acc'] !== EMPTY) this._setData('d-acc', EMPTY);
+    this._showAccuracy();
+  }
+
+  /** The circle that says how exact the position is. A phone reports a new position all the time, and every change here
+   *  draws the whole map again. So what nobody can see is left out: from far away the circle is smaller than the dot on
+   *  it, and close by it often moves by less than a pixel. */
+  _showAccuracy() {
+    const { user, circle } = this, acc = Math.min(user?.accuracy || 0, 2000), pixels = (meters) => meters / metersPerPixel(user.lat, this.map.getZoom());
+    if (!(acc > 25) || this.userNav || pixels(acc) < 8) {
+      this.circle = null;
+      if (this.data['d-acc'] !== EMPTY) this._setData('d-acc', EMPTY);
+      return;
+    }
+    if (circle && pixels(haversine(circle.lat, circle.lon, user.lat, user.lon)) < 1 && pixels(Math.abs(circle.acc - acc)) < 1) return;
+    this.circle = { lat: user.lat, lon: user.lon, acc };
+    this._setData('d-acc', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circlePolygon(user.lat, user.lon, acc, 40)] } });
   }
 
   setUserHeading(deg) {

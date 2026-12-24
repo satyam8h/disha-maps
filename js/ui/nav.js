@@ -79,6 +79,8 @@ export class Navigator {
     ui.arrive = h('div', { class: 'nav-arrive', hidden: true, role: 'dialog', 'aria-label': t('You have arrived') });
     ui.low = h('div', { class: 'nav-low' }, ui.speed, ui.simRow);
     this.host.append(ui.top, ui.fabs, ui.low, ui.bottom, ui.arrive);
+    // The bar at the bottom is higher when its words need two rows. What stands above it moves up with it.
+    if (window.ResizeObserver) new ResizeObserver(() => this.host.parentElement?.style.setProperty('--trip', `${ui.bottom.offsetHeight}px`)).observe(ui.bottom);
   }
 
   // ---------------------------------------------------------------------------------------------

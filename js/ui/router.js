@@ -55,7 +55,8 @@ export class Router {
   closeOverlay(id) {
     const t = this.top;
     if (!t || t.kind !== 'overlay' || (id && t.id !== id)) return Promise.resolve();
-    return new Promise((resolve) => { this.waiters.push(resolve); history.back(); });
+    // asked for twice before the browser has done it: go back only once, or we would leave the app
+    return new Promise((resolve) => { this.waiters.push(resolve); if (!t.leaving) { t.leaving = true; history.back(); } });
   }
 
   /** The Back arrows in the UI call this. */
