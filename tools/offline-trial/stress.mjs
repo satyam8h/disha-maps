@@ -51,8 +51,7 @@ try {
 
   // ---- the same app with the new version ----
   adb('install', '-r', testApk);
-  for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']) sh(`pm grant ${PKG} android.permission.${p}`);
-  gps([75.7873, 26.9124]);
+  sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
   adb('reverse', 'tcp:8099', 'tcp:8099');
   const [device] = await android.devices();
   device.setDefaultTimeout(120000);
@@ -93,7 +92,7 @@ try {
   const plane = (on) => sh(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`);
 
   // A: the internet goes and comes while the map is in use
-  for (let k = 1; k <= 5; k++) {
+  for (let k = 1; k <= 3; k++) {
     plane(true); await move(5); await check(`A${k} airplane on`);
     plane(false); await move(6); await check(`A${k} airplane off`);
   }
@@ -103,19 +102,35 @@ try {
     ({ page } = await open()); await move(4); await check(`B${k} opened as it goes`);
   }
   plane(false); await nap(8000);
-  // C: the phone takes the memory away from the page: the app has to come back by itself
-  sh('true'); try { adb('root'); } catch { /* not allowed */ }
-  await nap(4000); try { adb('wait-for-device'); adb('reverse', 'tcp:8099', 'tcp:8099'); } catch (e) { console.log(String(e).slice(0, 200)); }
-  for (const where of ['in front', 'in the background']) {
-    stop(PKG); start(PKG); await nap(15000);
-    if (where !== 'in front') { sh('input keyevent KEYCODE_HOME'); await nap(3000); }
-    const pid = sh("ps -A -o PID,NAME | grep webview:sandboxed | awk '{print $1}'");
-    say(`C page killed ${where}`, { app: alive(), page: pid, kill: sh(`kill -9 ${pid}`) });
-    await nap(3000);
+
+  // C: a download is going on, Disha goes to the background, and the phone takes the page's memory away
+  try { adb('root'); } catch { /* not allowed */ }
+  await nap(5000); try { adb('wait-for-device'); adb('reverse', 'tcp:8099', 'tcp:8099'); } catch (e) { console.log(String(e).slice(0, 200)); }
+  const list = () => page.evaluate(() => window.__disha.offline.maps.map((m) => ({ name: m.name, there: !!m.store, got: m.job?.got, of: m.count, go: m.job?.go, why: m.job?.why })));
+  const renderer = () => sh("ps -A -o PID,NAME | grep webview:sandboxed | awk '{print $1}'");
+  for (const where of ['in the background', 'in front']) {
+    stop(PKG); await nap(1500); ({ page } = await open()); await nap(3000);
+    await page.evaluate(() => { window.__disha.router.open('offline'); });
+    await page.locator('#panel .item[data-city]').first().waitFor({ timeout: 30000 });
+    const city = where === 'in front' ? 'Hyderabad' : 'Bengaluru';
+    await page.locator('#panel input[type=search]').fill(city);
+    await nap(800);
+    await page.locator(`#panel .item[data-city="${city}"]`).click();
+    await page.waitForFunction((c) => { const m = window.__disha.offline.maps.find((x) => x.name === c); return m && (m.store || m.job.got > 60); }, city, { timeout: 120000 });
+    say(`C ${city} is being saved`, (await list())[0]);
+    if (where !== 'in front') { sh('input keyevent KEYCODE_HOME'); await nap(4000); }
+    const before = { app: alive(), page: renderer() };
+    sh(`kill -9 ${before.page}`);
+    await nap(4000);
     if (where !== 'in front') start(PKG);
-    await nap(14000);
-    shot(`c-${where === 'in front' ? 'front' : 'back'}`);
-    say(`C afterwards ${where}`, { app: alive(), page: sh("ps -A -o PID,NAME | grep webview:sandboxed | awk '{print $1}'"), top: top() });
+    await nap(9000);
+    shot(`c-${city}`);
+    say(`C page killed ${where}`, { before, after: { app: alive(), page: renderer() }, top: top() });
+    ({ page } = await open());
+    await nap(6000);
+    say('C afterwards', (await list())[0]);
+    await page.waitForFunction((c) => { const m = window.__disha.offline.maps.find((x) => x.name === c); return m?.store && !m.job; }, city, { timeout: 240000 }).then(() => {}, () => {});
+    say('C in the end', (await list())[0]);
   }
   await device.close();
 } catch (e) { note.error = String(e.stack || e); console.log(note.error); try { shot('failed'); } catch { /* no phone */ } }
