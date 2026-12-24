@@ -32,6 +32,7 @@ http.createServer((req, res) => {
   if (req.method === 'HEAD') res.end(); else fs.createReadStream(f).pipe(res);
 }).listen(8099);
 
+const gps = ([lon, lat], knots = 0) => { try { return adb('emu', 'geo', 'fix', String(lon), String(lat), '430', '10', String(knots)); } catch (e) { return `failed: ${String(e.message).split('\n')[0]}`; } };
 const airplane = async (on) => { sh(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`); await nap(on ? 4000 : 15000); return sh('settings get global airplane_mode_on'); };
 const start = (pkg) => adb('shell', 'am', 'start', '-n', `${pkg}/app.disha.maps.MainActivity`);
 const stop = (pkg) => sh(`am force-stop ${pkg}`);
@@ -46,24 +47,10 @@ try {
   say('android', { release: sh('getprop ro.build.version.release'), webview: sh('dumpsys webviewupdate | grep -i "current webview package"'), disk: sh('df -h /data | tail -1') });
   sh('settings put global window_animation_scale 0');
 
-  // ---- the app as people have it, with the live site: what does it do without internet today? ----
-  adb('install', '-r', realApk);
-  start('app.disha.maps');
-  await nap(45000);
-  shot('0-live-online');
-  stop('app.disha.maps');
-  start('app.disha.maps'); // (the second start is served by the worker)
-  await nap(20000);
-  stop('app.disha.maps');
-  say('airplane', await airplane(true));
-  start('app.disha.maps');
-  await nap(20000);
-  shot('0-live-airplane');
-  stop('app.disha.maps');
-  await airplane(false);
-
   // ---- the same app with the new version ----
   adb('install', '-r', testApk);
+  for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']) sh(`pm grant ${PKG} android.permission.${p}`);
+  gps([75.7873, 26.9124]);
   adb('reverse', 'tcp:8099', 'tcp:8099');
   const [device] = await android.devices();
   device.setDefaultTimeout(120000);
@@ -94,20 +81,67 @@ try {
   await nap(1000);
   shot('3-saved');
   say('saved', { seconds: Math.round((Date.now() - t0) / 1000), map: await page.evaluate(() => window.__disha.offline.maps[0]) });
+  // a trip from the middle of Jaipur to Amber, planned by name
+  await page.evaluate(() => window.dishaOpenLink('?route=26.9124,75.7873;26.9855,75.8513&names=Jaipur|Amber%20Fort&mode=drive'));
+  await page.locator('#panel .route').first().waitFor({ timeout: 60000 });
+  await page.evaluate(() => window.__disha.panel.setSnap('full'));
+  await nap(1500);
+  await page.locator('#save-trip').click();
+  await page.locator('#modal .btn.primary').waitFor({ timeout: 20000 });
+  await nap(700);
+  shot('6-trip');
+  await page.locator('#modal .btn.primary').click();
+  await page.waitForFunction(() => window.__disha.offline.maps.length === 2 && window.__disha.offline.maps.every((m) => m.store && !m.job), null, { timeout: 180000 });
+  say('trip saved', await page.evaluate(() => { const { line, ...m } = window.__disha.offline.maps[0]; return m; }));
   await nap(2000);
   stop(PKG);
   cut = true;
   say('airplane again', await airplane(true));
   ({ page, ms } = await open());
-  await nap(12000);
+  const t1 = Date.now();
+  const told = await page.locator('#toasts .toast', { hasText: 'No internet. Saved on this phone' }).waitFor({ timeout: 20000 }).then(() => page.locator('#toasts .toast').first().innerText(), (e) => `never came: ${String(e.message).split('\n')[0]}`);
+  const after = Date.now() - t1;
   shot('4-airplane');
-  say('without internet', { ms, ...(await page.evaluate(() => ({ onLine: navigator.onLine, disha: window.__disha.net.offline, toast: document.getElementById('toasts').innerText, maps: window.__disha.offline.maps.map((m) => [m.name, !!m.store]) }))) });
+  say('without internet', { ms, told, after, ...(await page.evaluate(() => ({ onLine: navigator.onLine, disha: window.__disha.net.offline, maps: window.__disha.offline.maps.map((m) => [m.name, !!m.store]) }))) });
   for (const [name, [lat, lon, zoom]] of Object.entries({ 'old-city': [26.9239, 75.8267, 16], city: [26.905, 75.80, 12.4] })) {
     await page.evaluate(([y, x, z]) => window.__disha.map.map.jumpTo({ center: [x, y], zoom: z }), [lat, lon, zoom]);
     await nap(9000);
     shot(`5-${name}`);
     say(name, await seen(page));
   }
+  // ---- the saved trip, driven without internet, from somewhere in its middle ----
+  await page.evaluate(() => { window.__disha.router.open('offline'); });
+  await page.locator('#panel .omap', { hasText: 'Jaipur to Amber Fort' }).locator('.item').first().click();
+  await page.locator('#panel .route').first().waitFor({ timeout: 15000 });
+  await nap(2500);
+  shot('7-trip-open');
+  say('buttons', (await page.locator('#panel .go-row .btn').allInnerTexts()).filter(Boolean));
+  const road = await page.evaluate(async () => {
+    const r = window.__disha.dir.routes[0], { pointAlong } = await import('/disha-maps/js/geo.js');
+    return { km: r.distance / 1000, points: Array.from({ length: 60 }, (_, i) => pointAlong(r.coords, r.cum, 4000 + i * 13).coord) };
+  });
+  say('gps', gps(road.points[0], 25));
+  await nap(1500);
+  await page.locator('#panel .btn.go').click();
+  const nav = () => page.evaluate(() => {
+    const q = (s) => document.querySelector(s), n = window.__disha.navigator, st = n.state;
+    return { turn: q('#nav .nav-dist')?.innerText, street: q('#nav .nav-street')?.innerText, left: q('#nav .nav-rem')?.innerText, notice: q('#nav .nav-notice')?.hidden ? '' : q('#nav .nav-notice')?.innerText, alert: q('#nav .nav-alert')?.hidden ? '' : q('#nav .nav-alert')?.innerText, step: st?.stepIndex, along: Math.round(st?.along ?? -1), off: st?.offRoute, fix: n.fix && [n.fix.lat, n.fix.lon, n.fix.accuracy, n.fix.speed], loc: window.__disha.loc.state };
+  });
+  await page.waitForFunction(() => window.__disha.navigator.fix, null, { timeout: 60000 }).catch(() => {});
+  say('drive begins', await nav());
+  for (const p of road.points.slice(0, 40)) { gps(p, 25); await nap(900); }
+  say('after half a kilometre', await nav());
+  shot('8-driving');
+  // off the road, without internet
+  const [x, y] = road.points[40];
+  for (let i = 0; i < 14; i++) { gps([x + 0.0035 + i * 0.0001, y - 0.002], 25); await nap(1000); }
+  say('off the road', await nav());
+  shot('9-off-the-road');
+  for (const p of road.points.slice(40, 52)) { gps(p, 25); await nap(900); }
+  say('back on it', await nav());
+  shot('10-back');
+  await page.evaluate(() => window.__disha.navigator.end());
+  await nap(1500);
   cut = false;
   await airplane(false);
   await nap(25000);
