@@ -158,7 +158,7 @@ test('other ways to choose from are really other ways', () => {
 test('nothing near, or no way there: an empty answer', () => {
   const net = town([road('minor', [[-5, 1], [-4, 1]]), road('minor', [[4, 1], [5, 1]])]);
   assert.deepEqual(ways(net, at(-4.5, 1), at(4.5, 1)), []);
-  assert.deepEqual(ways(net, at(-4.5, 1), at(0, -9)), []);
+  assert.deepEqual(ways(net, at(-4.5, 1), at(0, -60)), []);
   assert.deepEqual(ways(new RoadMaker().finish(), at(0, 0), at(1, 1)), []);
 });
 

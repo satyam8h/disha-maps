@@ -112,7 +112,7 @@ const towns = {};
 for (const [, , st, x, y, w, h] of cities) { const c = CODE[states[st]?.[0]]; if (speeds[c]) (towns[c] ||= []).push([Math.round(x + w / 2), Math.round(y + h / 2)]); }
 
 const data = {
-  v: 1, made: new Date().toISOString().slice(0, 10), box: [68, 6, 97.5, 37.2],
+  v: 1, made: new Date().toISOString().slice(0, 10), credit: 'Roads © OpenStreetMap contributors (ODbL). Speeds © 2021 OpenStreetMapSpeeds (MIT licence, github.com/OpenStreetMapSpeeds/schema).', box: [68, 6, 97.5, 37.2],
   closed: b64(lines(closed)), round: b64(lines(round)), blocked: b64(spots(blocked, (a, s) => a.push(s[2]))),
   turns: b64(spots(turns, (a, [, , f, t, k]) => a.push(k, f.length, ...f, t.length, ...t))),
   speeds, towns,
