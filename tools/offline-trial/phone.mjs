@@ -99,7 +99,7 @@ try {
     await nap(3000);
     for (const q of words) {
       const t = Date.now();
-      await page.locator('#q').click(); await page.locator('#q').fill(q);
+      await page.locator('#q').click(); await page.locator('#q').fill(''); await nap(500); await page.locator('#q').fill(q); await nap(300);
       const got = await page.locator('#suggest .suggest-hint', { hasText: /maps saved/ }).waitFor({ timeout: 20000 }).then(() => page.locator('#suggest .item').allInnerTexts(), () => ['nothing']);
       const own = await page.evaluate(async (x) => { const t0 = performance.now(); await window.__disha.phone.search(x, { lat: 12.97, lon: 77.59 }); return Math.round(performance.now() - t0); }, q);
       say(`search ${q}`, { ms: Date.now() - t, searching: own, got: got.slice(0, 3).map((x) => x.replace(/\n/g, ' · ')) });
@@ -107,7 +107,7 @@ try {
     }
     await page.evaluate(() => window.__disha.search.close()); await nap(900);
     for (const c of ['atm', 'hospital', 'fuel', 'pharmacy']) {
-      const r = await page.evaluate(async ([id, at]) => { const { categoryById } = await import('/disha-maps/js/kinds.js'); const t0 = performance.now(); window.__disha.router.home(); await window.__disha.openCategory(categoryById(id), { at }); await new Promise((ok) => { const w = () => (document.querySelector('#panel .view-sub')?.innerText.match(/\d/) || performance.now() - t0 > 20000 ? ok() : setTimeout(w, 30)); w(); }); return { ms: Math.round(performance.now() - t0), sub: document.querySelector('#panel .view-sub')?.innerText }; }, [c, center]);
+      const r = await page.evaluate(async ([id, at]) => { const { categoryById } = await import('/disha-maps/js/kinds.js'); window.__disha.router.home(); await new Promise((ok) => setTimeout(ok, 900)); const t0 = performance.now(); await window.__disha.openCategory(categoryById(id), { at }); await new Promise((ok) => { const w = () => (document.querySelector('#panel .view-sub')?.innerText.match(/\d/) || performance.now() - t0 > 20000 ? ok() : setTimeout(w, 30)); w(); }); return { ms: Math.round(performance.now() - t0), sub: document.querySelector('#panel .view-sub')?.innerText }; }, [c, center]);
       say(`nearby ${city} ${c}`, r);
       await nap(700);
     }
