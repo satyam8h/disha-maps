@@ -57,6 +57,29 @@ jobs:
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: tools/offline-trial/hand-in.sh offline-trial-names
 
+  rules:
+    if: ${{ contains(github.event.head_commit.message, 'rules only') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && mkdir -p out x
+      - continue-on-error: true
+        run: node tools/offline-trial/rules.mjs judge out 2>&1 | tee -a out/rules.log
+      - continue-on-error: true
+        run: |
+          for n in 1 2 3 4 5; do curl -fsSL --connect-timeout 20 --speed-limit 3000000 --speed-time 45 -o x/india.osm.pbf https://download.geofabrik.de/asia/india-latest.osm.pbf && break; sleep 15; done
+          NO=no,private,permit,military,emergency,psv,agricultural,forestry,delivery,customers
+          osmium tags-filter --no-progress -o x/rules.osm.pbf x/india.osm.pbf w/motor_vehicle=$NO w/motorcar=$NO w/vehicle=$NO w/motorcycle=$NO w/junction=roundabout,circular w/maxspeed r/type=restriction n/barrier
+          osmium add-locations-to-ways --no-progress --keep-member-nodes -o x/rules.loc.osm.pbf x/rules.osm.pbf || osmium add-locations-to-ways --no-progress -n -o x/rules.loc.osm.pbf x/rules.osm.pbf
+          osmium cat --no-progress -f opl,add_metadata=false -o x/rules.opl x/rules.loc.osm.pbf; ls -lh x
+          node --max-old-space-size=12000 tools/offline-trial/rules.mjs india x/rules.opl out 2>&1 | tee -a out/rules.log
+      - if: always()
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: tools/offline-trial/hand-in.sh offline-trial-rules
+
   roads:
     if: ${{ contains(github.event.head_commit.message, 'roads only') }}
     runs-on: ubuntu-latest
