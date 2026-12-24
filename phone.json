@@ -1,0 +1,50 @@
+{
+ "android": {
+  "release": "14",
+  "webview": "Current WebView package (name, version): (com.android.webview, 113.0.5672.136)",
+  "disk": "/dev/block/dm-38 7.7G 219M  7.3G   3% /data/user/0"
+ },
+ "memory": "MemTotal: 4016536 kB MemFree: 1491408 kB MemAvailable: 2959932 kB",
+ "first start": {
+  "ms": 11307,
+  "ua": "Mozilla/5.0 (Linux; Android 14; Android SDK built for x86_64 Build/UE1A.230829.036.A1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36 DishaAndroid/1",
+  "plain": false,
+  "engine": "6.23.1",
+  "webgl2": true,
+  "onLine": true,
+  "line": "unknown",
+  "locks": true,
+  "able": true,
+  "estimate": {
+   "quota": 4981238169,
+   "usage": 0,
+   "usageDetails": {}
+  },
+  "persist": false
+ },
+ "saved": {
+  "seconds": 19,
+  "map": {
+   "id": "my24oz4u0",
+   "key": "city:Jaipur:Rajasthan",
+   "kind": "city",
+   "name": "Jaipur",
+   "hi": "जयपुर",
+   "box": [
+    75.65386,
+    26.74761,
+    75.95747,
+    27.03756
+   ],
+   "mb": 7.2,
+   "count": 315,
+   "store": "area-my24oz4u1",
+   "bytes": 12365038,
+   "ver": "20261220_080001_pt",
+   "at": 1798151046813
+  }
+ },
+ "airplane again": "1",
+ "before": "95 MB webview_zygote, 104 MB com.android.webview:webview_service, 133 MB com.android.webview:webview_apk, 223 MB app.disha.maps.test, 275 MB com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0",
+ "error": "Error: no answer: Jaipur: Hawa Mahal to the airport\n    at file:///home/runner/work/disha-maps/disha-maps/tools/offline-trial/phone.mjs:113:22"
+}

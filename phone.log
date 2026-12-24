@@ -1,0 +1,453 @@
+android {"release":"14","webview":"Current WebView package (name, version): (com.android.webview, 113.0.5672.136)","disk":"/dev/block/dm-38 7.7G 219M  7.3G   3% /data/user/0"}
+memory "MemTotal: 4016536 kB MemFree: 1491408 kB MemAvailable: 2959932 kB"
+first start {"ms":11307,"ua":"Mozilla/5.0 (Linux; Android 14; Android SDK built for x86_64 Build/UE1A.230829.036.A1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36 DishaAndroid/1","plain":false,"engine":"6.23.1","webgl2":true,"onLine":true,"line":"unknown","locks":true,"able":true,"estimate":{"quota":4981238169,"usage":0,"usageDetails":{}},"persist":false}
+saved {"seconds":19,"map":{"id":"my24oz4u0","key":"city:Jaipur:Rajasthan","kind":"city","name":"Jaipur","hi":"जयपुर","box":[75.65386,26.74761,75.95747,27.03756],"mb":7.2,"count":315,"store":"area-my24oz4u1","bytes":12365038,"ver":"20261220_080001_pt","at":1798151046813}}
+airplane again "1"
+open 7771
+  error: Failed to load resource: net::ERR_EMPTY_RESPONSE
+before "95 MB webview_zygote, 104 MB com.android.webview:webview_service, 133 MB com.android.webview:webview_apk, 223 MB app.disha.maps.test, 275 MB com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0"
+  waiting 2498 {"dir":{"mode":"drive","status":"loading"},"asked":1,"worker":true,"vis":"visible"}  22:24:27 up 1 min, 0 users, load average: 5.03, 2.05, 0.75 Mem: 3922 2849 1073 6 315 225964 79.1 app.disha.maps.test 282100 18.6 com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0  | here 3.5 10687
+  waiting 3028 {"dir":{"mode":"drive","status":"loading"},"asked":1,"worker":true,"vis":"visible"}  22:24:27 up 1 min, 0 users, load average: 5.03, 2.05, 0.75 Mem: 3922 2860 1062 6 315 225996 81.5 app.disha.maps.test 293260 20.1 com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0  | here 3.5 10687
+  waiting 3556 {"dir":{"mode":"drive","status":"loading"},"asked":1,"worker":true,"vis":"visible"}  22:24:28 up 1 min, 0 users, load average: 5.03, 2.05, 0.75 Mem: 3922 2860 1061 6 316 225764 78.2 app.disha.maps.test 286348 20.5 com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0  | here 3.5 10687
+  waiting 11986 {"dir":{"mode":"drive","status":"loading"},"asked":1,"worker":true,"vis":"visible"} adb: spawnSync adb ETIMEDOUT | here 3.4 10039
+  waiting 28300 {"no":"page does not answer"} adb: spawnSync adb ETIMEDOUT | here 3.5 10573
+  waiting 44612 {"no":"page does not answer"} adb: spawnSync adb ETIMEDOUT | here 3.3 10544
+error: closed
+  waiting 54113 {"no":"page does not answer"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.9 15042
+adb: device 'emulator-5554' not found
+  waiting 54417 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.9 15110
+adb: device 'emulator-5554' not found
+  waiting 54722 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15110
+adb: device 'emulator-5554' not found
+  waiting 55027 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15110
+adb: device 'emulator-5554' not found
+  waiting 55332 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15109
+adb: device 'emulator-5554' not found
+  waiting 55637 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15121
+adb: device 'emulator-5554' not found
+  waiting 55943 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15121
+adb: device 'emulator-5554' not found
+  waiting 56247 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15122
+adb: device 'emulator-5554' not found
+  waiting 56552 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15135
+adb: device 'emulator-5554' not found
+  waiting 56857 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15135
+adb: device 'emulator-5554' not found
+  waiting 57162 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15134
+adb: device 'emulator-5554' not found
+  waiting 57467 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15145
+adb: device 'emulator-5554' not found
+  waiting 57772 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15146
+adb: device 'emulator-5554' not found
+  waiting 58077 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15146
+adb: device 'emulator-5554' not found
+  waiting 58382 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15148
+adb: device 'emulator-5554' not found
+  waiting 58687 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15155
+adb: device 'emulator-5554' not found
+  waiting 58992 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15156
+adb: device 'emulator-5554' not found
+  waiting 59298 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15156
+adb: device 'emulator-5554' not found
+  waiting 59602 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.7 15163
+adb: device 'emulator-5554' not found
+  waiting 59907 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15164
+adb: device 'emulator-5554' not found
+  waiting 60212 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15163
+adb: device 'emulator-5554' not found
+  waiting 60517 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15171
+adb: device 'emulator-5554' not found
+  waiting 60822 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15170
+adb: device 'emulator-5554' not found
+  waiting 61127 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15170
+adb: device 'emulator-5554' not found
+  waiting 61432 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15178
+adb: device 'emulator-5554' not found
+  waiting 61737 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15178
+adb: device 'emulator-5554' not found
+  waiting 62042 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15178
+adb: device 'emulator-5554' not found
+  waiting 62347 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15177
+adb: device 'emulator-5554' not found
+  waiting 62652 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15185
+adb: device 'emulator-5554' not found
+  waiting 62957 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15185
+adb: device 'emulator-5554' not found
+  waiting 63262 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15185
+adb: device 'emulator-5554' not found
+  waiting 63567 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15193
+adb: device 'emulator-5554' not found
+  waiting 63872 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15192
+adb: device 'emulator-5554' not found
+  waiting 64177 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15192
+adb: device 'emulator-5554' not found
+  waiting 64483 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.5 15200
+adb: device 'emulator-5554' not found
+  waiting 64787 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15200
+adb: device 'emulator-5554' not found
+  waiting 65091 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15200
+adb: device 'emulator-5554' not found
+  waiting 65396 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15207
+adb: device 'emulator-5554' not found
+  waiting 65700 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15206
+adb: device 'emulator-5554' not found
+  waiting 66003 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15206
+adb: device 'emulator-5554' not found
+  waiting 66307 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15205
+adb: device 'emulator-5554' not found
+  waiting 66613 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15211
+adb: device 'emulator-5554' not found
+  waiting 66916 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15211
+adb: device 'emulator-5554' not found
+  waiting 67220 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15211
+adb: device 'emulator-5554' not found
+  waiting 67524 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15216
+adb: device 'emulator-5554' not found
+  waiting 67829 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15216
+adb: device 'emulator-5554' not found
+  waiting 68133 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15216
+adb: device 'emulator-5554' not found
+  waiting 68437 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15220
+adb: device 'emulator-5554' not found
+  waiting 68742 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15220
+adb: device 'emulator-5554' not found
+  waiting 69047 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15219
+adb: device 'emulator-5554' not found
+  waiting 69352 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15219
+adb: device 'emulator-5554' not found
+  waiting 69657 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.3 15223
+adb: device 'emulator-5554' not found
+  waiting 69962 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15223
+adb: device 'emulator-5554' not found
+  waiting 70268 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15223
+adb: device 'emulator-5554' not found
+  waiting 70572 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15226
+adb: device 'emulator-5554' not found
+  waiting 70877 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15226
+adb: device 'emulator-5554' not found
+  waiting 71182 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15226
+adb: device 'emulator-5554' not found
+  waiting 71487 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15228
+adb: device 'emulator-5554' not found
+  waiting 71792 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15228
+adb: device 'emulator-5554' not found
+  waiting 72097 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15228
+adb: device 'emulator-5554' not found
+  waiting 72402 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15231
+adb: device 'emulator-5554' not found
+  waiting 72707 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15231
+adb: device 'emulator-5554' not found
+  waiting 73013 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15232
+adb: device 'emulator-5554' not found
+  waiting 73317 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15231
+adb: device 'emulator-5554' not found
+  waiting 73623 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15234
+adb: device 'emulator-5554' not found
+  waiting 73927 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15234
+adb: device 'emulator-5554' not found
+  waiting 74232 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15234
+adb: device 'emulator-5554' not found
+  waiting 74537 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 2.1 15238
+adb: device 'emulator-5554' not found
+  waiting 74843 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 75147 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15237
+adb: device 'emulator-5554' not found
+  waiting 75452 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 75757 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 76063 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 76368 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 76672 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 76977 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 77282 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 77588 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 77893 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 78198 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 78502 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 78807 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 79112 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 79417 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.9 15238
+adb: device 'emulator-5554' not found
+  waiting 79722 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15238
+adb: device 'emulator-5554' not found
+  waiting 80027 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15619
+adb: device 'emulator-5554' not found
+  waiting 80333 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15619
+adb: device 'emulator-5554' not found
+  waiting 80637 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15619
+adb: device 'emulator-5554' not found
+  waiting 80942 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 81247 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 81553 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 81857 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 82163 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 82467 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 82772 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 83078 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 83382 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 83687 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 83992 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15627
+adb: device 'emulator-5554' not found
+  waiting 84298 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15626
+adb: device 'emulator-5554' not found
+  waiting 84602 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.8 15627
+adb: device 'emulator-5554' not found
+  waiting 84908 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15626
+adb: device 'emulator-5554' not found
+  waiting 85212 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15626
+adb: device 'emulator-5554' not found
+  waiting 85517 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 85822 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 86128 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 86433 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 86738 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 87043 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 87348 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 87652 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 87958 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 88263 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 88568 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 88872 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15627
+adb: device 'emulator-5554' not found
+  waiting 89177 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15626
+adb: device 'emulator-5554' not found
+  waiting 89482 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.6 15626
+adb: device 'emulator-5554' not found
+  waiting 89787 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15627
+adb: device 'emulator-5554' not found
+  waiting 90092 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15627
+adb: device 'emulator-5554' not found
+  waiting 90398 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15627
+adb: device 'emulator-5554' not found
+  waiting 90703 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 91007 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 91313 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 91618 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 91922 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 92227 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 92532 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 92838 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15627
+adb: device 'emulator-5554' not found
+  waiting 93142 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 93447 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 93753 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 94057 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 94362 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15626
+adb: device 'emulator-5554' not found
+  waiting 94668 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.5 15627
+adb: device 'emulator-5554' not found
+  waiting 94973 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 95278 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 95583 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 95887 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 96193 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15628
+adb: device 'emulator-5554' not found
+  waiting 96497 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 96802 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 97107 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 97412 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 97716 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 98019 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 98324 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 98628 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 98932 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15626
+adb: device 'emulator-5554' not found
+  waiting 99236 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15626
+adb: device 'emulator-5554' not found
+  waiting 99540 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15626
+adb: device 'emulator-5554' not found
+  waiting 99843 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15626
+adb: device 'emulator-5554' not found
+  waiting 100148 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 100452 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 100756 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 101061 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 101365 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 101669 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 101974 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15628
+adb: device 'emulator-5554' not found
+  waiting 102278 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 102584 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 102889 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 103194 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15627
+adb: device 'emulator-5554' not found
+  waiting 103498 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15628
+adb: device 'emulator-5554' not found
+  waiting 103804 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15628
+adb: device 'emulator-5554' not found
+  waiting 104108 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15628
+adb: device 'emulator-5554' not found
+  waiting 104413 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.4 15628
+adb: device 'emulator-5554' not found
+  waiting 104718 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 105024 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 105328 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 105633 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 105939 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 106243 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 106548 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 106854 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 107158 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 107464 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 107768 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 108073 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 108378 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 108684 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 108988 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 109293 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 109599 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15628
+adb: device 'emulator-5554' not found
+  waiting 109903 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 110208 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 110513 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 110818 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15630
+adb: device 'emulator-5554' not found
+  waiting 111124 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 111429 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 111734 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 112038 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15630
+adb: device 'emulator-5554' not found
+  waiting 112343 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 112648 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 112953 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 113258 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15630
+adb: device 'emulator-5554' not found
+  waiting 113564 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 113869 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 114174 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 114479 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.3 15631
+adb: device 'emulator-5554' not found
+  waiting 114785 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 115089 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 115395 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 115700 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 116004 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 116309 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 116615 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 116919 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15632
+adb: device 'emulator-5554' not found
+  waiting 117224 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 117530 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 117834 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 118139 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 118445 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 118749 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 119055 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15632
+adb: device 'emulator-5554' not found
+  waiting 119360 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15631
+adb: device 'emulator-5554' not found
+  waiting 119664 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.2 15632
+adb: device 'emulator-5554' not found
+  waiting 119969 {"no":"Error: page.evaluate: Target page, context or browser has been closed"} adb: Command failed: adb shell uptime; free -m | head -2 | tail -1; ps -A -o RSS,PCPU | here 1.1 15632
+Error: no answer: Jaipur: Hawa Mahal to the airport
+    at file:///home/runner/work/disha-maps/disha-maps/tools/offline-trial/phone.mjs:113:22
+error: device 'emulator-5554' not found
+- waiting for device -
+no logcat Error: spawnSync adb ETIMEDOUT
