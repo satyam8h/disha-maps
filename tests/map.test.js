@@ -88,6 +88,8 @@ test('beside the globe there is no place: no pin, and no point to measure from',
   const press = (x, y) => { const { lngLat, point } = at(x, y); v._emitLongPress(lngLat, point); };
   press(30, 100); assert.deepEqual(v.told, [], 'empty space');
   press(230, 420); assert.equal(v.told.pop()[0], 'longpress', 'Earth');
+  v._labelAt = () => ({ name: 'Greenland' }); press(200, 296); // a name that stands out over the edge
+  assert.equal(v.told.pop()[1].label.name, 'Greenland'); delete v._labelAt;
   v._lastLong = 0;
   v._onClick(at(30, 100)); assert.equal(v.told.pop()[1].space, true);
   v._onClick(at(230, 420)); assert.equal(v.told.pop()[1].space, false);

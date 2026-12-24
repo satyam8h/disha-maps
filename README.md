@@ -18,7 +18,7 @@ Disha is a progressive web app: open it in a browser, or install it to your home
 - "My location" with four modes: off, free, follow, follow with heading. It opens where you are: with location allowed the map starts at your position; on a first visit a card asks once, and nothing is requested until you tap it
 - Temperature and air-quality (US AQI) chips for the middle of the map, with a details card; turn them off in Settings
 - Map labels in English, the local language, or both; kilometres or miles
-- Long-press (or right-click) to drop a pin; measure distances along a path
+- Long-press (or right-click) to drop a pin; from further away it selects the whole city, district, state or country, with its outline (no outline for India, Jammu and Kashmir and Ladakh, where OpenStreetMap's borders differ from the official map); measure distances along a path
 
 **Search and places**
 - Search as you type, plus coordinates (`12.97, 77.59`), full Plus Codes and [DIGIPIN](https://github.com/INDIAPOST-gov/digipin), India Post's address code (`4P3 JK85 2C9`)

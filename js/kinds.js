@@ -101,6 +101,7 @@ export const KINDS = {
   village: ['Village', 'pin', 'place'],
   suburb: ['Neighbourhood', 'pin', 'place'],
   state: ['State', 'pin', 'place'],
+  district: ['District', 'pin', 'place'],
   country: ['Country', 'pin', 'place'],
   locality: ['Locality', 'pin', 'place'],
   house: ['Address', 'pin', 'generic'],
