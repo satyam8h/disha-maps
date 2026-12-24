@@ -94,8 +94,8 @@ export const CONFIG = {
   // github.com/satyam8h/disha-live-data (places). `area` is a rough box [west, south, east, north] around
   // India: outside it these files are not asked at all.
   // `more`: places from other open lists, for some states (js/moreplaces.js). Where they can't be had, the app
-  // does without. TEST ADDRESS: before this goes live they have to move to GitHub Pages, beside `data`.
-  places: { data: 'https://satyam8h.github.io/disha-live-data/places/v1/', more: 'https://raw.githubusercontent.com/satyam8h/disha-live-data/more-test/more/v1/', area: [68, 6, 97.5, 37.5] },
+  // does without.
+  places: { data: 'https://satyam8h.github.io/disha-live-data/places/v1/', more: 'https://satyam8h.github.io/disha-live-data/places/more/v1/', area: [68, 6, 97.5, 37.5] },
 
   // Railway crossings, tolls and speed breakers on the way (js/roadalerts.js), from the same weekly build.
   // (a list: the first address that answers is used)
