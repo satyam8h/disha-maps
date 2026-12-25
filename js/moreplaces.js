@@ -7,7 +7,7 @@
 //   spot    0 exact   1 from the government's survey   2 approximate
 //   source  o Overture   g the survey   og both
 //
-// Files are in squares, as in ownplaces.js: one set for each category, and `all`, cut finer, which holds every
+// Files are packed (gzip), because all of India would not fit on GitHub Pages otherwise. They are in squares, as in ownplaces.js: one set for each category, and `all`, cut finer, which holds every
 // place for the map and for names. `m` in a file has the phone numbers and websites that places of
 // OpenStreetMap lack: { "n123": { phone, website } }. The tag name:latn is a name in English letters, made by a rule
 // from Bengali, Marathi or Hindi: only to search by, never shown.
@@ -15,7 +15,7 @@
 // They are an extra. Whatever goes wrong with them, the app goes on with the places of OpenStreetMap.
 
 import { CONFIG } from './config.js';
-import { getJSON, Cache, isAbort } from './net.js';
+import { getJSON, Cache, isAbort, canUnpack, unpackJSON } from './net.js';
 import { haversine } from './geo.js';
 import { boxAround, keysFor, isCovered } from './squares.js';
 import { hiddenPlaces } from './storage.js';
@@ -34,9 +34,10 @@ export const isMoreId = (id) => /^(o[0-9a-f]{32}|g[a-z]\d+)$/.test(id || '');
 /** The index, or null when there is none to be had (then it is asked for again after a few minutes). */
 async function loadIndex() {
   if (index && Date.now() - index.at < (index.none ? HOUR / 12 : HOUR)) return index.wait;
+  if (!canUnpack()) return null;
   const mine = index = { at: Date.now() };
   mine.wait = getJSON(`${CONFIG.places.more}index.json`, { timeout: 12000 }).then((data) => {
-    if (data?.v !== 1 || !data.leaves || !data.cover || !data.grid) throw new Error('unknown index');
+    if (data?.v !== 2 || !data.leaves || !data.cover || !data.grid) throw new Error('unknown index');
     data.cover.bytes = Uint8Array.from(atob(data.cover.bits), (c) => c.charCodeAt(0));
     data.have = Object.fromEntries(Object.entries(data.leaves).map(([c, keys]) => [c, new Set(keys.split(' '))]));
     return data;
@@ -47,7 +48,7 @@ async function loadIndex() {
 async function load(path, signal) {
   const hit = files.get(path);
   if (hit) return hit;
-  const file = await getJSON(CONFIG.places.more + path, { signal, timeout: 15000 });
+  const file = await getJSON(`${CONFIG.places.more}${path}.gz`, { signal, timeout: 15000, read: async (res) => unpackJSON(await res.arrayBuffer()) });
   if (!Array.isArray(file?.p)) throw new Error('More places: unknown file');
   return files.set(path, file);
 }
@@ -140,7 +141,7 @@ export async function findNames(text, { lat, lon, limit = 6, signal } = {}) {
 /** For a saved map (ownplaces.js, placesOn): the paths of the files that touch these boxes. */
 export async function morePaths(boxes) {
   const data = await loadIndex();
-  return data?.have.all ? [...new Set(boxes.flatMap((b) => keysFor(b, data.have.all, data.all)))].map((k) => `${CONFIG.places.more}all/${k}.json`) : [];
+  return data?.have.all ? [...new Set(boxes.flatMap((b) => keysFor(b, data.have.all, data.all)))].map((k) => `${CONFIG.places.more}all/${k}.json.gz`) : [];
 }
 
 /** For tests. */
