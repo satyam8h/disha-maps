@@ -211,7 +211,7 @@ try {
   await page.evaluate(() => window.__disha.router.open('offline'));
   await page.waitForTimeout(800);
   await shot(page, '6-list-without-internet');
-  await page.locator('#panel .omap', { hasText: 'Jaipur to Ajmer' }).locator('.item').first().click();
+  await page.locator('#panel .omap[data-map]', { hasText: 'Jaipur to Ajmer' }).locator('.item').first().click();
   await page.locator('#panel .route').first().waitFor({ timeout: 10000 });
   await settled(page, 10000);
   await shot(page, '7-trip-without-internet');
