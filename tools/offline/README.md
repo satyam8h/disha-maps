@@ -29,6 +29,7 @@ and those tertiary roads that some good way between two towns uses (`main.mjs` l
 
     tools/offline/main.sh
 
-Compared with the online router on 78 trips by car of 45 to 1,800 km: the time is within 15% on all but two of them.
+Compared with the online router on 78 trips by car of 45 to 1,800 km: the time is within 20% on all but two of them (both
+in West Bengal, where it comes out too long), and one, from the island of Diu, finds no way.
 
 Data: © OpenStreetMap contributors. Speeds: github.com/OpenStreetMapSpeeds/schema (MIT licence).
