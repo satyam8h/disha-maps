@@ -6,7 +6,7 @@
 //           hours?: { text, state, ... }, distance? }
 
 import { CONFIG } from './config.js';
-import { getJSON, limiter, Cache, isAbort } from './net.js';
+import { getJSON, limiter, Cache, isAbort, sleep } from './net.js';
 import { kindFromKV, kindFromTags, labelFor, kindInfo, humanize } from './kinds.js';
 import { haversine } from './geo.js';
 import { pinId } from './storage.js';
@@ -14,6 +14,8 @@ import { onPhone } from './onphone.js';
 import { decodeOLC } from './olc.js';
 import { parseOpeningHours, openStatus } from './openinghours.js';
 import { findNames } from './moreplaces.js';
+import { findFar } from './farnames.js';
+import { keys } from './fold.js';
 
 // ---------------------------------------------------------------------------------------------
 // Coordinates and plus codes typed into the search box
@@ -155,7 +157,7 @@ export function nominatimToPlace(r) {
 function dedupe(places) {
   const seen = new Set();
   return places.filter((p) => {
-    const k = `${p.name}|${p.address}|${p.kind}`.toLowerCase();
+    const k = p.src || p.vague ? p.id : `${p.name}|${p.address}|${p.kind}`.toLowerCase(); // (ours may have no more than their district for an address: that does not make two branches one)
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -165,18 +167,39 @@ function dedupe(places) {
 // ---------------------------------------------------------------------------------------------
 // Typed search
 
-/** Places of moreplaces.js with this name near by. An extra: never waited for longer than `patience`, never an error. */
-function namesNear(q, { lat, lon, signal }, limit, patience) {
-  const found = findNames(q, { lat, lon, limit, signal }).then((list) => list.map((el) => overpassToPlace(el)).filter(Boolean)).catch(() => []);
-  return Promise.race([found, new Promise((resolve) => { setTimeout(resolve, patience, []); })]);
+const PAUSE = 350;
+const scarce = () => { const line = globalThis.navigator?.connection; return !!(line?.saveData || /2g/.test(line?.effectiveType || '')); };
+const NOTHING = { near: [], inTown: [], far: [], towns: [], exact: [], loose: [], any: false };
+/** What our own files know: near by (moreplaces.js), and from far away (farnames.js). An extra: never waited for longer than `patience`, never an error. */
+async function ownNames(q, { lat, lon, signal, deep }, limit, patience) {
+  const own = { ...NOTHING };
+  const place = (el, area = '') => { const p = overpassToPlace(el); return p && Object.assign(p, p.address ? null : { address: area, vague: true }); };
+  const asked = [
+    findNames(q, { lat, lon, limit, signal }).then((list) => { own.near = list.map((el) => place(el)).filter(Boolean); }),
+    // (while someone types: only once they pause, because every half word would read another file)
+    // (and with "data saver" on, or on 2G, only for Enter)
+    (deep ? Promise.resolve() : scarce() ? Promise.reject(new Error('saving data')) : sleep(PAUSE, signal)).then(() => findFar(q, { lat, lon, limit, signal, deep })).then((found) => {
+      const list = (all) => all.map((x) => place(x.element, x.area)).filter(Boolean);
+      Object.assign(own, { exact: list(found.far.filter((x) => x.exact)), far: list(found.far.filter((x) => !x.exact)), inTown: list(found.inTown.filter((x) => !x.loose)), loose: list(found.inTown.filter((x) => x.loose)) });
+      own.towns = found.towns;
+    }),
+  ].map((p) => p.catch(() => {}));
+  let timer;
+  await Promise.race([Promise.all(asked), new Promise((resolve) => { timer = setTimeout(resolve, patience); })]);
+  clearTimeout(timer);
+  const got = { ...own }; // (what comes later is too late)
+  got.any = Object.values(got).some((l) => l.length);
+  return got;
 }
-/** The search service's best fits first, then those near by, then the rest. */
-function mixNames(q, places, near) {
+/** The search service's best fits first, then ours: in the town that was named, near by, far away; then the rest. */
+function mixNames(q, places, own) {
   const words = q.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
   const top = places.filter((p) => words.every((w) => p.name.toLowerCase().includes(w))).slice(0, 3);
+  const same = (a, b, m) => haversine(a.lat, a.lon, b.lat, b.lon) < m && keys(a.name).join(' ') === keys(b.name).join(' ');
   // the same place from both: the one of the search service has no phone number, but is where it is
-  const fresh = near.filter((p) => !places.some((x) => x.name.toLowerCase() === p.name.toLowerCase() && haversine(x.lat, x.lon, p.lat, p.lon) < 250));
-  return dedupe([...top, ...fresh, ...places.filter((p) => !top.includes(p))]);
+  const only = (list) => list.filter((p, i) => list.findIndex((x) => x.id === p.id) === i && !places.some((x) => same(x, p, 250)));
+  const towns = own.towns.filter((p) => !places.some((x) => same(x, p, 6000)));
+  return dedupe([...top, ...towns, ...only([...own.exact, ...own.inTown, ...own.near, ...own.far]), ...places.filter((p) => !top.includes(p)), ...only(own.loose)]);
 }
 
 const suggestCache = new Cache(80, 5 * 60 * 1000);
@@ -224,11 +247,18 @@ export async function suggest(text, { lat, lon, limit = 8, signal } = {}) {
   if (hit) return hit;
   const url = photonURL('/api/', { q, limit: limit + 4, lang: 'en', lat: lat?.toFixed?.(4), lon: lon?.toFixed?.(4), location_bias_scale: 0.35 });
   return orPhone(async () => {
-    const asked = namesNear(q, { lat, lon, signal }, 4, 4000);
+    const asked = ownNames(q, { lat, lon, signal }, 4, 4000);
     let json;
-    try { json = await limiter('photon', CONFIG.throttle.photon).run(() => getJSON(url, { signal, timeout: 9000 }), signal); } catch (e) {
-      const near = isAbort(e) ? [] : await asked;
-      if (near.length) return near;
+    const answer = limiter('photon', CONFIG.throttle.photon).run(() => getJSON(url, { signal, timeout: 9000 }), signal);
+    // The service may be down and not say so. What we know ourselves is not kept waiting for that.
+    const alone = new Promise((resolve) => { setTimeout(() => { asked.then((own) => { if (own.any) resolve(own); }); }, 3000); });
+    try {
+      const first = await Promise.race([answer.then((data) => ({ data })), alone.then((own) => ({ own }))]);
+      if (first.own) return mixNames(q, [], first.own).slice(0, limit);
+      json = first.data;
+    } catch (e) {
+      const own = isAbort(e) ? NOTHING : await asked;
+      if (own.any) return mixNames(q, [], own).slice(0, limit);
       throw e;
     }
     return suggestCache.set(key, mixNames(q, dedupe((json.features || []).map(photonToPlace).filter(Boolean)), await asked).slice(0, limit));
@@ -242,7 +272,7 @@ export async function searchText(text, { lat, lon, limit = 15, signal } = {}) {
 }
 
 async function searchOnline(q, { lat, lon, limit, signal }) {
-  const asked = namesNear(q, { lat, lon, signal }, 8, 6000);
+  const asked = ownNames(q, { lat, lon, signal, deep: true }, 8, 6000);
   try {
     const url = photonURL('/api/', { q, limit: limit + 5, lang: 'en', lat: lat?.toFixed?.(4), lon: lon?.toFixed?.(4), location_bias_scale: 0.35 });
     const json = await limiter('photon', CONFIG.throttle.photon).run(() => getJSON(url, { signal, timeout: 10000 }), signal);
@@ -250,8 +280,8 @@ async function searchOnline(q, { lat, lon, limit, signal }) {
     if (places.length) return places;
   } catch (e) {
     if (isAbort(e)) throw e;
-    const near = await asked;
-    if (near.length) return near;
+    const own = await asked;
+    if (own.any) return mixNames(q, [], own).slice(0, limit);
   }
   const url = `${CONFIG.nominatim}/search?${new URLSearchParams({ q, format: 'jsonv2', limit: String(limit), addressdetails: '1', namedetails: '1', 'accept-language': 'en' })}`;
   const json = await limiter('nominatim', CONFIG.throttle.nominatim).run(() => getJSON(url, { signal, timeout: 12000 }), signal);

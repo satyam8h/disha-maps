@@ -1898,7 +1898,7 @@ try {
         await page.evaluate(() => window.__disha.router.open('offline'));
         await page.locator('#panel .item[data-city="Bengaluru"]').waitFor({ timeout: 5000 });
         const t = await hiText(page);
-        for (const want of [HI['Offline maps'], HI['The map without internet'], HI['Choose an area'], 'बेंगालुरू', 'कर्नाटक', '32 एमबी']) assert.ok(t.includes(want), `missing "${want}" in ${t}`);
+        for (const want of [HI['Offline maps'], HI['The map without internet'], HI['Choose an area'], 'बेंगालुरू', 'कर्नाटक', '39 एमबी']) assert.ok(t.includes(want), `missing "${want}" in ${t}`);
         await noEnglish(page, 'offline maps');
         await page.locator('#panel .item[data-city="Hosur"]').click();
         await page.waitForFunction(() => window.__disha.offline.maps[0]?.store, null, { timeout: 30000 });
@@ -2087,7 +2087,7 @@ try {
       await page.locator('#panel .item[data-city="Bengaluru"]').waitFor({ timeout: 5000 });
       assert.match(await text(page, '#panel'), /The map without internet/);
       assert.equal(await page.locator('#panel .item[data-city]').first().getAttribute('data-city'), 'Bengaluru', 'the nearest city first');
-      assert.match(await page.locator('#panel .item[data-city="Bengaluru"]').innerText(), /Karnataka\s+32 MB/);
+      assert.match(await page.locator('#panel .item[data-city="Bengaluru"]').innerText(), /Karnataka\s+39 MB/);
       await shot(page, '80-offline-maps');
     });
     await step('finding a city: as you type, by an old name, and a hint when it is not there', async () => {
@@ -2103,7 +2103,7 @@ try {
     await step('one tap saves it: progress in the list, then it is there', async () => {
       state.tileDelay = 30;
       await page.locator('#panel .item[data-city="Jaipur"]').click();
-      await page.waitForFunction(() => /Saving: [1-9]\d?% of about 7 MB/.test(document.querySelector('.omap[data-map]')?.innerText || ''), null, { timeout: 8000 });
+      await page.waitForFunction(() => /Saving: [1-9]\d?% of about 9 MB/.test(document.querySelector('.omap[data-map]')?.innerText || ''), null, { timeout: 8000 });
       assert.match(await page.locator('#panel .item[data-city="Jaipur"] .get').innerText(), /^\d+%$/);
       const width = await page.evaluate(() => parseFloat(document.querySelector('.omap[data-map] .bar i').style.width));
       assert.ok(width > 0 && width < 100, `${width}`);
@@ -2543,6 +2543,47 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · a name from far away');
+  for (const down of [false, true]) {
+    const state = newState();
+    const id = (n) => `o${String(n).padStart(32, '0')}`, key = '0_132_56', i5 = (v) => Math.round(v * 1e5);
+    const shop = [id(1), 23.37, 85.33, { name: 'Birsa Sweets', amenity: 'restaurant', phone: '+919999900001', 'addr:full': 'Main Road, Ranchi, 834001' }, 2, 'o'];
+    const cover = { west: 60, south: 5, step: 0.1, cols: 400, rows: 350, bits: Buffer.alloc(17500, 255).toString('base64') };
+    state.morePlaces = (p) => ({
+      'index.json': { v: 2, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { all: key } }, [`all/${key}.json`]: { p: [shop] },
+      'names/index.json': { v: 1, common: 'bank', first: 'birs', firstTown: 'dahu', districts: [['Ranchi', 'Jharkhand']] },
+      'names/p/0.json': { birs: `Birsa Sweets\t${i5(23.37)}\t${i5(85.33)}\t0`, svits: `Birsa Sweets\t${i5(23.37)}\t${i5(85.33)}\t0` },
+      'names/t/0.json': { dahu: `Dahu\t${i5(23.4)}\t${i5(85.5)}\t0\t3\t900\tOrmanjhi`, ranci: `Ranchi\t${i5(23.36)}\t${i5(85.33)}\t0\t0\t1000000\t` },
+    })[p];
+    if (down) for (const s of ['photon', 'nominatim']) state.fail[s] = 99;
+    const { page, errors, context } = await fresh(browser, base, { state });
+    const when = down ? 'the search service is down' : 'as usual';
+    await step(`${when}: "birsa sweets ranchi" is found from Bengaluru, and its card opens there`, async () => {
+      await page.click('#q');
+      await page.fill('#q', 'birsa sweets ranchi');
+      const row = page.locator('#suggest .item', { hasText: 'Main Road, Ranchi' });
+      await row.waitFor({ timeout: 9000 });
+      assert.ok((await row.textContent()).includes('Birsa Sweets'));
+      await row.click();
+      await page.waitForFunction(() => /9999900001/.test(document.querySelector('#panel-scroll')?.innerText), null, { timeout: 6000 });
+      const c = await page.evaluate(() => window.__disha.map.view().center);
+      assert.ok(Math.abs(c[0] - 85.33) < 0.2 && Math.abs(c[1] - 23.37) < 0.2, `${c}`);
+    });
+    await step(`${when}: a village that only our list has, with its block and district`, async () => {
+      await page.evaluate(() => window.__disha.router.home());
+      await page.click('#q');
+      await page.fill('#q', 'dahu ranchi');
+      const row = page.locator('#suggest .item', { hasText: 'Ormanjhi' });
+      await row.waitFor({ timeout: 9000 });
+      assert.ok((await row.textContent()).includes('Village · Ormanjhi, Ranchi, Jharkhand'), await row.textContent());
+      await row.click();
+      await page.waitForFunction(() => /Dahu/.test(document.querySelector('#panel-scroll')?.innerText), null, { timeout: 6000 });
+    });
+    await step(`${when}: no errors`, async () => { assert.deepEqual(errors, []); });
+    await context.close();
+  }
+
+  // ============================================================================================
   console.log('\nPhone · places from other open lists');
   for (const hindi of [false, true]) {
     const state = newState();
@@ -2621,7 +2662,7 @@ try {
       state.fail.photon = 5;
       await page.click('#q');
       await page.fill('#q', 'cubbon');
-      await page.locator('#suggest .suggest-hint').waitFor({ timeout: 5000 });
+      await page.locator('#suggest .suggest-hint', { hasText: /reach the search service|No matches/ }).waitFor({ timeout: 5000 });
       assert.ok(/reach the search service|No matches/.test(await text(page, '#suggest')), await text(page, '#suggest'));
       await page.goBack(); await settle(page, 300);
       state.fail.photon = 0;

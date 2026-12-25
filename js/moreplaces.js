@@ -19,6 +19,7 @@ import { getJSON, Cache, isAbort, canUnpack, unpackJSON } from './net.js';
 import { haversine } from './geo.js';
 import { boxAround, keysFor, isCovered } from './squares.js';
 import { hiddenPlaces } from './storage.js';
+import { keys, readyFor } from './fold.js';
 
 const HOUR = 3600 * 1000;
 const files = new Cache(60, HOUR);
@@ -45,10 +46,12 @@ async function loadIndex() {
   return mine.wait;
 }
 
+/** One of our packed files. */
+export const unpacked = (path, signal) => getJSON(`${CONFIG.places.more}${path}.gz`, { signal, timeout: 15000, read: async (res) => unpackJSON(await res.arrayBuffer()) });
 async function load(path, signal) {
   const hit = files.get(path);
   if (hit) return hit;
-  const file = await getJSON(`${CONFIG.places.more}${path}.gz`, { signal, timeout: 15000, read: async (res) => unpackJSON(await res.arrayBuffer()) });
+  const file = await unpacked(path, signal);
   if (!Array.isArray(file?.p)) throw new Error('More places: unknown file');
   return files.set(path, file);
 }
@@ -108,34 +111,68 @@ export async function contactsOf({ id, lat, lon }, { signal } = {}) {
   return {};
 }
 
-const words = (s) => String(s || '').normalize('NFC').toLowerCase().replace(/[.'’]/g, '').split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
 // what people type, and how the name is written
-const LONG = { sbi: 'state bank of india', pnb: 'punjab national bank', bob: 'bank of baroda', boi: 'bank of india', ubi: 'union bank of india', cbi: 'central bank of india', lic: 'life insurance corporation', iocl: 'indian oil', bpcl: 'bharat petroleum', hpcl: 'hindustan petroleum', dps: 'delhi public school', kv: 'kendriya vidyalaya', phc: 'primary health centre' };
-const SEARCH = { files: 16, reach: 25000 }; // how many files are read for a name, and how far away they may be
+export const LONG = { sbi: 'state bank of india', pnb: 'punjab national bank', bob: 'bank of baroda', boi: 'bank of india', ubi: 'union bank of india', cbi: 'central bank of india', lic: 'life insurance corporation', iocl: 'indian oil', bpcl: 'bharat petroleum', hpcl: 'hindustan petroleum', hp: 'hindustan petroleum', dps: 'delhi public school', kv: 'kendriya vidyalaya', phc: 'primary health centre' };
+const NEAR = { files: 16, reach: 25000 }; // how many files are read for a name, and how far away they may be
 
-/** Places near [lat, lon] whose name has every word of the text, best first, as elements. Only near: there is no list of all names. */
-export async function findNames(text, { lat, lon, limit = 6, signal } = {}) {
-  const q = words(text);
-  if (q.join('').length < 3 || !Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+/**
+ * How well a name fits what someone typed. Every word has to be in it, or in the `around` of the place (the words of its
+ * district); the beginning of a word is enough, and spelling matters little (fold.js).
+ * @returns (names, around) -> 0 for the very name, more is worse, null for not at all
+ */
+export function fitting(text) {
+  const typed = String(text).toLowerCase().replace(/[.'’]/g, '').split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+  const ways = [keys(text)];
+  if (typed.some((w) => LONG[w])) ways.push(typed.flatMap((w) => keys(LONG[w] || w)));
+  return (names, around = []) => {
+    let best = null;
+    for (const have of names.map(keys)) {
+      for (const way of ways) {
+        const mine = way.filter((w) => have.some((x) => x.startsWith(w)));
+        if (!mine.length || way.some((w) => !mine.includes(w) && !around.includes(w))) continue;
+        const [name, asked] = [have.join(' '), mine.join(' ')];
+        const whole = mine.every((w) => have.includes(w)); // "dav" is the DAV school before it is "Davaindia Pharmacy"
+        const score = (name === asked ? 0 : name.startsWith(asked) ? 1 : 2) + (whole ? 0 : 4);
+        if (best === null || score < best) best = score;
+      }
+    }
+    return best;
+  };
+}
+
+/** Places around [lat, lon] whose name has every word of the text, best first, as elements. (js/farnames.js looks further away.) */
+export async function findNames(text, { lat, lon, limit = 6, signal, reach = NEAR.reach, most = NEAR.files } = {}) {
+  text = await readyFor(text);
+  if (keys(text).join('').length < 3 && text.replace(/\P{L}/gu, '').length < 3) return [];
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
   const data = inArea([lon, lat, lon, lat]) ? await loadIndex() : null;
   if (!data?.have.all) return [];
   const away = (k) => { // how far the nearest edge of a square is
     const [level, x, y] = k.split('_').map(Number), size = data.all.base / 2 ** level, w = x * size - 180, s = y * size - 90;
     return haversine(lat, lon, Math.min(s + size, Math.max(s, lat)), Math.min(w + size, Math.max(w, lon)));
   };
-  const near = keysFor(boxAround([lon, lat], SEARCH.reach), data.have.all, data.all).map((k) => [away(k), k]).sort((a, b) => a[0] - b[0]).slice(0, SEARCH.files);
+  const near = keysFor(boxAround([lon, lat], reach), data.have.all, data.all).map((k) => [away(k), k]).filter(([m]) => m <= reach).sort((a, b) => a[0] - b[0]).slice(0, most);
   const got = (await Promise.allSettled(near.map(([, k]) => load(`all/${k}.json`, signal)))).filter((r) => r.status === 'fulfilled').map((r) => r.value);
   if (signal?.aborted) throw signal.reason;
-  const hits = [], ways = q.some((w) => LONG[w]) ? [q, q.flatMap((w) => (LONG[w] || w).split(' '))] : [q];
-  for (const row of shown(join(got).rows)) {
-    let have, q;
-    for (const list of [row[3].name, row[3]['name:hi'], row[3]['name:latn']].filter(Boolean).map(words)) for (const way of ways) if (!have && way.every((w) => list.some((x) => x.startsWith(w)))) { have = list; q = way; }
-    if (!have) continue;
+  const hits = [], fit = fitting(text), rows = shown(join(got).rows);
+  await readyFor(rows.map((r) => r[3].name).join(' '));
+  for (const row of rows) {
+    const how = fit([row[3].name, row[3]['name:hi'], row[3]['name:latn']].filter(Boolean));
+    if (how === null) continue;
     const m = haversine(lat, lon, row[1], row[2]);
-    const whole = q.every((w) => have.includes(w)); // "dav" is the DAV school before it is "Davaindia Pharmacy"
-    hits.push({ row, m, score: (have.join(' ') === q.join(' ') ? 0 : have.join(' ').startsWith(q.join(' ')) ? 1 : 2) + (whole ? 0 : 4) + Math.log2(1 + m / 1000) });
+    if (m <= reach) hits.push({ row, score: how + Math.log2(1 + m / 1000) });
   }
   return hits.sort((a, b) => a.score - b.score).slice(0, limit).map((h) => toElement(h.row));
+}
+
+/** The place at exactly this spot with this name, as an element, or null: farnames.js knows no more than that. */
+export async function placeAt(name, lat, lon, signal) {
+  const data = await loadIndex(), same = (a, b) => Math.abs(a - b) < 1.5e-5;
+  for (const k of data?.have.all ? keysFor([lon, lat, lon, lat], data.have.all, data.all) : []) {
+    const row = shown((await load(`all/${k}.json`, signal)).p).find((r) => r[3].name === name && same(r[1], lat) && same(r[2], lon));
+    if (row) return toElement(row);
+  }
+  return null;
 }
 
 /** For a saved map (ownplaces.js, placesOn): the paths of the files that touch these boxes. */

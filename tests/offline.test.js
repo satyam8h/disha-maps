@@ -74,8 +74,9 @@ const sizes = new Sizes(data('sizes.json'));
 
 test('sizes: about right for a city and for the country, and unknown far away', () => {
   const about = (box) => sizes.of(boxTiles(box));
-  assert.ok(Math.abs(about(JAIPUR) - 6.7) < 1, `Jaipur ${about(JAIPUR)}`); // measured: 6.69 MB
-  assert.ok(about([76.84, 28.30, 77.58, 28.88]) > 26 && about([76.84, 28.30, 77.58, 28.88]) < 38, 'Delhi and around it: 32 MB');
+  assert.ok(Math.abs(about(JAIPUR) - 8.2) < 1.2, `Jaipur ${about(JAIPUR)}`); // measured: 6.69 MB of map, 1.7 of places
+  assert.ok(about([76.84, 28.30, 77.58, 28.88]) > 34 && about([76.84, 28.30, 77.58, 28.88]) < 48, 'Delhi and around it: 32 MB of map, 8 to 9 MB of places');
+  assert.ok(sizes.placesOf(boxTiles(JAIPUR)) > 0.8 && sizes.placesOf(boxTiles(JAIPUR)) < 2.5, `places in Jaipur ${sizes.placesOf(boxTiles(JAIPUR))}`);
   assert.ok(about([75.1, 27.5, 75.2, 27.6]) < 4);
   assert.equal(about([2.2, 48.8, 2.4, 48.9]), null, 'Paris is not in the table');
 });

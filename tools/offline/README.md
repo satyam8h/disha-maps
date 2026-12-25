@@ -7,6 +7,9 @@ renewing (once or twice a year: cities hardly move, and the sizes only have to b
     node tools/offline/index.mjs collected        # the size of every tile in India, from the planet file's index
     tools/offline/places.sh collected             # cities, towns and states from OpenStreetMap (osmium-tool)
     node tools/offline/make.mjs collected offline # writes the two files
+    node tools/offline/places-sizes.mjs places/v1 places/more/v2 offline # adds the places that a saved map brings along
+
+The last step reads the `places` branch of disha-live-data. It can run on its own when the places have grown.
 
 `names.mjs` holds the corrections: current names, Hindi names, towns for travellers, and what to leave out.
 The area of a city is worked out from where its map is busy; a town gets about 30 by 30 km.

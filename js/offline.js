@@ -100,9 +100,21 @@ export const tooLong = (tiles, mb) => partsOf(tiles, mb) > MOST_PARTS;
 
 /** About how large a download will be, from offline/sizes.json: that covers India and what is around it. */
 export class Sizes {
-  constructor({ zoom, x, y, w, h, coarse, cells }) {
+  constructor({ zoom, x, y, w, h, coarse, cells, places = '' }) {
     Object.assign(this, { zoom, x, y, w, h, coarse });
-    this.cells = Uint8Array.from(atob(cells), (c) => c.charCodeAt(0));
+    [this.cells, this.places] = [cells, places].map((s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
+  }
+
+  /** What our own places (ownplaces.js) in these tiles add, in MB. They come in whole files: along a road, more than twice what lies there. */
+  placesOf(tiles, road = false) {
+    const up = SHARPEST - this.zoom;
+    let sum = 0;
+    for (const [z, x, y] of tiles) {
+      const i = (x >> up) - this.x, j = (y >> up) - this.y;
+      const v = z === SHARPEST && i >= 0 && j >= 0 && i < this.w && j < this.h ? this.places[j * this.w + i] : 0;
+      if (v) sum += (256 * 2 ** (v / 4)) / 4 ** up;
+    }
+    return sum ? (sum * (road ? 2.2 : 1)) / 1e6 + 0.2 : 0;
   }
 
   /** In MB, or null where we cannot know. `road`: along a road there is more map than in the country around it. */
@@ -117,7 +129,7 @@ export class Sizes {
       const v = this.cells[j * this.w + i];
       if (v) sharp += (256 * 2 ** (v / 4)) / 4 ** up;
     }
-    return (coarse + sharp * (road ? 1.35 : 1.05)) / 1e6;
+    return (coarse + sharp * (road ? 1.35 : 1.05)) / 1e6 + this.placesOf(tiles, road);
   }
 }
 
