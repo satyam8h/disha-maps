@@ -6,7 +6,7 @@ import { CONFIG } from '../js/config.js';
 import { CATEGORIES, categoryById, inCategory, matchCategory } from '../js/kinds.js';
 import { searchCategory, forgetFailures } from '../js/nearby.js';
 import { forgetOwnPlaces, placesOn } from '../js/ownplaces.js';
-import { placesIn, findPlace, findNames, contactsOf, forgetMorePlaces } from '../js/moreplaces.js';
+import { isMoreId, placesIn, findPlace, findNames, contactsOf, forgetMorePlaces } from '../js/moreplaces.js';
 import { suggest } from '../js/search.js';
 import { fetchDetails, placeLink, parseLinkParams } from '../js/places.js';
 import { setPlaceAnswer, slimPlace } from '../js/storage.js';
@@ -112,6 +112,10 @@ test('a link and a saved place find it again with its details', async () => {
   assert.deepEqual([d.info.phone, d.info.address, d.resolved.spot, d.resolved.osmType], ['+916121', 'Bhagwat Nagar, Patna, 800026', 2, null]);
   assert.equal((await findPlace(O(99), C)), null);
   assert.ok(!asked.some((u) => /overpass/.test(u)));
+});
+
+test('the ids of all states are known: one letter for the first fourteen, two for the others', () => {
+  assert.deepEqual(['gb7', 'gpb12', O(1), 'gabc1', 'n5', 'x'].map(isMoreId), [true, true, true, false, false, false]);
 });
 
 test('a saved map keeps them, without websites', async () => {

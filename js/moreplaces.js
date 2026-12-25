@@ -29,7 +29,7 @@ const OSM = { n: 'node', w: 'way', r: 'relation' };
 export function toElement([id, lat, lon, tags, spot, source]) {
   return OSM[id[0]] ? { type: OSM[id[0]], id: +id.slice(1), lat, lon, tags } : { type: null, id, lat, lon, tags, spot, src: source };
 }
-export const isMoreId = (id) => /^(o[0-9a-f]{32}|g[a-z]\d+)$/.test(id || '');
+export const isMoreId = (id) => /^(o[0-9a-f]{32}|g[a-z]{1,2}\d+)$/.test(id || '');
 
 /** The index, or null when there is none to be had (then it is asked for again after a few minutes). */
 async function loadIndex() {
