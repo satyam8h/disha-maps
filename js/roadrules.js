@@ -1,4 +1,4 @@
-// What the map tiles do not say about the roads of India: offline/roads.json, 0.2 MB for the whole country.
+// What the map tiles do not say about the roads of India: offline/roads.json, 0.4 MB for the whole country.
 // tools/offline/roads.mjs makes it. Closed roads, things in the middle of the road, roundabouts and
 // forbidden turns are put on a road network (js/roadnet.js) by their place; speeds are looked up by state.
 // Without this file a way can still be found, only not as good.
@@ -40,31 +40,39 @@ export function applyRules(net, data) {
   eachLine(data.closed, net.box, (kind, line) => under(line, (e) => { net.shut[e] |= kind; }));
   // Roundabouts are often not marked as one way in the tiles. They are driven the way they are drawn.
   eachLine(data.round, net.box, (kind, line) => under(line, (e, along) => { net.round[e] = 1; if (!(net.flags[e] & F.oneway)) net.turned[e] = along ? 1 : -1; }));
-  let r = new Packed(data.blocked), x = 0, y = 0;
+  const r = new Packed(data.blocked);
+  let x = 0, y = 0;
   while (r.more) {
     x += r.number(); y += r.number();
     const kind = r.byte();
     if (inside(x, y)) for (const e of net.within(x - 3, y - 3, x + 3, y + 3)) if (net.cls[e] <= DRIVABLE) { const s = net.spotOn(e, x, y); if (s.d < 2.4 && s.t > 0.001 && s.t < 0.999) net.bar[e] |= kind; }
   }
-  r = new Packed(data.turns); x = y = 0;
+  applyTurns(net, data);
+  return net;
+}
+
+/** Forbidden turns, for those who arrive on road number `least` or higher. */
+export function applyTurns(net, data, least = 0) {
+  if (data?.v !== 1 || !net.E) return;
+  const [x0, y0, x1, y1] = net.box, r = new Packed(data.turns);
+  let x = 0, y = 0;
   while (r.more) {
     x += r.number(); y += r.number();
     const kind = r.byte(), a = Array.from({ length: r.byte() }, () => r.byte()), b = Array.from({ length: r.byte() }, () => r.byte());
-    if (!inside(x, y)) continue;
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue;
     let v = -1, near = 3;
     for (const e of net.within(x - 3, y - 3, x + 3, y + 3)) for (const w of [net.from[e], net.to[e]]) { const d = Math.hypot(net.nx[w] - x, net.ny[w] - y); if (d < near) { near = d; v = w; } }
     if (v < 0) continue;
     const runs = [...net.out.subarray(net.first[v], net.first[v + 1])].filter((s) => net.cls[s >> 1] <= DRIVABLE);
     // (a road that lies right on the edge between two tiles is there twice)
     const which = (bearings) => bearings.flatMap((k) => { const best = runs.reduce((m, s) => Math.min(m, apart(net.leave[s], k)), 10); return best < 10 ? runs.filter((s) => apart(net.leave[s], k) === best) : []; });
-    const from = which(a), to = which(b);
+    const from = which(a).filter((s) => s >> 1 >= least), to = which(b);
     if (!to.length) continue;
     for (const s of from) { // (s leaves here; whoever arrives on that road takes it the other way: s ^ 1)
       const bad = (kind & 1 ? runs.filter((t) => !to.includes(t) && t !== s) : to.filter((t) => t !== s || kind & 64)).map((t) => [t, !!(kind & 2)]);
       net.ban.set(s ^ 1, [...(net.ban.get(s ^ 1) || []), ...bad]);
     }
   }
-  return net;
 }
 
 /** Usual speeds in km/h around a place, from the state of the nearest town: [country, suburb, town], see tools/offline/roads.mjs. */

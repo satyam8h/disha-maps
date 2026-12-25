@@ -365,7 +365,8 @@ function packed(g) {
  * shape[e + 1]. Taking a road in one direction is a "run": e * 2 along its points, e * 2 + 1 against them.
  */
 export class RoadNet {
-  constructor(g, named = []) {
+  /** @param known what is known already, instead of working it out from the lines with names: see joined() in js/mainroads.js */
+  constructor(g, named = [], known = null) {
     Object.assign(this, g);
     const E = (this.E = g.from.length), N = (this.N = g.nx.length);
     // the runs that leave each junction
@@ -385,6 +386,7 @@ export class RoadNet {
     this.turned = new Int8Array(E);  // one way after all: 1 along its points, -1 against them
     this.ban = new Map();            // run -> [[run that may not follow, allowed for two-wheelers], ...]
     this._bySquare();
+    if (known) { Object.assign(this, known); return; }
     this._density();
     this._names(named);
   }
@@ -412,20 +414,22 @@ export class RoadNet {
     return bearingOf(x - sx, y - sy);
   }
 
-  /** The roads by square of 512 units (about 270 m), for "which road is here?". */
+  /** The roads by square of 512 units (about 270 m; more for a whole country), for "which road is here?". */
   _bySquare() {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const [X, Y] of [[this.nx, this.ny], [this.px, this.py]]) for (let i = 0; i < X.length; i++) { if (X[i] < x0) x0 = X[i]; if (X[i] > x1) x1 = X[i]; if (Y[i] < y0) y0 = Y[i]; if (Y[i] > y1) y1 = Y[i]; }
     this.box = [x0, y0, x1, y1];
     if (!this.E) { this.sq = null; return; }
-    const cx0 = x0 >> 9, cy0 = y0 >> 9, W = (x1 >> 9) - cx0 + 1, H = (y1 >> 9) - cy0 + 1;
+    let z = 9;
+    while (((x1 - x0) >> z) * ((y1 - y0) >> z) > 3e6) z++;
+    const cx0 = x0 >> z, cy0 = y0 >> z, W = (x1 >> z) - cx0 + 1, H = (y1 >> z) - cy0 + 1;
     const head = new Int32Array(W * H).fill(-1), last = new Int32Array(W * H).fill(-1), next = new Ints(this.E * 2), road = new Ints(this.E * 2);
     for (let e = 0; e < this.E; e++) {
       const end = this.shape[e + 1];
       let x = this.nx[this.from[e]], y = this.ny[this.from[e]];
       for (let i = this.shape[e]; i <= end; i++) {
         const px = i < end ? this.px[i] : this.nx[this.to[e]], py = i < end ? this.py[i] : this.ny[this.to[e]];
-        for (let cx = Math.min(x, px) >> 9; cx <= Math.max(x, px) >> 9; cx++) for (let cy = Math.min(y, py) >> 9; cy <= Math.max(y, py) >> 9; cy++) {
+        for (let cx = Math.min(x, px) >> z; cx <= Math.max(x, px) >> z; cx++) for (let cy = Math.min(y, py) >> z; cy <= Math.max(y, py) >> z; cy++) {
           const c = (cy - cy0) * W + cx - cx0;
           if (last[c] === e) continue;
           last[c] = e; next.push(head[c]); road.push(e); head[c] = next.n - 1;
@@ -433,14 +437,14 @@ export class RoadNet {
         x = px; y = py;
       }
     }
-    this.sq = { cx0, cy0, W, H, head, next: next.done(), road: road.done() };
+    this.sq = { z, cx0, cy0, W, H, head, next: next.done(), road: road.done() };
   }
 
   /** The roads that come through the squares of a box. */
   within(x0, y0, x1, y1) {
     const q = this.sq, out = new Set();
     if (!q) return out;
-    for (let cy = Math.max(0, (Math.floor(y0) >> 9) - q.cy0); cy <= Math.min(q.H - 1, (Math.ceil(y1) >> 9) - q.cy0); cy++) for (let cx = Math.max(0, (Math.floor(x0) >> 9) - q.cx0); cx <= Math.min(q.W - 1, (Math.ceil(x1) >> 9) - q.cx0); cx++) for (let i = q.head[cy * q.W + cx]; i >= 0; i = q.next[i]) out.add(q.road[i]);
+    for (let cy = Math.max(0, (Math.floor(y0) >> q.z) - q.cy0); cy <= Math.min(q.H - 1, (Math.ceil(y1) >> q.z) - q.cy0); cy++) for (let cx = Math.max(0, (Math.floor(x0) >> q.z) - q.cx0); cx <= Math.min(q.W - 1, (Math.ceil(x1) >> q.z) - q.cx0); cx++) for (let i = q.head[cy * q.W + cx]; i >= 0; i = q.next[i]) out.add(q.road[i]);
     return out;
   }
 

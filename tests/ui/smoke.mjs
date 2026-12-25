@@ -1904,7 +1904,7 @@ try {
         await page.waitForFunction(() => window.__disha.offline.maps[0]?.store, null, { timeout: 30000 });
         await settle(page, 300);
         await noEnglish(page, 'a saved map');
-        await page.locator('#panel .omap .icon-btn').click();
+        await page.locator('#panel .omap[data-map] .icon-btn').click();
         await page.locator('#modal .choice').first().waitFor({ timeout: 3000 });
         await noEnglish(page, 'the menu of a saved map');
         await page.locator('#modal .btn').first().click();
@@ -2057,7 +2057,7 @@ try {
         await page.evaluate(() => window.__disha.router.open('offline'));
         await page.locator('#panel .item[data-city]').first().waitFor({ timeout: 5000 });
         await page.locator('#panel .item[data-city]').first().click();
-        await page.locator('#panel .omap .bar').waitFor({ timeout: 5000 });
+        await page.locator('#panel .omap[data-map] .bar').waitFor({ timeout: 5000 });
         await check('offline maps');
         await shot(page, '88-hindi-320-offline');
         await page.evaluate(() => window.__disha.router.open('frame'));
@@ -2078,7 +2078,7 @@ try {
     const maps = () => page.evaluate(() => window.__disha.offline.maps.map(({ line, ...m }) => m));
     const saved = (n = 1, ms = 30000) => page.waitForFunction((k) => window.__disha.offline.maps.filter((m) => m.store && !m.job).length >= k, n, { timeout: ms });
     const tilesAsked = () => state.requests.filter((r) => /openfreemap\.org\/planet\/.*pbf/.test(r)).length;
-    const row = (name) => page.locator('#panel .omap', { hasText: name });
+    const row = (name) => page.locator('#panel .omap[data-map]', { hasText: name });
     const choose = (label) => page.locator('#modal .choice', { hasText: label }).click();
     await step('the home screen leads to it, and with nothing saved it says what it is for', async () => {
       await page.evaluate(() => window.__disha.panel.setSnap('full'));
@@ -2103,9 +2103,9 @@ try {
     await step('one tap saves it: progress in the list, then it is there', async () => {
       state.tileDelay = 30;
       await page.locator('#panel .item[data-city="Jaipur"]').click();
-      await page.waitForFunction(() => /Saving: [1-9]\d?% of about 7 MB/.test(document.querySelector('.omap')?.innerText || ''), null, { timeout: 8000 });
+      await page.waitForFunction(() => /Saving: [1-9]\d?% of about 7 MB/.test(document.querySelector('.omap[data-map]')?.innerText || ''), null, { timeout: 8000 });
       assert.match(await page.locator('#panel .item[data-city="Jaipur"] .get').innerText(), /^\d+%$/);
-      const width = await page.evaluate(() => parseFloat(document.querySelector('.omap .bar i').style.width));
+      const width = await page.evaluate(() => parseFloat(document.querySelector('.omap[data-map] .bar i').style.width));
       assert.ok(width > 0 && width < 100, `${width}`);
       await page.evaluate(() => { document.getElementById('panel-scroll').scrollTop = 0; });
       await shot(page, '81-offline-saving');
@@ -2149,7 +2149,7 @@ try {
       await page.locator('#panel .item[data-city="Hosur"]').click();
       await page.waitForFunction(() => (window.__disha.offline.maps[0].job?.got || 0) > 5, null, { timeout: 8000 });
       await row('Hosur').locator('button[aria-label="Pause"]').click();
-      await page.waitForFunction(() => /Paused at \d+%/.test(document.querySelector('.omap').innerText), null, { timeout: 3000 });
+      await page.waitForFunction(() => /Paused at \d+%/.test(document.querySelector('.omap[data-map]').innerText), null, { timeout: 3000 });
       await settle(page, 400);
       const n = tilesAsked();
       await settle(page, 500);
@@ -2188,7 +2188,7 @@ try {
     await step('without internet: the list stays, saving more is put off, and it comes back by itself', async () => {
       await context.setOffline(true);
       await page.locator('#panel .notice', { hasText: 'Connect to save more maps' }).waitFor({ timeout: 5000 });
-      assert.equal(await page.locator('#panel .omap').count(), 2);
+      assert.equal(await page.locator('#panel .omap[data-map]').count(), 2);
       await shot(page, '84-offline-no-internet');
       await context.setOffline(false);
       await page.locator('#panel .item[data-city]').first().waitFor({ timeout: 8000 });
@@ -2199,7 +2199,7 @@ try {
       await page.waitForFunction(() => (window.__disha.offline.maps[0].job?.got || 0) > 8, null, { timeout: 8000 });
       state.tilesDown = true;
       await context.setOffline(true);
-      await page.waitForFunction(() => /no internet\. It goes on/.test(document.querySelector('.omap').innerText), null, { timeout: 40000 });
+      await page.waitForFunction(() => /no internet\. It goes on/.test(document.querySelector('.omap[data-map]').innerText), null, { timeout: 40000 });
       const { got } = (await maps())[0].job;
       state.tileDelay = 0;
       state.tilesDown = false;
@@ -2332,9 +2332,9 @@ try {
     await step('a map the phone has deleted is noticed when Disha opens, and can be saved again', async () => {
       await page.locator('#toasts .toast', { hasText: 'Your phone deleted Jaipur to free up space.' }).waitFor({ timeout: 6000 });
       await page.locator('#toasts .toast-action').click();
-      await page.locator('#panel .omap', { hasText: 'Your phone deleted this map' }).waitFor({ timeout: 3000 });
+      await page.locator('#panel .omap[data-map]', { hasText: 'Your phone deleted this map' }).waitFor({ timeout: 3000 });
       await shot(page, '87-offline-deleted');
-      await page.locator('#panel .omap .item').click();
+      await page.locator('#panel .omap[data-map] .item').click();
       await page.waitForFunction(() => window.__disha.offline.maps[0].store && !window.__disha.offline.maps[0].lost, null, { timeout: 30000 });
     });
     assert.deepEqual(errors, []);
@@ -2452,7 +2452,7 @@ try {
         assert.equal(await page.evaluate(() => window.__disha.dir.routes[0].via), 'Short Lane');
       }
       await go([0, -5], [300, 0]);
-      await page.locator('#panel .notice.err', { hasText: say('No internet. Disha can still find a route when the start and the destination are in a map saved on this phone.') }).waitFor({ timeout: 5000 });
+      await page.locator('#panel .notice.err', { hasText: say('No internet. Disha can still find a route when the start and the destination are in a map saved on this phone, or with India’s main roads from Offline maps.') }).waitFor({ timeout: 5000 });
       await shot(page, `95-route-outside-${lang.toLowerCase()}`);
     });
     if (!hindi) await step('leaving the route without internet: a new one from the phone, and a dotted line back where there is none', async () => {
@@ -2487,6 +2487,58 @@ try {
       await page.waitForFunction(() => window.__disha.dir.status === 'ready' && window.__disha.dir.routes[0].provider === 'valhalla', null, { timeout: 10000 });
     });
     await step(`${lang}: no errors`, async () => { assert.deepEqual(errors.filter((e) => !/HTTP 500|down/.test(e)), []); });
+    await context.close();
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · from city to city without internet');
+  for (const hindi of [false, true]) {
+    const state = newState(), C = fx.CENTER, lang = hindi ? 'Hindi' : 'English';
+    const say = (en) => (hindi ? HI[en] : en);
+    const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
+    await step(`${lang}: the main roads of India are saved from Offline maps`, async () => {
+      await page.evaluate(() => window.__disha.router.open('offline'));
+      const row = page.locator('#main-roads');
+      await row.waitFor({ timeout: 5000 });
+      assert.ok((await row.textContent()).includes(say('Main roads of India')));
+      await settle(page, 400);
+      await shot(page, `97-main-roads-${lang.toLowerCase()}`);
+      await row.locator('button.item').click();
+      await page.waitForFunction(() => window.__disha.mainFile.there && !window.__disha.mainFile.busy, null, { timeout: 30000 });
+      await row.locator('button.icon-btn').waitFor({ timeout: 3000 });
+      await page.waitForFunction(async () => !!(await caches.match(new URL('offline/roads.json', location.href).href)), null, { timeout: 5000 });
+      assert.match(await row.textContent(), /MB|एमबी/);
+    });
+    await step(`${lang}: without internet, the search knows the towns of India, and the phone finds the way there`, async () => {
+      await page.evaluate(({ lat, lon }) => window.__disha.phoneRoutes.warm([{ lat, lon }, { lat: 13.08, lon: 80.27 }]), C); // (loads the worker: there is no service worker here)
+      await page.evaluate(() => window.__disha.router.home());
+      await context.setOffline(true);
+      await page.waitForFunction(() => window.__disha.net.offline, null, { timeout: 5000 });
+      await page.click('#q'); await page.fill('#q', 'chennai');
+      await page.locator('#suggest .item', { hasText: hindi ? 'चेन्नई' : 'Chennai' }).first().waitFor({ timeout: 5000 });
+      await settle(page, 300);
+      await shot(page, `98-town-search-${lang.toLowerCase()}`);
+      await page.keyboard.press('Escape');
+      await page.evaluate(({ lat, lon }) => window.dishaOpenLink(`?route=${lat},${lon};13.0800,80.2700&names=Start|Chennai&mode=drive`), C);
+      await page.waitForFunction(() => window.__disha.dir?.status === 'ready', null, { timeout: 20000 });
+      const r = await page.evaluate(() => { const x = window.__disha.dir.routes[0]; return { by: x.provider, wide: x.wide, km: x.distance / 1000, h: x.duration / 3600 }; });
+      assert.ok(r.by === 'phone' && r.wide && r.km > 300 && r.km < 400 && r.h > 5 && r.h < 11, JSON.stringify(r));
+      assert.ok((await text(page, '#panel')).includes(say('No internet, so your phone found this route on India’s main roads.')));
+      await settle(page, 600);
+      await shot(page, `99-city-route-${lang.toLowerCase()}`);
+    });
+    if (!hindi) await step('on foot it is not used, and after deleting it the message says what to save', async () => {
+      await page.evaluate(({ lat, lon }) => window.dishaOpenLink(`?route=${lat},${lon};13.0800,80.2700&names=Start|Chennai&mode=walk`), C);
+      await page.locator('#panel .notice.err', { hasText: 'when the start and the destination are in a map saved on this phone.' }).waitFor({ timeout: 5000 });
+      await page.evaluate(() => window.__disha.router.open('offline'));
+      await page.locator('#main-roads button.icon-btn').click();
+      await page.locator('.choice', { hasText: 'Delete' }).click();
+      await page.locator('#modal .btn.danger', { hasText: 'Delete' }).click();
+      await page.waitForFunction(async () => !window.__disha.mainFile.there && !(await caches.has('roads-india')), null, { timeout: 5000 });
+      await page.evaluate(({ lat, lon }) => window.dishaOpenLink(`?route=${lat},${lon};13.0800,80.2700&names=Start|Chennai&mode=drive`), C);
+      await page.locator('#panel .notice.err', { hasText: 'India’s main roads from Offline maps' }).waitFor({ timeout: 5000 });
+    });
+    await step(`${lang}: no errors`, async () => { assert.deepEqual(errors, []); });
     await context.close();
   }
 

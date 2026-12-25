@@ -789,7 +789,7 @@ export default function directionsView(ctx, params) {
       if (originIsMe()) Object.assign(s.waypoints[0], { lat: NaN, lon: NaN }); // (from where they are now)
       plan({ fit: false });
     };
-    return notice('info', t('The route you saved on {date}.', { date }), ctx.net.offline && !onPhone.routes?.covers(s.waypoints.slice(originIsMe() ? 1 : 0)) ? [] : [h('button', { type: 'button', onClick: again }, t('Plan it again'))]);
+    return notice('info', t('The route you saved on {date}.', { date }), ctx.net.offline && !onPhone.routes?.covers(s.waypoints.slice(originIsMe() ? 1 : 0), s.mode) ? [] : [h('button', { type: 'button', onClick: again }, t('Plan it again'))]);
   }
 
   /** A saved trip to the same place, for when no route can be had. */
@@ -811,7 +811,7 @@ export default function directionsView(ctx, params) {
     if (s.status === 'loading') {
       bodyHost.append(h('div', { class: 'routes' }, h('div', { class: 'route', 'aria-busy': 'true' },
         h('div', { class: 'skel', style: { height: '24px', width: '45%', marginBottom: '10px' } }), h('div', { class: 'skel', style: { height: '13px', width: '65%' } }))));
-      if (onPhone.routes?.instead(s.waypoints)) bodyHost.append(h('div', { class: 'live-note', role: 'status' }, t('No internet. Finding the way on your phone…')));
+      if (onPhone.routes?.instead(s.waypoints, s.mode)) bodyHost.append(h('div', { class: 'live-note', role: 'status' }, t('No internet. Finding the way on your phone…')));
       return;
     }
     if (s.status === 'error') {
@@ -862,7 +862,13 @@ export default function directionsView(ctx, params) {
     }
     if (r.provider === 'phone') {
       const dropped = r.dropped || [];
-      const words = [ctx.net.offline ? t('No internet, so your phone found this route in your saved maps.') : t('The route service isn’t answering, so your phone found this route in your saved maps.'), t('It doesn’t include live traffic.')];
+      const words = r.wide
+        ? [ctx.net.offline ? t('No internet, so your phone found this route on India’s main roads.') : t('The route service isn’t answering, so your phone found this route on India’s main roads.'), t('It knows small roads only in your saved maps.')]
+        : [ctx.net.offline ? t('No internet, so your phone found this route in your saved maps.') : t('The route service isn’t answering, so your phone found this route in your saved maps.')];
+      const [before, after] = (r.gaps || []).map((m) => (m > 300 ? fmtDistance(m, ctx.settings().units) : ''));
+      if (before) words.push(t('It begins {far} from your start.', { far: before }));
+      if (after) words.push(t('It ends {far} from your destination.', { far: after }));
+      words.push(t('It doesn’t include live traffic.'));
       if (s.mode === 'walk' || s.mode === 'bike') words.push(t('Hills are not counted in the time.'));
       if (dropped.length) words.push(t('It can’t apply: {settings}.', { settings: settingNames(dropped) }));
       bodyHost.append(notice('info', words.join(' '), ctx.net.offline ? [] : [h('button', { type: 'button', onClick: () => plan({ fit: false }) }, t('Plan it again'))]));

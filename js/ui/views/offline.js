@@ -7,6 +7,7 @@ import { viewHead, iconBadge } from '../parts.js';
 import { Sizes, RULES, blockBox, boxTiles, countTiles } from '../../offline.js';
 import { getJSON } from '../../net.js';
 import { haversine } from '../../geo.js';
+import { MAIN_BYTES } from '../../mainfile.js';
 import { t, tn, language, formatLocale, placeName } from '../../i18n.js';
 
 const OLD_DAYS = 120; // after this long a map is worth renewing
@@ -61,7 +62,12 @@ function say(maps, m) {
 // the lists that come with the app (made by tools/offline)
 
 const files = {};
-const file = (name) => (files[name] ||= getJSON(`offline/${name}.json`, { timeout: 20000 }).catch((e) => { files[name] = null; throw e; }));
+const file = (name) => (files[name] ||= getJSON(`offline/${name}.json`, { timeout: 20000 }).catch(async (e) => {
+  const kept = await globalThis.caches?.match(new URL(`offline/${name}.json`, document.baseURI).href).catch(() => null); // (it comes with the main roads)
+  if (kept) return kept.json();
+  files[name] = null;
+  throw e;
+}));
 export const loadSizes = async () => (files.table ||= new Sizes(await file('sizes')));
 
 async function loadCities() {
@@ -79,6 +85,19 @@ export function findCities(cities, text) {
   if (!q) return [];
   const starts = cities.filter((c) => c.words.some((w) => w.startsWith(q)));
   return [...starts, ...(q.length > 2 ? cities.filter((c) => !starts.includes(c) && (c.words.some((w) => w.includes(q)) || (c.state && c.state.some((s) => plain(s).startsWith(q))))) : [])];
+}
+
+/** India's towns as places for the search box, for trips over the main roads. */
+export async function townPlaces(text, { lat, lon } = {}) {
+  const q = plain(text), found = findCities((await loadCities()).filter((c) => c.state), text), hindi = language() === 'hi';
+  return found.slice(0, 5).map((c) => {
+    const i = hindi && c.hi ? 1 : 0;
+    return {
+      id: `m:${c.lon.toFixed(5)},${c.lat.toFixed(5)}`, name: i ? c.hi : c.name, address: c.state[i] || c.state[0], lat: c.lat, lon: c.lon, kind: 'city', label: 'City',
+      osmType: null, osmId: null, extent: null, source: 'phone', exact: q.length > 2 && c.words.some((w) => w === q || (q.length > 3 && w.startsWith(q))),
+      ...(Number.isFinite(lat) ? { distance: haversine(lat, lon, c.lat, c.lon) } : null),
+    };
+  });
 }
 
 const far = (c, [lon, lat]) => haversine(lat, lon, c.lat, c.lon);
@@ -120,12 +139,12 @@ export const canSave = (ctx) => ctx.offline.able && 'serviceWorker' in navigator
 export default function offlineView(ctx) {
   const maps = ctx.offline;
   const el = h('div', { class: 'view' });
-  const mine = h('div'), more = h('div'), foot = h('div');
+  const mine = h('div'), india = h('div'), more = h('div'), foot = h('div');
   const painters = new Map(); // what to repaint as a download goes on: map id or city key -> function
   const unsubs = [];
   let drawn = null, query = '', cities = null, failed = false;
 
-  el.append(viewHead({ title: t('Offline maps'), onBack: () => ctx.router.back() }), mine, more, foot);
+  el.append(viewHead({ title: t('Offline maps'), onBack: () => ctx.router.back() }), mine, india, more, foot);
 
   function show(m) {
     if (m.kind === 'trip') { ctx.openTrip(m); return; }
@@ -191,6 +210,57 @@ export default function offlineView(ctx) {
         h('p', { class: 'fine' }, t('A phone that runs out of space may delete saved maps. About 2 GB free is enough to keep them safe.')));
     }
     ctx.map.setSavedMaps(maps.maps.filter((m) => m.store || m.job));
+  }
+
+  // ---- the main roads of India ----
+  const main = ctx.mainFile;
+  let drawnMain = null, bar = null, sub = null;
+
+  async function getMain() {
+    if (main.busy) return;
+    if (ctx.net.offline && !(await ctx.net.check())) { toast(t('No internet right now.')); return; }
+    await navigator.storage?.persist?.().catch(() => {});
+    if (await main.get() && !el.isConnected) toast(t('The main roads of India are saved. Directions from city to city now work without internet.'), { ms: 6000 });
+  }
+
+  async function mainMenu() {
+    const choice = (id, icon, title, words) => h('button', { type: 'button', class: 'choice', onClick: () => closeModal(id) }, ic(icon, { size: 20 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, title), h('div', { class: 's-sub' }, words)));
+    const mb = megabytes((main.saved?.bytes || MAIN_BYTES) / 1e6);
+    const picked = await openModal(h('div', null, h('div', { class: 'choices' }, choice('again', 'refresh', t('Update'), t('Gets the newest roads: about {mb}.', { mb })), choice('delete', 'trash', t('Delete'), t('Frees {mb} on this phone.', { mb }))),
+      h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn', onClick: () => closeModal(null) }, t('Cancel')))), { title: t('Main roads of India') });
+    if (picked === 'again') getMain();
+    if (picked === 'delete' && await confirmDialog({ title: t('Delete “{name}”?', { name: t('Main roads of India') }), body: t('Directions from city to city will no longer work without internet.'), confirmLabel: t('Delete'), danger: true })) await main.remove();
+  }
+
+  function mainWords() {
+    const n = Math.floor(100 * (main.share || 0));
+    if (main.busy) return main.there ? t('Updating: {n}%', { n }) : t('Saving: {n}% of about {mb}', { n, mb: megabytes(MAIN_BYTES / 1e6) });
+    if (main.why) return main.why === 'full' ? t('Your phone is almost full. Free up some space, then tap to try again.') : t('That didn’t work. Check your internet connection, then tap to try again.');
+    if (!main.there) return t('For directions from city to city without internet, by car or two-wheeler. One download of about {mb}.', { mb: megabytes(MAIN_BYTES / 1e6) });
+    let date = '';
+    try { date = new Date(main.saved.at).toLocaleDateString(formatLocale(), { day: 'numeric', month: 'short' }); } catch { date = ''; }
+    return [megabytes(main.saved.bytes / 1e6), date ? t('saved {date}', { date }) : '', Date.now() - main.saved.at > OLD_DAYS * 86400000 ? t('worth updating') : ''].filter(Boolean).join(' · ');
+  }
+
+  function drawMain() {
+    const now = canSave(ctx) ? `${main.there} ${main.busy} ${main.why}` : '';
+    if (now !== drawnMain) {
+      drawnMain = now;
+      if (!now) { india.replaceChildren(); return; }
+      const title = t('Main roads of India');
+      sub = h('div', { class: 'item-sub wrap' });
+      bar = main.busy ? h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': title }, h('i')) : null;
+      const idle = main.there && !main.why;
+      india.replaceChildren(h('div', { class: 'sec' }, h('div', { class: 'sec-title' }, h('span', null, t('From city to city'))), h('div', { class: 'list', style: { margin: '0 -16px' } }, h('div', { class: 'omap', id: 'main-roads' },
+        h('button', { type: 'button', class: 'item', onClick: () => { if (main.busy) return; if (main.there && !main.why) mainMenu(); else getMain(); } },
+          iconBadge('route'), h('span', { class: 'item-main' }, h('div', { class: 'item-title' }, title), sub, bar), main.busy || idle ? null : h('span', { class: 'item-end get' }, ic('download', { size: 20 }))),
+        main.busy ? button({ icon: 'close', cls: 'icon-btn plain', size: 20, title: t('Cancel'), onClick: () => main.cancel() }) : null,
+        idle && !main.busy ? button({ icon: 'more', cls: 'icon-btn plain', title: t('More for {name}', { name: title }), onClick: () => mainMenu() }) : null))));
+    }
+    if (!now) return;
+    const words = mainWords();
+    if (sub.textContent !== words) sub.textContent = words;
+    if (bar) { const n = Math.floor(100 * (main.share || 0)); bar.firstChild.style.width = `${n}%`; bar.setAttribute('aria-valuenow', String(n)); }
   }
 
   // ---- saving more ----
@@ -266,7 +336,9 @@ export default function offlineView(ctx) {
 
   unsubs.push(maps.on('change', frameThrottle(() => { if (el.isConnected) draw(); })));
   unsubs.push(ctx.net.on('change', () => { drawMore(); if (!ctx.net.offline && !cities) getCities(); }));
+  unsubs.push(main.on('change', frameThrottle(() => { if (el.isConnected) drawMain(); })));
   draw();
+  drawMain();
   drawMore();
   if (!ctx.net.offline) getCities();
 

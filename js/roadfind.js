@@ -26,7 +26,7 @@ export function weigh(net, { mode = 'drive', options = {}, speeds = null } = {})
   const sec = new Float32Array(E), cost = new Float32Array(E), dir = new Int8Array(E), motor = mode === 'drive' || mode === 'moto', shut = mode === 'drive' ? 1 : 2;
   let fast = 0;
   for (let e = 0; e < E; e++) {
-    const c = cls[e], f = flags[e], zone = table[den[e] <= 3 ? 0 : den[e] <= 8 ? 1 : 2];
+    const c = cls[e], f = flags[e], zone = (net.tables?.[net.area[e]] || table)[den[e] <= 3 ? 0 : den[e] <= 8 ? 1 : 2];
     let v = 0, k = 1, no = false;
     if (motor) {
       no = c > DRIVABLE || !!(net.shut[e] & shut) || (mode === 'moto' && c === MOTORWAY);
@@ -127,7 +127,8 @@ class Queue {
  * Roads that lead nowhere (see islands) only count with `any`.
  */
 export function spotsNear(net, w, { lat, lon, heading }, { strict = false, any = false } = {}) {
-  const hits = net.near(lon, lat, (e) => w.cost[e] < Infinity && (any || !w.island[e]));
+  // (where only the main roads are known, the next one may be far)
+  const hits = net.near(lon, lat, (e) => w.cost[e] < Infinity && (any || !w.island[e]), net.wide ? 25000 : undefined);
   if (!hits.length) return [];
   const aimed = Number.isFinite(heading), out = [], to = aimed ? (heading / 360) * 256 : 0;
   for (const h of hits.slice(0, 40)) {
@@ -137,7 +138,7 @@ export function spotsNear(net, w, { lat, lon, heading }, { strict = false, any =
       if (!open(w, s)) continue;
       let off = h.d;
       if (aimed) { const d = Math.abs(((h.bearing + back * 128 - to + 128 + 512) % 256) - 128); if (d > 34) { if (strict) continue; off += 400; } } // (34 steps are 48 degrees)
-      out.push({ s, t: back ? 1 - h.t : h.t, x: h.x, y: h.y, off });
+      out.push({ s, t: back ? 1 - h.t : h.t, x: h.x, y: h.y, off, d: h.d });
     }
   }
   return out.sort((a, b) => a.off - b.off).slice(0, 12);
@@ -156,7 +157,7 @@ export function findWay(net, w, starts, goals, { avoid = null, prune = true } = 
   const ends = new Map(goals.map((g) => [g.s, g])), goalRoads = new Set(goals.map((g) => g.s >> 1));
   const gx = goals[0].x, gy = goals[0].y, ax = starts[0].x, ay = starts[0].y, m = metresAt(ay), least = m / w.fast;
   const wideGoal = Math.max(...goals.map((g) => Math.hypot(g.x - gx, g.y - gy))), left = (v) => Math.max(0, Math.hypot(nx[v] - gx, ny[v] - gy) - wideGoal) * least;
-  // On a longer trip, small roads only matter near its two ends.
+  // On a longer trip, small roads only matter near its two ends. (Among the main roads of India are only the small ones that do.)
   const pruned = prune && motor && Math.hypot(ax - gx, ay - gy) * m > 14000, near = (6000 / m) ** 2, mid = (25000 / m) ** 2;
   let best = Infinity, end = -1;
   const arrive = (i, d) => { if (d < best) { best = d; end = i; } };
@@ -174,7 +175,7 @@ export function findWay(net, w, starts, goals, { avoid = null, prune = true } = 
     if (q.key > d + left(v) + 0.01 + d * 1e-5) continue; // (it was reached in a better way since)
     const came = (net.leave[s ^ 1] + 128) & 255, bans = motor ? ban.get(s) : null;
     let smallest = DRIVABLE + 9;
-    if (pruned && cls[e] <= TERTIARY) { const r = Math.min((nx[v] - ax) ** 2 + (ny[v] - ay) ** 2, (nx[v] - gx) ** 2 + (ny[v] - gy) ** 2); if (r > near) smallest = r > mid ? TERTIARY - 1 : TERTIARY; }
+    if (pruned && cls[e] <= TERTIARY) { const r = Math.min((nx[v] - ax) ** 2 + (ny[v] - ay) ** 2, (nx[v] - gx) ** 2 + (ny[v] - gy) ** 2); if (r > near) smallest = r > mid && !net.wide ? TERTIARY - 1 : TERTIARY; }
     for (let j = first[v]; j < first[v + 1]; j++) {
       const t = out[j], f = t >> 1, c = cost[f];
       if (!(c < Infinity) || cls[f] > smallest || (w.dir[f] !== 0 && (w.dir[f] === 1) === !!(t & 1)) || avoid?.has(f)) continue;
