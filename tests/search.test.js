@@ -181,7 +181,7 @@ test('fuel stations, charging points and peaks', () => {
 });
 
 test('Wikimedia Commons image links', () => {
-  assert.equal(commonsImage('File:Taj Mahal in March 2004.jpg'), 'https://commons.wikimedia.org/wiki/Special:FilePath/Taj_Mahal_in_March_2004.jpg?width=640');
+  assert.equal(commonsImage('File:Taj Mahal in March 2004.jpg'), 'https://commons.wikimedia.org/wiki/Special:FilePath/Taj_Mahal_in_March_2004.jpg?width=500');
   assert.equal(commonsImage('https://example.com/pic.jpg'), '');
   assert.equal(commonsImage('Category:Taj Mahal'), '');
 });

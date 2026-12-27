@@ -133,6 +133,8 @@ export function describeTags(tags = {}, { now = new Date() } = {}) {
     description: tags['description:en'] || tags.description || '',
     wikipedia: tags.wikipedia || '', wikidata: tags.wikidata || '',
     commons: tags.wikimedia_commons || tags.image || '',
+    photo: photoOf(tags.photo),
+    hoursBy: tags['hours:by'] || '',
   };
 }
 
@@ -181,11 +183,18 @@ export async function fetchWikipedia({ wikipedia, wikidata }, { signal } = {}) {
 }
 
 /** A Wikimedia Commons file named in a tag, as a ready-to-use thumbnail URL. */
-export function commonsImage(value, width = 640) {
+export function commonsImage(value, width = 500) { // (Wikimedia keeps some sizes ready, 500 and 960 among them; others it makes slowly)
   const m = String(value || '').match(/(?:^|\/)(?:File|Image):(.+)$/i) || String(value || '').match(/commons\.wikimedia\.org\/wiki\/Special:FilePath\/(.+)$/i);
   if (!m) return '';
   const file = decodeURIComponent(m[1]).replace(/ /g, '_');
   return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=${width}`;
+}
+const commonsPage = (value) => { const m = String(value || '').match(/(?:File|Image|Special:FilePath)[:/](.+)$/i); return m ? `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(decodeURIComponent(m[1]).replace(/ /g, '_'))}` : ''; };
+
+/** The photo that our own files have for a place (states/photos.csv.gz of disha-live-data): "file|author|licence". */
+export function photoOf(value) {
+  const [file, author = '', licence = ''] = String(value || '').split('|');
+  return file ? { image: commonsImage(`File:${file}`), large: commonsImage(`File:${file}`, 960), page: commonsPage(`File:${file}`), author, licence } : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -233,19 +242,24 @@ export async function fetchDetails(place, { signal } = {}) {
         if (tags) error = false;
       }
       // a phone number or a website that OpenStreetMap lacks
-      if (resolved) resolved.tags = tags = { ...await contactsOf(resolved, { signal }), ...tags };
+      if (resolved) {
+        const { 'hours:by': by, ...fix } = await contactsOf(resolved, { signal });
+        resolved.tags = tags = { ...fix, ...(by && !tags.opening_hours ? { 'hours:by': by } : {}), ...tags };
+      } else if (error && place.osmId) { // OpenStreetMap's server does not answer: what we have ourselves is better than nothing
+        const ours = await contactsOf({ id: `${place.osmType[0]}${place.osmId}`, lat: place.lat, lon: place.lon }, { signal });
+        if (Object.keys(ours).length) tags = ours;
+      }
     }
   }
 
   const info = tags ? describeTags(tags) : null;
+  if (info && error && place.label) info.label = place.label; // our own few details do not say what kind of place it is
   let wiki = null;
   if (info && (info.wikipedia || info.wikidata)) wiki = await fetchWikipedia(info, { signal });
-  if (info && !wiki) {
-    const img = commonsImage(info.commons);
-    if (img) wiki = { title: '', extract: '', description: '', image: img, url: '', lang: 'en', commonsOnly: true };
-  }
+  // Ours comes first: it is known who took it. Then Wikipedia's, then a file that a tag names.
+  const photo = info?.photo || (wiki?.image ? { image: wiki.image, page: wiki.url, wikipedia: true } : null) || (commonsImage(info?.commons) ? { image: commonsImage(info.commons), large: commonsImage(info.commons, 960), page: commonsPage(info.commons), author: '', licence: '' } : null);
 
-  const result = { tags: tags || null, info, wiki, resolved, error };
+  const result = { tags: tags || null, info, wiki, photo, resolved, error };
   if (!error) detailCache.set(key, result);
   return result;
 }

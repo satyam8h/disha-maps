@@ -317,7 +317,7 @@ button.kv:hover { background: var(--surface-2); }
 
 .hero { position: relative; margin: 0 16px 12px; border-radius: var(--radius); overflow: hidden; background: var(--surface-2); aspect-ratio: 16 / 9; max-height: 230px; }
 .hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.hero .credit { position: absolute; right: 8px; bottom: 8px; font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.5); padding: 2px 8px; border-radius: 10px; }
+.hero .credit { position: absolute; right: 8px; bottom: 8px; max-width: calc(100% - 16px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-decoration: none; font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.5); padding: 2px 8px; border-radius: 10px; }
 .about { padding: 0 16px 10px; color: var(--text); font-size: 14.5px; line-height: 1.5; }
 .about .src { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
 

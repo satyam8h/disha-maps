@@ -4,7 +4,8 @@
 //
 // Supported: "24/7", weekday lists and ranges (Mo-Fr, Sa,Su, Fr-Mo), several time ranges
 // per day, overnight spans (18:00-02:00), "off"/"closed", "open", rules separated by ";"
-// (later rules override earlier ones for the days they name). "PH"/"SH" rules are ignored.
+// (later rules override earlier ones for the days they name), the first to fifth or last such day
+// of a month (Sa[2,4] off: banks in India). "PH"/"SH" rules are ignored.
 // Not supported: months, week numbers, dates, sunrise/sunset, conditions.
 
 import { dayLabel, fmtClock } from './format.js';
@@ -15,6 +16,8 @@ const SEL_TOKEN = '(?:mo|tu|we|th|fr|sa|su|ph|sh)(?:\\s*-\\s*(?:mo|tu|we|th|fr|s
 const SELECTOR_RE = new RegExp(`^(${SEL_TOKEN}(?:\\s*,\\s*${SEL_TOKEN})*)\\s*(.*)$`, 'i');
 const TIME_RANGE_RE = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/;
 const TIME_OPEN_END_RE = /^(\d{1,2}):(\d{2})\s*\+$/;
+
+const NTH_RE = /^(mo|tu|we|th|fr|sa|su)\s*\[\s*(-?[1-5](?:\s*[,-]\s*-?[1-5])*)\s*\]\s*(.*)$/i;
 
 const emptyDays = () => Array.from({ length: 7 }, () => []);
 
@@ -53,7 +56,7 @@ function parseTimes(text) {
 
 export function parseOpeningHours(input) {
   const raw = String(input ?? '').trim();
-  const res = { raw, ok: false, is247: false, days: emptyDays() };
+  const res = { raw, ok: false, is247: false, days: emptyDays(), nth: [] };
   if (!raw) return res;
   const s = raw.replace(/[–—−]/g, '-').replace(/\s+/g, ' ').replace(/\|\|/g, ';').replace(/;\s*$/, '').trim();
   if (/^24\/7$/i.test(s)) {
@@ -68,9 +71,13 @@ export function parseOpeningHours(input) {
     const rule = part.replace(/"[^"]*"/g, '').trim();
     if (!rule) continue;
     let days = [0, 1, 2, 3, 4, 5, 6];
-    let rest = rule;
-    const m = rule.match(SELECTOR_RE);
-    if (m) {
+    let rest = rule, nth = null;
+    const one = rule.match(NTH_RE), m = one ? null : rule.match(SELECTOR_RE);
+    if (one) {
+      nth = whichOnes(one[2]);
+      days = [DAYS.indexOf(one[1].toLowerCase())];
+      rest = one[3].trim();
+    } else if (m) {
       const sel = expandDays(m[1]);
       rest = m[2].trim();
       if (!sel.days.length) { sawRule = true; continue; } // PH-only rule: ignore
@@ -83,11 +90,29 @@ export function parseOpeningHours(input) {
       intervals = parseTimes(rest);
       if (!intervals) return { ...res, ok: false };
     }
-    for (const d of days) res.days[d] = intervals.map((x) => x.slice());
+    if (nth) res.nth.push({ day: days[0], nth, spans: intervals });
+    else for (const d of days) { res.days[d] = intervals.map((x) => x.slice()); res.nth = res.nth.filter((n) => n.day !== d); }
     sawRule = true;
   }
   res.ok = sawRule;
   return res;
+}
+
+/** "1,3-5,-1" -> the numbers. */
+function whichOnes(list) {
+  const out = new Set();
+  for (const part of list.split(',')) {
+    const m = part.trim().match(/^(-?\d)(?:\s*-\s*(\d))?$/);
+    if (m) for (let i = +m[1]; i <= +(m[2] ?? m[1]); i++) out.add(i);
+  }
+  return out;
+}
+
+/** The hours of one date. The second Saturday of a month can have others than the third. */
+function spansOn(parsed, date) {
+  const d = (date.getDay() + 6) % 7, n = Math.ceil(date.getDate() / 7);
+  const left = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate() - date.getDate(), fromEnd = -(Math.floor(left / 7) + 1);
+  return [...(parsed.nth || [])].reverse().find((r) => r.day === d && (r.nth.has(n) || r.nth.has(fromEnd)))?.spans ?? parsed.days[d];
 }
 
 function merge(spans) {
@@ -109,12 +134,10 @@ export function openStatus(parsed, now = new Date(), locale = formatLocale()) {
   if (!parsed || !parsed.ok) return { state: 'unknown', text: '', soon: false, changeAt: null };
   if (parsed.is247) return { state: 'open', text: t('Open 24 hours'), soon: false, changeAt: null };
 
-  const dayIdx = (now.getDay() + 6) % 7;
   const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
   const spans = [];
   for (let off = -1; off <= 7; off++) {
-    const di = (((dayIdx + off) % 7) + 7) % 7;
-    for (const [s, e] of parsed.days[di]) spans.push([off * 1440 + s, off * 1440 + e]);
+    for (const [s, e] of spansOn(parsed, new Date(now.getFullYear(), now.getMonth(), now.getDate() + off))) spans.push([off * 1440 + s, off * 1440 + e]);
   }
   const merged = merge(spans);
   const at = (min) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, Math.round(min), 0, 0);
@@ -155,11 +178,18 @@ export function weeklyTable(parsed, now = new Date(), locale = formatLocale()) {
     let text;
     if (parsed.is247) text = t('Open 24 hours');
     else {
-      const spans = merge(parsed.days[i]);
+      const spans = merge(spansOn(parsed, new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((i - todayIdx + 7) % 7)))); // (of the coming one)
       if (!spans.length) text = t('Closed');
       else if (spans.length === 1 && spans[0][0] === 0 && spans[0][1] >= 1440) text = t('Open 24 hours');
       else text = spans.map(([s, e]) => `${clock(s)} – ${clock(e)}`).join(', ');
     }
     return { day, text, today: i === todayIdx };
   });
+}
+
+/** "Sa[2,4] off" in words, or "" when every week is alike. */
+export function weeksNote(parsed) {
+  if (!parsed?.ok || !parsed.nth?.length) return '';
+  const [r] = parsed.nth;
+  return parsed.nth.length === 1 && r.day === 5 && !r.spans.length && [...r.nth].join() === '2,4' ? t('Closed on the 2nd and 4th Saturday of the month') : t('Not the same every week. This is the coming week.');
 }

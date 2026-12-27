@@ -5,7 +5,7 @@ import { h, ic, toast, copyText, shareLink } from '../dom.js';
 import { fetchDetails, placeLink } from '../../places.js';
 import { reverseGeocode } from '../../search.js';
 import { fetchIsochrone, MODES } from '../../routing.js';
-import { openStatus, weeklyTable } from '../../openinghours.js';
+import { openStatus, weeklyTable, weeksNote } from '../../openinghours.js';
 import { kindInfo } from '../../kinds.js';
 import { encodeOLC } from '../../olc.js';
 import { digipinFor, formatDigipin } from '../../digipin.js';
@@ -27,6 +27,9 @@ import { areaAt, areaOf, areaBox, isAreaKind, mayBeArea } from '../../areas.js';
 const REACH_MINUTES = { drive: [10, 20, 30], moto: [10, 20, 30], bike: [10, 20, 30], walk: [5, 10, 15] };
 const REACH_DOTS = ['#12b886', '#fab005', '#fd7e14', '#e03131'];
 const PLACE_GROUPS = new Set(['place']);
+
+/** On a slow or costly line the smaller photo does. */
+const slowLine = () => { const line = globalThis.navigator?.connection; return !!(line?.saveData || /2g|3g/.test(line?.effectiveType || '')); };
 
 export default function placeView(ctx, params) {
   let place = asSaid({ ...params.place });
@@ -195,10 +198,11 @@ export default function placeView(ctx, params) {
     const table = h('table', { class: 'hours-table', hidden: true });
     for (const r of weeklyTable(parsed, now)) table.append(h('tr', { class: r.today ? 'today' : '' }, h('td', null, r.day), h('td', null, r.text)));
     const chev = ic('chev-down', { size: 18 });
+    const note = [weeksNote(parsed), info.hoursBy ? t('As listed by {name}', { name: info.hoursBy }) : ''].filter(Boolean).join(' · ');
     const row = h('button', { type: 'button', class: 'kv', onClick: () => {
       table.hidden = !table.hidden;
       chev.style.transform = table.hidden ? '' : 'rotate(180deg)';
-    } }, ic('clock', { size: 22 }), h('div', { class: 'kv-main' }, statusEl(st) || t('Opening hours'), table), h('span', { class: 'end' }, chev));
+    } }, ic('clock', { size: 22 }), h('div', { class: 'kv-main' }, statusEl(st) || t('Opening hours'), note ? h('div', { class: 'kv-sub' }, note) : null, table), h('span', { class: 'end' }, chev));
     return row;
   }
 
@@ -263,10 +267,12 @@ export default function placeView(ctx, params) {
     lastInfo = info;
     const wiki = d?.wiki;
 
-    if (wiki && wiki.image) {
+    const photo = d?.photo;
+    if (photo) { // whoever took it is named, with the licence and the way to the original: that is what their licences ask for
+      const by = photo.wikipedia ? t('Wikipedia') : [photo.author || t('Wikimedia Commons'), photo.licence].filter(Boolean).join(' · ');
       body.append(h('div', { class: 'hero' },
-        h('img', { src: wiki.image, alt: place.name || '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (e) => e.target.closest('.hero').remove() }),
-        wiki.commonsOnly ? null : h('span', { class: 'credit' }, t('Wikipedia'))));
+        h('img', { src: photo.image, ...(photo.large ? { srcset: `${photo.image} 500w, ${photo.large} 960w`, sizes: slowLine() ? '240px' : '400px' } : {}), alt: place.name || '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (e) => e.target.closest('.hero').remove() }),
+        h(photo.page ? 'a' : 'span', { class: 'credit', ...(photo.page ? { href: photo.page, target: '_blank', rel: 'noopener noreferrer', 'aria-label': t('Photo: {name}', { name: by }) } : {}) }, by)));
     }
     if (wiki && wiki.extract) {
       const about = h('div', { class: 'about' }, wiki.extract.length > 360 ? `${wiki.extract.slice(0, 340).replace(/\s+\S*$/, '')}…` : wiki.extract);

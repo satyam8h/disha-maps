@@ -2660,6 +2660,59 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · opening hours and photos from other open lists');
+  for (const hindi of [false, true]) {
+    const state = newState(), say = (en) => (hindi ? HI[en] : en), key = '0_128_51', { lat, lon } = fx.CENTER, lang = hindi ? 'Hindi' : 'English';
+    const photo = (f, who = 'Asha Rao') => `${f}|${who}|CC BY-SA 4.0`, by = { 'hours:by': 'ICICI Bank', opening_hours: 'Mo-Sa 09:30-15:00; Sa[2,4] off' };
+    const bank = [`o${'5'.padStart(32, '0')}`, lat + 0.001, lon, { name: 'ICICI Bank', amenity: 'bank', ...by, photo: photo('Bank "A" & B.jpg') }, 0, 'o'];
+    const cover = { west: 60, south: 5, step: 0.1, cols: 400, rows: 350, bits: Buffer.alloc(17500, 255).toString('base64') };
+    const m = { n1006: { photo: photo('Bengaluru station.jpg', 'रवि') }, n1001: by, w1002: { photo: photo('Cubbon Park.jpg') }, n1008: { photo: photo('Gone.jpg') }, n1007: { 'hours:by': 'SBI', opening_hours: 'Mo-Sa 10:00-16:00', photo: photo('ATM.jpg') } };
+    state.morePlaces = (p) => ({ 'index.json': { v: 2, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { banks: key, all: key } }, [`banks/${key}.json`]: { p: [bank], m: {} }, [`all/${key}.json`]: { p: [bank], m } })[p];
+    state.ownPlaces = (p) => (p === 'index.json' ? { v: 1, grid: { base: 2, levels: 6 }, cover, leaves: {} } : null);
+    const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
+    const credit = () => page.evaluate(() => { const a = document.querySelector('.hero .credit'); return a && [a.textContent, a.href || '', a.target, document.querySelector('.hero img').getAttribute('src')]; });
+    const go = async (name) => { const x = fx.PLACES.find((q) => q.name.startsWith(name)); await page.evaluate((v) => window.__disha.openPlace(v), { osmType: x.type, osmId: x.id, name: x.name, lat: x.lat, lon: x.lon, key: x.key, value: x.value, ...(x.value === 'atm' ? { kind: 'atm', label: 'ATM' } : {}) }); await page.locator('#panel-scroll', { hasText: x.name }).waitFor({ timeout: 5000 }); };
+    await step(`${lang}: a bank shows its hours, whose list they are from, and the closed Saturdays`, async () => {
+      await page.evaluate(() => import('/js/kinds.js').then((k) => window.__disha.openCategory(k.categoryById('banks'))));
+      await page.locator('#panel .item', { hasText: 'ICICI Bank' }).click();
+      await page.locator('.hero .credit').waitFor({ timeout: 5000 });
+      const row = page.locator('button.kv', { has: page.locator('.kv-sub') }).first(); await row.click();
+      const said = await row.textContent();
+      for (const w of [say('Closed on the 2nd and 4th Saturday of the month'), say('As listed by {name}').replace('{name}', 'ICICI Bank')]) assert.ok(said.includes(w), `${w} is not in ${said}`);
+      await shot(page, `hours-card${hindi ? '-hi' : ''}`);
+    });
+    await step(`${lang}: the photo names who took it and the licence, and leads to the original`, async () => {
+      const [words, link, target, src] = await credit();
+      assert.equal(words, 'Asha Rao · CC BY-SA 4.0'); assert.equal(target, '_blank');
+      assert.equal(link, 'https://commons.wikimedia.org/wiki/File:Bank_%22A%22_%26_B.jpg');
+      assert.equal(src, 'https://commons.wikimedia.org/wiki/Special:FilePath/Bank_%22A%22_%26_B.jpg?width=500');
+    });
+    await step(`${lang}: a place of OpenStreetMap gets a photo too; its own hours stay its own`, async () => {
+      await go('Bengaluru City Junction'); await page.locator('.hero .credit').waitFor({ timeout: 5000 });
+      assert.equal((await credit())[0], 'रवि · CC BY-SA 4.0');
+      await go('Cubbon Park'); await page.locator('.hero .credit', { hasText: 'Asha Rao' }).waitFor({ timeout: 5000 }); // rather than Wikipedia's, whose author we do not know
+      await go('Third Wave Coffee'); await settle(page, 700);
+      assert.ok(!(await text(page, '#panel-scroll')).includes('ICICI')); assert.equal(await page.locator('.hero').count(), 0);
+    });
+    await step(`${lang}: Wikipedia's photo leads to its article; a photo that does not load leaves no gap`, async () => {
+      await go('Lalbagh'); await page.locator('.hero .credit').waitFor({ timeout: 5000 });
+      assert.match((await credit())[1], /en\.wikipedia\.org\/wiki\//);
+      await page.context().route(/Special:FilePath|Special%3AFilePath/, (r) => r.abort());
+      const asked = page.waitForRequest(/Gone\.jpg/); await go('Truffles'); await asked; await settle(page, 700);
+      assert.equal(await page.locator('.hero').count(), 0);
+    });
+    await step(`${lang}: they are there even when the server of OpenStreetMap does not answer, and the card says that it did not`, async () => {
+      await page.context().unroute(/Special:FilePath|Special%3AFilePath/); state.fail.overpass = 99;
+      await go('State Bank ATM'); await page.locator('.hero .credit', { hasText: 'Asha Rao' }).waitFor({ timeout: 8000 });
+      assert.ok((await text(page, '#panel-scroll')).includes(say('As listed by {name}').replace('{name}', 'SBI')));
+      assert.ok((await text(page, '#panel-scroll')).includes(say("Couldn't load more details."))); assert.match(await page.locator('#panel .view-sub').first().textContent(), new RegExp(`^${say('ATM')}`));
+      await shot(page, `hours-down${hindi ? '-hi' : ''}`);
+    });
+    assert.deepEqual(errors.filter((e) => !/Failed to load|ERR_FAILED/.test(e)), []);
+    await context.close();
+  }
+
+  // ============================================================================================
   console.log('\nPhone · what people say about places');
   {
     const state = newState();

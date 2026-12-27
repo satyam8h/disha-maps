@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseOpeningHours, openStatus, weeklyTable } from '../js/openinghours.js';
+import { parseOpeningHours, openStatus, weeklyTable, weeksNote } from '../js/openinghours.js';
 
 const norm = (s) => s.replace(/\s/g, ' ');
 const d = (day, h, m = 0) => new Date(2026, 11, day, h, m); // 9 Dec 2026 is a Wednesday
@@ -71,4 +71,23 @@ test('weekly table', () => {
   assert.equal(norm(rows[0].text), '9:00 AM – 5:00 PM');
   assert.equal(rows[2].today, true);
   assert.equal(rows[6].text, 'Closed');
+});
+
+test('the second and fourth Saturday: banks in India', () => {
+  const p = parseOpeningHours('Mo-Sa 09:30-15:00; Sa[2,4] off'), at = (d, h = 11) => openStatus(p, new Date(2026, 11, d, h), 'en-IN').state;
+  assert.ok(p.ok);
+  assert.deepEqual([5, 12, 19, 26].map((d) => at(d)), ['open', 'closed', 'open', 'closed']);
+  assert.match(openStatus(p, new Date(2026, 11, 25, 20), 'en-IN').text, /Mon/); // Friday evening: not "tomorrow"
+  assert.equal(weeklyTable(p, new Date(2026, 11, 9, 11), 'en-IN')[5].text, 'Closed');
+  assert.notEqual(weeklyTable(p, new Date(2026, 11, 14, 11), 'en-IN')[5].text, 'Closed');
+  assert.match(weeksNote(p), /2nd and 4th Saturday/);
+  assert.equal(weeksNote(parseOpeningHours('Mo-Sa 09:30-15:00')), '');
+});
+
+test('the first, third and last of a month', () => {
+  const p = parseOpeningHours('Mo-Fr 10:00-16:00; Sa[1,3-5] 10:00-14:00; Su[-1] 10:00-12:00');
+  const at = (d) => openStatus(p, new Date(2026, 11, d, 11), 'en-IN').state;
+  assert.deepEqual([5, 12, 19, 26, 20, 27].map(at), ['open', 'closed', 'open', 'open', 'closed', 'open']);
+  assert.match(weeksNote(p), /Not the same/);
+  assert.equal(parseOpeningHours('Mo-Sa 09:00-15:00; Sa[2,4] sunrise-12:00').ok, false);
 });
