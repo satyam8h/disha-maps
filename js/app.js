@@ -40,6 +40,7 @@ import { getSettings, setSetting, on, addRecent, getLastView, setLastView, getJS
 import { parkingPlace } from './parking.js';
 import { initWeather } from './ui/weather.js';
 import { showMorePlaces } from './ui/morelayer.js';
+import { startAnswers } from './answers.js';
 import { startPlan, locationPermission } from './startview.js';
 import { debounce, isAbort } from './net.js';
 import { t, placeName } from './i18n.js';
@@ -691,6 +692,7 @@ export async function initApp() {
 
   initWeather(ctx);
   showMorePlaces(ctx);
+  startAnswers();
 
   // ---- go ----
   ctx.router.start('explore');

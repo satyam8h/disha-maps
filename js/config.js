@@ -97,6 +97,10 @@ export const CONFIG = {
   // does without.
   places: { data: 'https://satyam8h.github.io/disha-live-data/places/v1/', more: 'https://satyam8h.github.io/disha-live-data/places/more/v2/', area: [68, 6, 97.5, 37.5] },
 
+  // "Is this place here?" (js/answers.js). `send`: the server that collects the answers, tools/answers/worker.js.
+  // `all`: what enough people agree on, a small file that is made from them every 3 hours.
+  answers: { send: 'https://disha-answers.sellerscalpel.workers.dev/answer', all: 'https://satyam8h.github.io/disha-live-data/answers.json' },
+
   // Railway crossings, tolls and speed breakers on the way (js/roadalerts.js), from the same weekly build.
   // (a list: the first address that answers is used)
   alerts: { data: ['https://satyam8h.github.io/disha-live-data/places/v1/alerts/'] },

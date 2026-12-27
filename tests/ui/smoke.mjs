@@ -2621,18 +2621,24 @@ try {
       await page.locator('#panel .item', { hasText: 'Litera Valley School' }).click();
       await page.locator('.askhere').waitFor({ timeout: 5000 });
       const card = await text(page, '#panel-scroll');
-      for (const w of [say('Approximate location'), say('Is this place here?'), say('Your answer stays on this phone.'), '+919999900000', 'Overture Maps Foundation']) assert.ok(card.includes(w), `missing ${w}`);
+      for (const w of [say('Approximate location'), say('Is this place here?'), say('Your answer helps others. Your name and location are not sent.'), '+919999900000', 'Overture Maps Foundation']) assert.ok(card.includes(w), `missing ${w}`);
       assert.ok(!card.includes('OpenStreetMap'));
       await shot(page, `more-card${hindi ? '-hi' : ''}`);
       const before = state.requests.length;
       await page.locator('.askhere button', { hasText: say('Yes') }).click();
       await page.locator('.askhere', { hasText: say('You said it is here') }).waitFor({ timeout: 2000 });
       await settle(page, 400);
-      assert.deepEqual(state.requests.slice(before), []); // it is told to nobody
+      assert.equal(await page.locator('#sure').count(), 0); // for this person the spot is sure now
       await page.locator('.askhere button', { hasText: say('Change') }).click();
+      await page.locator('#sure', { hasText: say('Approximate location') }).waitFor({ timeout: 2000 });
+      await settle(page, 400);
+      assert.deepEqual(state.requests.slice(before), []); // taken back at once: nobody is told
     });
     await step(`${lang}: "No" hides it in the list, on the map and in the search, and Undo brings it back`, async () => {
       await page.locator('.askhere button', { hasText: say('No') }).click();
+      await page.locator('.askhere', { hasText: say('What is wrong?') }).waitFor({ timeout: 2000 });
+      await shot(page, `more-wrong${hindi ? '-hi' : ''}`);
+      await page.locator('.askhere button', { hasText: say('Closed or not there') }).click();
       await page.waitForFunction(() => window.__disha.router.viewName === 'results' && window.__disha.map.data['d-more']?.features.length === 1, null, { timeout: 4000 });
       assert.equal(await page.locator('#panel .item', { hasText: 'Litera' }).count(), 0);
       await page.locator('.toast button', { hasText: say('Undo') }).click();
@@ -2650,6 +2656,75 @@ try {
       assert.ok((await text(page, '#panel-scroll')).includes(say('Approximate location')));
     });
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // ============================================================================================
+  console.log('\nPhone · what people say about places');
+  {
+    const state = newState();
+    const id = (n) => `o${String(n).padStart(32, '0')}`, key = '0_128_51', c = fx.CENTER;
+    const cover = { west: 60, south: 5, step: 0.1, cols: 400, rows: 350, bits: Buffer.alloc(17500, 255).toString('base64') };
+    const row = (n, name, dlat) => [id(n), c.lat + dlat, c.lon + 0.0005, { name, amenity: 'school' }, 2, 'o'];
+    const rows = [row(1, 'Asked School', 0.0003), row(2, 'Sure School', 0.0006), row(3, 'Gone School', 0.0009), row(4, 'Doubtful School', 0.0012), row(5, 'Moved School', 0.0015)];
+    state.morePlaces = (p) => (p === 'index.json' ? { v: 2, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { schools: key, all: key } } : /^(schools|all)\//.test(p) ? { p: rows } : null);
+    state.ownPlaces = (p) => (p === 'index.json' ? { v: 1, grid: { base: 2, levels: 6 }, cover, leaves: {} } : null);
+    state.others = { here: [id(2)], gone: [id(3)], doubt: [id(4)], moved: { [id(5)]: [c.lat - 0.0008, c.lon - 0.0008, c.lat + 0.0015, c.lon + 0.0005] } };
+    const { page, errors, context } = await fresh(browser, base, { state });
+    const onMap = () => page.evaluate(() => Object.fromEntries((window.__disha.map.data['d-more']?.features || []).map((f) => [f.properties.name, [f.properties.image.split('-')[0], ...f.geometry.coordinates]])));
+    const openIt = async (n) => { await page.waitForFunction(() => window.__disha?.openPlace); await page.evaluate(([i, at]) => window.__disha.openPlace({ id: i, lat: at.lat, lon: at.lon, name: 'x', kind: 'school' }), [id(n), { lat: rows[n - 1][1], lon: rows[n - 1][2] }]); await page.locator('.askhere').waitFor({ timeout: 5000 }); };
+    await step('on the map: one that people are sure of is no longer approximate, one is at its right spot, one is gone', async () => {
+      await page.evaluate((x) => window.__stub.maps[0].jumpTo({ center: [x.lon, x.lat], zoom: 16.5 }), c);
+      await page.waitForFunction(() => window.__disha.map.data['d-more']?.features.length === 4, null, { timeout: 6000 });
+      const m = await onMap();
+      assert.deepEqual(Object.keys(m).sort(), ['Asked School', 'Doubtful School', 'Moved School', 'Sure School']);
+      assert.deepEqual([m['Asked School'][0], m['Doubtful School'][0], m['Moved School'][0], m['Sure School'][0]], ['about', 'about', 'poi', 'poi']);
+      assert.ok(Math.abs(m['Moved School'][2] - (c.lat - 0.0008)) < 1e-6);
+    });
+    await step('their cards say so', async () => {
+      for (const [n, words] of [[2, 'Confirmed by people'], [4, 'It may be closed'], [5, 'Spot corrected by people']]) {
+        await openIt(n);
+        assert.ok((await text(page, '#sure')).includes(words), `${n}: ${await text(page, '#sure')}`);
+        await page.evaluate(() => window.__disha.router.home());
+      }
+    });
+    await step('"It is in another spot": tapping the map moves it there on this phone, and the server is told once, without a name', async () => {
+      await openIt(1);
+      await page.locator('.askhere button', { hasText: 'No' }).click();
+      await page.locator('.askhere button', { hasText: 'It is in another spot' }).click();
+      await page.locator('.map-banner', { hasText: 'Tap the right spot' }).waitFor({ timeout: 3000 });
+      const to = { lat: c.lat + 0.002, lon: c.lon + 0.001 };
+      await page.evaluate((p) => { const m = window.__stub.maps[0], at = [p.lon, p.lat]; m.fire('click', { lngLat: { lng: p.lon, lat: p.lat }, point: m.project(at), originalEvent: {} }); }, to);
+      await page.locator('.askhere', { hasText: 'You marked the right spot' }).waitFor({ timeout: 4000 });
+      await page.waitForFunction((lat) => window.__disha.map.data['d-more']?.features.some((f) => f.properties.name === 'Asked School' && Math.abs(f.geometry.coordinates[1] - lat) < 2e-5), to.lat, { timeout: 5000 });
+      await shot(page, 'answers-moved');
+      assert.equal(state.told, undefined);
+      for (let i = 0; i < 60 && state.told?.length !== 1; i++) await page.waitForTimeout(200);
+      const [{ me, ...a }] = state.told;
+      assert.match(me, /^[0-9a-f]{32}$/);
+      assert.deepEqual(Object.keys(a).sort(), ['at', 'from', 'place', 'say', 'v']);
+      assert.ok(a.say === 'moved' && a.place === id(1) && Math.abs(a.at[0] - to.lat) < 2e-5 && Math.abs(a.from[0] - rows[0][1]) < 2e-5);
+    });
+    await step('without the server an answer waits, and goes when the app is opened again', async () => {
+      state.fail.answers = 99;
+      await openIt(2);
+      await page.locator('.askhere button', { hasText: 'Yes' }).click();
+      await page.waitForTimeout(8600);
+      state.fail.answers = 0;
+      await page.reload(); await waitBoot(page);
+      for (let i = 0; i < 60 && state.told?.length !== 2; i++) await page.waitForTimeout(200);
+      assert.deepEqual([state.told[1].place, state.told[1].say, state.told[1].me === state.told[0].me], [id(2), 'yes', true]);
+    });
+    await step('with sharing off in Settings the answer stays on the phone', async () => {
+      await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('disha:settings') || '{}'); localStorage.setItem('disha:settings', JSON.stringify({ ...s, shareAnswers: false })); });
+      await page.reload(); await waitBoot(page);
+      await openIt(4);
+      assert.ok((await text(page, '.askhere')).includes('Your answer stays on this phone.'));
+      await page.locator('.askhere button', { hasText: 'Yes' }).click();
+      await page.waitForTimeout(8600);
+      assert.equal(state.told.length, 2);
+    });
+    await step('no errors', async () => { assert.deepEqual(errors, []); });
     await context.close();
   }
 

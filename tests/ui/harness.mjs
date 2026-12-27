@@ -138,6 +138,9 @@ async function installMocks(context, state) {
       if (!out) return json({}, 404);
       return url.pathname.endsWith('.gz') ? route.fulfill({ contentType: 'application/gzip', headers: cors, body: gzipSync(JSON.stringify(out)) }) : json(out);
     }
+    // "Is this place here?": what others agree on (nothing by default), and the server that takes the answers.
+    if (url.pathname === '/disha-live-data/answers.json') return state.others ? json({ v: 1, built: 'x', gone: [], doubt: [], here: [], moved: {}, ...state.others }) : json({}, 404);
+    if (host === 'disha-answers.sellerscalpel.workers.dev') { if (fail('answers')) return json({}, 503); (state.told ||= []).push(JSON.parse(req.postData())); return json({ ok: true }); }
     if (/overpass/.test(host)) {
       if (fail('overpass')) return json({ error: 'busy' }, 429);
       return json(fx.overpass(req.postData() || ''));

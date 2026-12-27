@@ -892,7 +892,7 @@ export class MapView extends Emitter {
       for (const n of new Set([p.name, p.name_en, p['name:latin']].map(bare))) if (n && g?.type === 'Point') own.set(n, [...(own.get(n) || []), g.coordinates]);
     }
     const drawn = this.more.filter((p) => !(own.get(bare(p.name)) || []).some(([lon, lat]) => haversine(lat, lon, p.lat, p.lon) < 400));
-    const key = drawn.map((p) => p.id).join();
+    const key = drawn.map((p) => `${p.id} ${p.lat} ${p.lon} ${p.spot}`).join(); // (people can move one: answers.js)
     if (key === this.moreKey) return;
     this.moreKey = key;
     this._setData('d-more', drawn.length ? {

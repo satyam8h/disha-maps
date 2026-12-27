@@ -12,7 +12,7 @@ import { digipinFor, formatDigipin } from '../../digipin.js';
 import { CONFIG } from '../../config.js';
 import { formatCoord, haversine, bboxOf } from '../../geo.js';
 import { fmtDistance } from '../../format.js';
-import { isSaved, savePlace, clearParking, pinId, on, placeAnswer, setPlaceAnswer } from '../../storage.js';
+import { isSaved, savePlace, clearParking, pinId, on, placeAnswer } from '../../storage.js';
 import { parkedAgo } from '../../parking.js';
 import { isAbort } from '../../net.js';
 import { button } from '../dom.js';
@@ -21,6 +21,7 @@ import { listPicker } from '../dialogs.js';
 import { canSave } from './offline.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { t, placeName } from '../../i18n.js';
+import { answer, asSaid, FARTHEST } from '../../answers.js';
 import { areaAt, areaOf, areaBox, isAreaKind, mayBeArea } from '../../areas.js';
 
 const REACH_MINUTES = { drive: [10, 20, 30], moto: [10, 20, 30], bike: [10, 20, 30], walk: [5, 10, 15] };
@@ -28,7 +29,7 @@ const REACH_DOTS = ['#12b886', '#fab005', '#fd7e14', '#e03131'];
 const PLACE_GROUPS = new Set(['place']);
 
 export default function placeView(ctx, params) {
-  let place = { ...params.place };
+  let place = asSaid({ ...params.place });
   const units = ctx.settings().units;
   const el = h('div', { class: 'view' });
   const ctl = new AbortController();
@@ -203,29 +204,51 @@ export default function placeView(ctx, params) {
 
   // ---- places that are not from OpenStreetMap (js/moreplaces.js) ----
 
-  /** How sure the spot is. Nothing is said about one that is exact. */
+  /** How sure the spot is, and what others say. Nothing is said about one that is exact. */
   function sureness() {
+    const notice = (icon, title, words, cls = '') => h('div', { class: `notice${cls}`, id: 'sure' }, ic(icon, { size: 20 }), h('div', { class: 'n-body' }, h('b', null, title), h('span', null, words)));
+    if (place.crowd === 'here') return notice('check', t('Confirmed by people'), t('Several people said this place is here.'), ' ok');
+    if (place.crowd === 'moved') return notice('check', t('Spot corrected by people'), t('Several people marked this spot for it.'), ' ok');
+    if (place.crowd === 'doubt') return notice('warn', t('It may be closed'), t('Some people said this place is closed or not there. Call or ask nearby before you go.'));
     if (!place.spot) return '';
-    const [title, words] = place.spot === 2
-      ? [t('Approximate location'), t('The real spot is often within 1 km, but can be further. Call or ask nearby before a long trip.')]
-      : [t('From a government village survey'), t('The spot was noted during the survey. The place may have changed since.')];
-    return h('div', { class: 'notice', id: 'sure' }, ic(place.spot === 2 ? 'crosshair' : 'info', { size: 20 }), h('div', { class: 'n-body' }, h('b', null, title), h('span', null, words)));
+    return place.spot === 2
+      ? notice('crosshair', t('Approximate location'), t('The real spot is often within 1 km, but can be further. Call or ask nearby before a long trip.'))
+      : notice('info', t('From a government village survey'), t('The spot was noted during the survey. The place may have changed since.'));
   }
 
+  let wrong = false; // "No" was tapped: now the question is what is wrong
   function question() {
-    const said = placeAnswer(place.id);
-    const answer = (a) => {
-      setPlaceAnswer(place.id, a);
-      if (a !== 'no') { drawDetails(lastDetails); return; }
-      const { id } = place;
-      ctx.router.back();
-      toast(t('Hidden on this phone'), { ms: 7000, action: { label: t('Undo'), onClick: () => setPlaceAnswer(id, null) } });
+    const said = placeAnswer(place.id), here = said === 'yes', at = Array.isArray(said?.at); // (a string has an `at` as well)
+    const say = (a) => {
+      wrong = false;
+      const { id } = place, undo = place;
+      answer(place, a);
+      if (a === 'no') {
+        ctx.router.back();
+        toast(t('Hidden on this phone'), { ms: 7000, action: { label: t('Undo'), onClick: () => answer({ ...undo, id }, null) } });
+        return;
+      }
+      place = asSaid(place);
+      params.place = ctx.state.place = place;
+      ctx.map.setPlace(place);
+      if (Array.isArray(a)) ctx.map.goTo(place.lon, place.lat, { duration: 600 }); // out from under the search bar
+      drawDetails(lastDetails);
     };
-    return h('div', { class: 'askhere' },
-      h('div', { class: 'ask-main' }, h('b', null, said === 'yes' ? t('You said it is here') : t('Is this place here?')),
-        h('div', { class: 'kv-sub' }, t('Your answer stays on this phone.'))),
-      ...(said === 'yes' ? [h('button', { type: 'button', class: 'pill', onClick: () => answer(null) }, t('Change'))]
-        : [h('button', { type: 'button', class: 'pill', onClick: () => answer('yes') }, t('Yes')), h('button', { type: 'button', class: 'pill', onClick: () => answer('no') }, t('No'))]));
+    const pick = () => ctx.pickOnMap({ title: t('Tap the right spot for this place'), onPick: (p) => {
+      if (!p || !Number.isFinite(p.lat)) return;
+      const [lat, lon] = place.was || [place.lat, place.lon];
+      if (haversine(lat, lon, p.lat, p.lon) > FARTHEST) { toast(t('That is more than 10 km away. Please check the spot.')); return; }
+      say([p.lat, p.lon]);
+      toast(t('Thank you. It is at the new spot on this phone.'));
+    } });
+    const pillOf = (label, onClick) => h('button', { type: 'button', class: 'pill', onClick }, label);
+    const sub = ctx.settings().shareAnswers ? t('Your answer helps others. Your name and location are not sent.') : t('Your answer stays on this phone.');
+    return h('div', { class: `askhere${wrong ? ' wrong' : ''}` },
+      h('div', { class: 'ask-main' }, h('b', null, wrong ? t('What is wrong?') : here ? t('You said it is here') : at ? t('You marked the right spot') : t('Is this place here?')),
+        h('div', { class: 'kv-sub' }, sub)),
+      ...(wrong ? [pillOf(t('It is in another spot'), pick), pillOf(t('Closed or not there'), () => say('no')), pillOf(t('Cancel'), () => { wrong = false; drawDetails(lastDetails); })]
+        : here || at ? [pillOf(t('Change'), () => say(null))]
+          : [pillOf(t('Yes'), () => say('yes')), pillOf(t('No'), () => { wrong = true; drawDetails(lastDetails); })]));
   }
 
   function credit() {
@@ -308,7 +331,7 @@ export default function placeView(ctx, params) {
     try {
       const d = await fetchDetails(place, { signal: ctl.signal });
       if (d.resolved) {
-        place = { ...place, id: d.resolved.id, osmType: d.resolved.osmType, osmId: d.resolved.osmId, ...(d.resolved.src ? { src: d.resolved.src, spot: d.resolved.spot } : {}), address: place.address || d.resolved.address || '' };
+        place = { ...place, id: d.resolved.id, osmType: d.resolved.osmType, osmId: d.resolved.osmId, ...(d.resolved.src ? { src: d.resolved.src, spot: d.resolved.spot, was: d.resolved.was } : {}), address: place.address || d.resolved.address || '' };
         if (place.kind === 'generic' || place.source === 'map') { place.kind = d.resolved.kind || place.kind; place.label = d.resolved.label || place.label; }
         if (d.info?.name && (place.unnamed || !place.name)) place.name = d.info.name;
         ctx.state.place = place;

@@ -19,6 +19,7 @@ import { getJSON, Cache, isAbort, canUnpack, unpackJSON } from './net.js';
 import { haversine } from './geo.js';
 import { boxAround, keysFor, isCovered } from './squares.js';
 import { hiddenPlaces } from './storage.js';
+import { asSaid, askOthers, originOf } from './answers.js';
 import { keys, readyFor } from './fold.js';
 
 const HOUR = 3600 * 1000;
@@ -28,7 +29,7 @@ let index = null; // { at, wait: a promise of the index or null }
 const OSM = { n: 'node', w: 'way', r: 'relation' };
 /** A place as it is in our files -> an element, as Overpass gives them. One of ours alone has no `type`. */
 export function toElement([id, lat, lon, tags, spot, source]) {
-  return OSM[id[0]] ? { type: OSM[id[0]], id: +id.slice(1), lat, lon, tags } : { type: null, id, lat, lon, tags, spot, src: source };
+  return OSM[id[0]] ? { type: OSM[id[0]], id: +id.slice(1), lat, lon, tags } : asSaid({ type: null, id, lat, lon, tags, spot, src: source });
 }
 export const isMoreId = (id) => /^(o[0-9a-f]{32}|g[a-z]{1,2}\d+)$/.test(id || '');
 
@@ -38,6 +39,7 @@ async function loadIndex() {
   if (!canUnpack()) return null;
   const mine = index = { at: Date.now() };
   mine.wait = getJSON(`${CONFIG.places.more}index.json`, { timeout: 12000 }).then((data) => {
+    askOthers();
     if (data?.v !== 2 || !data.leaves || !data.cover || !data.grid) throw new Error('unknown index');
     data.cover.bytes = Uint8Array.from(atob(data.cover.bits), (c) => c.charCodeAt(0));
     data.have = Object.fromEntries(Object.entries(data.leaves).map(([c, keys]) => [c, new Set(keys.split(' '))]));
@@ -89,12 +91,12 @@ export async function placesIn(box, { signal, max = 9 } = {}) {
   const keys = keysFor(box, data.have.all, data.all);
   if (keys.length > max) return []; // too much ground: nobody could read it on a map either
   const { rows } = join(await Promise.all(keys.map((k) => load(`all/${k}.json`, signal))));
-  return shown(rows).filter(([, lat, lon]) => lon >= box[0] && lon <= box[2] && lat >= box[1] && lat <= box[3]).map(toElement);
+  return shown(rows).map(toElement).filter(({ lat, lon }) => lon >= box[0] && lon <= box[2] && lat >= box[1] && lat <= box[3]);
 }
 
 /** One place again, by its id: from a link, or from the list of saved places. */
-export async function findPlace(id, { lat, lon }, { signal } = {}) {
-  const data = isMoreId(id) ? await loadIndex() : null;
+export async function findPlace(id, at, { signal } = {}) {
+  const data = isMoreId(id) ? await loadIndex() : null, [lat, lon] = originOf(id, at);
   for (const k of data ? keysFor(boxAround([lon, lat], 5), data.have.all, data.all) : []) {
     const row = (await load(`all/${k}.json`, signal)).p.find((r) => r[0] === id);
     if (row) return toElement(row);

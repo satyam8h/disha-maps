@@ -207,7 +207,7 @@ export async function fetchDetails(place, { signal } = {}) {
   if (!tags && isMoreId(place.id)) { // from a link, or saved earlier
     try {
       const el = await findPlace(place.id, place, { signal });
-      if (el) { tags = el.tags; const p = overpassToPlace(el); resolved = { id: p.id, osmType: null, osmId: null, kind: p.kind, label: p.label, address: p.address, lat: p.lat, lon: p.lon, tags, src: p.src, spot: p.spot }; } else error = true;
+      if (el) { tags = el.tags; const p = overpassToPlace(el); resolved = { id: p.id, osmType: null, osmId: null, kind: p.kind, label: p.label, address: p.address, lat: p.lat, lon: p.lon, tags, src: p.src, spot: p.spot, was: p.was }; } else error = true;
     } catch (e) { if (isAbort(e)) throw e; error = true; }
   } else if (!tags) {
     const q = tagQuery(place);

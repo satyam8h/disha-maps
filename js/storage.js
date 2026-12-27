@@ -1,4 +1,5 @@
-// Everything Disha remembers lives on your device (localStorage). Nothing is uploaded anywhere.
+// Everything Disha remembers lives on your device (localStorage). Nothing of it is sent anywhere, but for the answers to
+// "Is this place here?" (js/answers.js).
 // If storage is blocked (private mode, embedded views) the app still works for the session.
 
 import { defaultUnits } from './format.js';
@@ -62,6 +63,7 @@ export function settingDefaults() {
     haptics: true,
     allModeTimes: false,
     liveTimes: true,            // count live traffic in driving times
+    shareAnswers: true,         // send the answers to "Is this place here?", without a name
     roadAlerts: true,           // speed limits, and heads-ups for crossings, tolls and speed breakers
     limitsSeen: false,          // the note that speed limits are a guide has been shown
     liveLowData: false,         // Disha Live: load pictures and video only when tapped
@@ -102,14 +104,16 @@ export function slimPlace(p) {
     osmType: p.osmType || null,
     osmId: p.osmId || null,
     extent: p.extent || null,
-    ...(p.src ? { src: p.src, spot: p.spot } : {}), // a place of moreplaces.js
+    ...(p.src ? { src: p.src, spot: p.spot, ...(p.was ? { was: p.was } : {}) } : {}), // a place of moreplaces.js
   };
 }
 export const pinId = (lat, lon) => `p:${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
 
 // ---- "Is this place here?" ----
-// What this person said about places of moreplaces.js: { id: 'yes' | 'no' }. It is not sent to anyone.
+// What this person said about places of moreplaces.js: { id: 'yes' | 'no' | { at: [lat, lon], from: [lat, lon] } }, the
+// last for one that is in another spot. js/answers.js sends it, if that is allowed, and gets what others agree on.
 let hidden = null;
+let others = null;
 export const placeAnswer = (id) => getJSON('here', {})[id] || null;
 export function setPlaceAnswer(id, answer) {
   const { [id]: _, ...rest } = getJSON('here', {});
@@ -117,8 +121,22 @@ export function setPlaceAnswer(id, answer) {
   hidden = null;
   emit('here', id);
 }
-/** The ids that are not shown again. */
-export const hiddenPlaces = () => (hidden ||= new Set(Object.entries(getJSON('here', {})).filter(([, a]) => a === 'no').map(([id]) => id)));
+/** What enough people agree on: { gone: Set, doubt: Set, here: Set, moved: { id: [lat, lon, from lat, from lon] } }. */
+export function othersSay() {
+  if (others) return others;
+  const d = getJSON('others', null) || {}, set = (l) => new Set(Array.isArray(l) ? l : []);
+  return (others = { gone: set(d.gone), doubt: set(d.doubt), here: set(d.here), moved: d.moved && typeof d.moved === 'object' ? d.moved : {} });
+}
+export function setOthers(data) {
+  setJSON('others', data);
+  others = hidden = null;
+  emit('here');
+}
+/** The ids that are not shown: this person's own word counts more than everyone else's. */
+export const hiddenPlaces = () => (hidden ||= (() => {
+  const mine = Object.entries(getJSON('here', {})), said = new Set(mine.map(([id]) => id));
+  return new Set([...mine.filter(([, a]) => a === 'no').map(([id]) => id), ...[...othersSay().gone].filter((id) => !said.has(id))]);
+})());
 
 // ---- saved places, lists, home and work ----
 const DEFAULT_LISTS = [

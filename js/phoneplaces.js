@@ -12,6 +12,7 @@ import { namesIn } from './tilenames.js';
 import { placesOn } from './ownplaces.js';
 import { toElement } from './moreplaces.js';
 import { hiddenPlaces } from './storage.js';
+import { asSaid } from './answers.js';
 import { OMT_CLASS_TO_KIND, kindFromKV, kindInfo, labelFor, humanize } from './kinds.js';
 import { overpassToPlace, addressFromTags } from './search.js';
 import { haversine } from './geo.js';
@@ -184,13 +185,13 @@ export class PhonePlaces {
   }
 
   _place(data, e, from) {
-    const place = e.el ? overpassToPlace(e.el) : {
+    const place = e.el ? overpassToPlace(asSaid(e.el)) : {
       id: `m:${e.lon.toFixed(5)},${e.lat.toFixed(5)}`, name: e.name, address: '', lat: e.lat, lon: e.lon, kind: e.kind,
       label: e.kind === 'generic' && e.cls ? humanize(e.cls.split(' ').pop()) : labelFor(e.kind), osmType: null, osmId: null, extent: null, color: kindInfo(e.kind).color,
     };
     place.source = 'phone';
     place.address ||= inWords(this._areas(data, e));
-    if (from) place.distance = haversine(from.lat, from.lon, e.lat, e.lon);
+    if (from) place.distance = haversine(from.lat, from.lon, place.lat, place.lon);
     return place;
   }
 
@@ -242,8 +243,8 @@ export class PhonePlaces {
         : (d.pois || []).filter((e) => e[5].split(' ').some((w) => values.has(w))).map(([name, , , lat, lon, cls], i) => ({ type: 'node', id: -i - 1, lat, lon, name, cls }));
       for (const el of list) all.set(d.cats ? `${el.type}${el.id}` : `${el.lat},${el.lon}`, el);
     }
-    const hidden = hiddenPlaces();
-    return (radius) => [...all.values()].filter((el) => !hidden.has(el.id) && haversine(center[1], center[0], el.lat, el.lon) <= radius);
+    const hidden = hiddenPlaces(), list = [...all.values()].map(asSaid);
+    return (radius) => list.filter((el) => !hidden.has(el.id) && haversine(center[1], center[0], el.lat, el.lon) <= radius);
   }
 
   /** An element from open() -> Place. */
@@ -262,7 +263,7 @@ export class PhonePlaces {
   /** Those of our places in a box [w, s, e, n] that the map's own tiles don't have, as elements. */
   async inBox([w, s, e, n]) {
     const data = await Promise.all(this.around([(w + e) / 2, (s + n) / 2]).map((m) => this._read(m).catch(() => null))), hidden = hiddenPlaces();
-    return data.flatMap((d) => (d?.elements || []).filter((el) => !el.type && el.lon >= w && el.lon <= e && el.lat >= s && el.lat <= n && !hidden.has(el.id)));
+    return data.flatMap((d) => (d?.elements || []).filter((el) => !el.type).map(asSaid).filter((el) => el.lon >= w && el.lon <= e && el.lat >= s && el.lat <= n && !hidden.has(el.id)));
   }
 
   /** "Bapu Nagar, Jaipur" for a spot, or ''. */

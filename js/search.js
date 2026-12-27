@@ -381,7 +381,7 @@ export function overpassToPlace(el, { now = new Date(), nameLang = 'en' } = {}) 
     address: addressFromTags(tags),
     lat, lon, kind, label: labelFor(kind, tags),
     osmType: el.type, osmId: el.type ? el.id : null, extent: null, tags, source: 'overpass',
-    ...(el.src ? { src: el.src, spot: el.spot } : {}),
+    ...(el.src ? { src: el.src, spot: el.spot, ...(el.was ? { was: el.was, crowd: el.crowd } : {}) } : {}),
   };
   if (!place.name && kind !== 'generic') place.unnamed = true;
   if (tags.opening_hours) {
