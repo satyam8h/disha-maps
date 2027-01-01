@@ -5,7 +5,7 @@
 //
 //   [id, lat, lon, tags, spot, source]
 //   spot    0 exact   1 from the government's survey   2 approximate
-//   source  o Overture   g the survey   og both
+//   source  o Overture   g the survey   og both   u added by people who use Disha (js/added.js), not in these files
 //
 // Files are packed (gzip), because all of India would not fit on GitHub Pages otherwise. They are in squares, as in ownplaces.js: one set for each category, and `all`, cut finer, which holds every
 // place for the map and for names. `m` in a file has the phone numbers and websites that places of
@@ -20,6 +20,8 @@ import { haversine } from './geo.js';
 import { boxAround, keysFor, isCovered } from './squares.js';
 import { hiddenPlaces } from './storage.js';
 import { asSaid, askOthers, originOf } from './answers.js';
+import { addedRows, addedBy } from './added.js';
+import { inCategory } from './kinds.js';
 import { keys, readyFor } from './fold.js';
 
 const HOUR = 3600 * 1000;
@@ -31,7 +33,7 @@ const OSM = { n: 'node', w: 'way', r: 'relation' };
 export function toElement([id, lat, lon, tags, spot, source]) {
   return OSM[id[0]] ? { type: OSM[id[0]], id: +id.slice(1), lat, lon, tags } : asSaid({ type: null, id, lat, lon, tags, spot, src: source });
 }
-export const isMoreId = (id) => /^(o[0-9a-f]{32}|g[a-z]{1,2}\d+)$/.test(id || '');
+export const isMoreId = (id) => /^(o[0-9a-f]{32}|g[a-z]{1,2}\d+|u[0-9a-f]{24})$/.test(id || '');
 
 /** The index, or null when there is none to be had (then it is asked for again after a few minutes). */
 async function loadIndex() {
@@ -64,12 +66,14 @@ const shown = (rows) => { const hidden = hiddenPlaces(); return hidden.size ? ro
 
 /** Everything of a category in the squares that touch a box -> { rows, fixes }, or null where we have nothing. */
 export async function moreOf(cat, center, radius, signal) {
+  const inBox = (([w, s, e, n]) => ([, lat, lon]) => lon >= w && lon <= e && lat >= s && lat <= n)(boxAround(center, radius));
+  const people = (await addedRows()).filter((r) => inBox(r) && inCategory(cat, r[3])), none = people.length ? { rows: people, fixes: {} } : null;
   const data = inArea([...center, ...center]) ? await loadIndex() : null;
-  if (!data?.have[cat.id] || !isCovered(center, data.cover)) return null;
+  if (!data?.have[cat.id] || !isCovered(center, data.cover)) return none;
   try {
     const got = join(await Promise.all(keysFor(boxAround(center, radius), data.have[cat.id], data.grid).map((k) => load(`${cat.id}/${k}.json`, signal))));
-    return { ...got, rows: shown(got.rows) };
-  } catch (e) { if (signal?.aborted || isAbort(e)) throw e; return null; }
+    return { ...got, rows: shown([...people, ...got.rows]) };
+  } catch (e) { if (signal?.aborted || isAbort(e)) throw e; return none; }
 }
 
 // "SBI Bank" and "S.B.I. bank" are one name
@@ -94,8 +98,12 @@ export async function placesIn(box, { signal, max = 9 } = {}) {
   return shown(rows).map(toElement).filter(({ lat, lon }) => lon >= box[0] && lon <= box[2] && lat >= box[1] && lat <= box[3]);
 }
 
+/** What people added in a box, as elements. `mine`: this phone added it. */
+export const addedIn = async ([w, s, e, n]) => shown(await addedRows()).filter(([, lat, lon]) => lon >= w && lon <= e && lat >= s && lat <= n).map((r) => ({ ...toElement(r), mine: !!addedBy(r[0]) }));
+
 /** One place again, by its id: from a link, or from the list of saved places. */
 export async function findPlace(id, at, { signal } = {}) {
+  if (id?.[0] === 'u') { const row = (await addedRows()).find((r) => r[0] === id); return row ? toElement(row) : null; }
   const data = isMoreId(id) ? await loadIndex() : null, [lat, lon] = originOf(id, at);
   for (const k of data ? keysFor(boxAround([lon, lat], 5), data.have.all, data.all) : []) {
     const row = (await load(`all/${k}.json`, signal)).p.find((r) => r[0] === id);
@@ -147,16 +155,16 @@ export async function findNames(text, { lat, lon, limit = 6, signal, reach = NEA
   text = await readyFor(text);
   if (keys(text).join('').length < 3 && text.replace(/\P{L}/gu, '').length < 3) return [];
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
-  const data = inArea([lon, lat, lon, lat]) ? await loadIndex() : null;
-  if (!data?.have.all) return [];
+  const people = await addedRows(), data = inArea([lon, lat, lon, lat]) ? await loadIndex() : null;
+  if (!data?.have.all && !people.length) return [];
   const away = (k) => { // how far the nearest edge of a square is
     const [level, x, y] = k.split('_').map(Number), size = data.all.base / 2 ** level, w = x * size - 180, s = y * size - 90;
     return haversine(lat, lon, Math.min(s + size, Math.max(s, lat)), Math.min(w + size, Math.max(w, lon)));
   };
-  const near = keysFor(boxAround([lon, lat], reach), data.have.all, data.all).map((k) => [away(k), k]).filter(([m]) => m <= reach).sort((a, b) => a[0] - b[0]).slice(0, most);
+  const near = !data?.have.all ? [] : keysFor(boxAround([lon, lat], reach), data.have.all, data.all).map((k) => [away(k), k]).filter(([m]) => m <= reach).sort((a, b) => a[0] - b[0]).slice(0, most);
   const got = (await Promise.allSettled(near.map(([, k]) => load(`all/${k}.json`, signal)))).filter((r) => r.status === 'fulfilled').map((r) => r.value);
   if (signal?.aborted) throw signal.reason;
-  const hits = [], fit = fitting(text), rows = shown(join(got).rows);
+  const hits = [], fit = fitting(text), rows = shown([...people, ...join(got).rows]);
   await readyFor(rows.map((r) => r[3].name).join(' '));
   for (const row of rows) {
     const how = fit([row[3].name, row[3]['name:hi'], row[3]['name:latn']].filter(Boolean));

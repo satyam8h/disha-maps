@@ -8,6 +8,7 @@ import { GROUP_COLORS } from '../../kinds.js';
 import { iconBadge, placeRow, section } from '../parts.js';
 import { toast } from '../dom.js';
 import { canSave, summary } from './offline.js';
+import { CONFIG } from '../../config.js';
 import { t } from '../../i18n.js';
 
 export default function explore(ctx) {
@@ -83,6 +84,8 @@ export default function explore(ctx) {
     paintSaving();
     el.append(h('div', { class: 'sec' },
       canSave(ctx) ? row('offline', 'download', t('Offline maps'), saving) : null,
+      CONFIG.added ? h('button', { type: 'button', class: 'setting', id: 'add-place', style: { margin: '0 -16px', width: 'calc(100% + 32px)' }, onClick: () => ctx.addPlaceAt() },
+        ic('plus', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Add a missing place')), h('div', { class: 's-sub' }, t('A shop, school, temple or clinic that is not on the map'))), ic('chev-right', { size: 20 })) : null,
       row('settings', 'settings', t('Settings'), h('div', { class: 's-sub' }, t('Theme, units, voice, map details, data')))));
   }
 

@@ -18,6 +18,8 @@ import settingsView from './ui/views/settings.js';
 import offlineView, { frameView, mapName, townPlaces } from './ui/views/offline.js';
 import tipView from './ui/views/tip.js';
 import markView from './ui/views/mark.js';
+import addView from './ui/views/add.js';
+import { startAdded, canAdd } from './added.js';
 import { h, ic, toast, dismissToast, closeModal, isDesktopLayout, frameThrottle } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { CATEGORIES, GROUP_COLORS } from './kinds.js';
@@ -192,6 +194,7 @@ export async function initApp() {
   ctx.router.register('frame', frameView);
   ctx.router.register('tip', tipView);
   ctx.router.register('mark', markView);
+  ctx.router.register('add', addView);
 
   // Disha Live (public cameras) is loaded the first time it is opened.
   let liveMod = null;
@@ -238,7 +241,7 @@ export async function initApp() {
     const active = name === 'results' ? inst.categoryId : null;
     for (const [id, el] of chipEls) el.classList.toggle('on', id === active);
     // These screens have their own header and hide the search bar themselves (a tap there would leave them).
-    if (!['directions', 'tip', 'mark', 'frame'].includes(name) && !ctx.navActive) ctx.setTopVisible(true);
+    if (!['directions', 'tip', 'mark', 'frame', 'add'].includes(name) && !ctx.navActive) ctx.setTopVisible(true);
     if (name !== 'place') ctx.state.place = null;
     liveMod?.onView(ctx, name);
     $('#c-live').classList.toggle('on', !!liveMod?.LIVE_VIEWS.has(name));
@@ -502,13 +505,23 @@ export async function initApp() {
   const dropPin = (lat, lon) => ({ id: pinId(lat, lon), name: 'Dropped pin', address: '', lat, lon, kind: 'generic', label: 'Dropped pin', isPin: true, source: 'pin' });
   const blockPlaceTaps = () => ctx.navActive || ['directions', 'frame'].includes(ctx.router.viewName) || (ctx.router.overlayOpen && ctx.router.top.id !== 'sun');
 
+  /** "Add a missing place" at a spot. Without one: in the middle of the map, if that is close enough to mean anything. */
+  ctx.addPlaceAt = (at) => {
+    const v = map.view(), [lon, lat] = at ? [at.lon, at.lat] : v.center;
+    if (!at && v.zoom < 15) { toast(t('Zoom in to the street first. Then press and hold the exact spot.'), { ms: 6000 }); ctx.panel.setSnap('peek'); return; }
+    if (!canAdd(lat, lon)) { toast(t('Places can only be added in India for now.')); return; }
+    ctx.router.open('add', { lat, lon });
+  };
+
   map.on('poi', (p) => {
     if (mapPick) { finishPick(p); return; }
+    if (ctx.movePin) { ctx.movePin(p); return; }
     if (blockPlaceTaps()) return;
     ctx.openPlace(p, { fly: 'pan' });
   });
   map.on('place-label', (p) => {
     if (mapPick) { finishPick(p); return; }
+    if (ctx.movePin) { ctx.movePin(p); return; }
     if (blockPlaceTaps()) return;
     ctx.openPlace(p, { fly: 'pan' }); // and then to all of it, once its size is known
   });
@@ -519,6 +532,7 @@ export async function initApp() {
       try { const r = await reverseGeocode(lat, lon); finishPick(r); } catch { finishPick(pin); }
       return;
     }
+    if (ctx.movePin) { if (!space) ctx.movePin({ lat, lon }); return; }
     if (blockPlaceTaps()) return;
     const v = ctx.router.viewName;
     if (v === 'place') ctx.router.back();
@@ -528,6 +542,7 @@ export async function initApp() {
   map.on('longpress', ({ lat, lon, label }) => {
     if (blockPlaceTaps()) return;
     if (mapPick) { finishPick(dropPin(lat, lon)); return; }
+    if (ctx.movePin) { ctx.movePin({ lat, lon }); return; }
     // From far away a finger covers a whole district: then it means the area, or the name it is on.
     const level = levelForZoom(map.view().zoom);
     if (!level) ctx.pinExactly(lat, lon, 'pan');
@@ -694,6 +709,7 @@ export async function initApp() {
   initWeather(ctx);
   showMorePlaces(ctx);
   startAnswers();
+  startAdded();
 
   // ---- go ----
   ctx.router.start('explore');

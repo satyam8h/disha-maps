@@ -1,7 +1,7 @@
 // The places of js/moreplaces.js on the map: those around what is on screen, a moment after it stands still. From
 // far only the ones that matter most (js/standout.js), from street zoom all of them. Without internet, those that are kept with a saved map.
 
-import { placesIn } from '../moreplaces.js';
+import { placesIn, addedIn } from '../moreplaces.js';
 import { standout } from '../standout.js';
 import { overpassToPlace } from '../search.js';
 import { debounce, isAbort } from '../net.js';
@@ -27,6 +27,7 @@ export function showMorePlaces(ctx) {
       if (isAbort(err) || my.signal.aborted) return;
       list = await ctx.phone.inBox(box).catch(() => []);
     }
+    list = [...await addedIn(box), ...list];
     if (my.signal.aborted) return;
     const nameLang = ctx.settings().mapLang === 'local' ? 'local' : 'en';
     map.setMore(standout(list, v.zoom).map((el) => ({ ...overpassToPlace(el, { nameLang }), source: 'more', worth: el.worth })));
@@ -34,5 +35,6 @@ export function showMorePlaces(ctx) {
   const soon = debounce(draw, 250);
   map.on('moveend', soon);
   on('here', draw);
+  on('added', draw);
   soon();
 }
