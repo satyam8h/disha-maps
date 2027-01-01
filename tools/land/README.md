@@ -24,8 +24,8 @@ coarser one larger (`js/land.js`).
 - ESA WorldCover 2021 and its picture of plant growth (NDVI), 10 m: © ESA WorldCover project, contains modified
   Copernicus Sentinel data, CC BY 4.0.
 - Heights: AWS Terrain Tiles (Mapzen, SRTM, GMTED, ETOPO1 and others).
-- Names and sizes of cities (`world/cities.json`): GeoNames, CC BY 4.0, with Disha's own list for the biggest. Names of
-  states, seas and mountains (`world/regions.json`, `seas.json`, `lands.json`): written for Disha.
+- Names and sizes of cities (`names/cities.json`): GeoNames, CC BY 4.0, with Disha's own list for the biggest. Names of
+  states, seas and mountains (`names/regions.json`, `seas.json`, `lands.json`): written for Disha.
 
 ## To make them again
 

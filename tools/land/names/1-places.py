@@ -112,7 +112,7 @@ for l in C.split('\n'):
   if q and abs(q[0]-x)<.35 and abs(q[1]-y)<.35: x,y=q[:2]
   else: miss.append(en)
   F.append({'type':'Feature','properties':{'en':en,**({'own':own} if own else {}),'p':int(p),'cap':int(cap)},'geometry':{'type':'Point','coordinates':[x,y]}})
-json.dump({'type':'FeatureCollection','features':F},open('../../../world/cities.json','w'),ensure_ascii=False,separators=(',',':'));print(len(F),'cities; placed from my list:',miss)
+json.dump({'type':'FeatureCollection','features':F},open('cities.json','w'),ensure_ascii=False,separators=(',',':'));print(len(F),'cities; placed from my list:',miss)
 S='''Jammu and Kashmir|जम्मू और कश्मीर|75.3,33.05|4.3
 Ladakh|लद्दाख|78.35,34.8|4.1
 Himachal Pradesh|हिमाचल प्रदेश|77.15,32.0|4.9
@@ -146,7 +146,7 @@ Kerala|കേരളം|76.4,10.45|5.3
 Lakshadweep|ലക്ഷദ്വീപ്|72.75,11.35|4.2
 Andaman and Nicobar Islands|अंडमान और निकोबार द्वीपसमूह|93.35,9.6|3.9'''
 F=[{'type':'Feature','properties':{'en':a,'own':b,'from':float(d)},'geometry':{'type':'Point','coordinates':list(map(float,c.split(',')))}} for a,b,c,d in (l.split('|') for l in S.split('\n'))]
-json.dump({'type':'FeatureCollection','features':F},open('../../../world/regions.json','w'),ensure_ascii=False,separators=(',',':'));print(len(F),'states and union territories')
+json.dump({'type':'FeatureCollection','features':F},open('regions.json','w'),ensure_ascii=False,separators=(',',':'));print(len(F),'states and union territories')
 from extra_smooth import smooth,longer
 W=[('Arabian Sea','अरब सागर',1.6,6.5,13.5,[(61.0,17.6),(65.2,16.7),(69.4,15.0)]),
  ('Bay of Bengal','बंगाल की खाड़ी',1.9,6.5,13.5,[(84.9,15.0),(87.9,15.2),(90.9,14.6)]),
@@ -163,4 +163,4 @@ W=[('Arabian Sea','अरब सागर',1.6,6.5,13.5,[(61.0,17.6),(65.2,16.7)
  ('Pacific Ocean','प्रशांत महासागर',1.6,4.5,14.5,[(153.0,26.0),(162.0,27.5),(172.0,26.5)]),
  ('Southern Ocean','दक्षिणी महासागर',1.6,4.5,13.5,[(70.0,-59.0),(84.0,-60.0),(99.0,-59.0)])]
 F=[{'type':'Feature','properties':{'en':e,'own':h,'from':a,'to':b,'size':s},'geometry':{'type':'LineString','coordinates':longer(smooth(p),1.1)}} for e,h,a,b,s,p in W]
-json.dump({'type':'FeatureCollection','features':F},open('../../../world/seas.json','w'),ensure_ascii=False,separators=(',',':'));print(len(F),'seas')
+json.dump({'type':'FeatureCollection','features':F},open('seas.json','w'),ensure_ascii=False,separators=(',',':'));print(len(F),'seas')

@@ -30,4 +30,4 @@ download.openstreetmap.fr, 1 January 2027; the ends of the roads are joined to i
 Arunachal Pradesh, Sikkim and Kerala: in too many samples no road could be seen where the line was. The source has
 nothing for Goa, Delhi and the other union territories except Jammu and Kashmir, and Ladakh.
 
-In each tile, layer `roads`, `k`: 1 a road, 2 a track without a surface.
+In each tile, layer `roads`, `k`: 1 a road, 2 a track without a surface (drawn alike for now).

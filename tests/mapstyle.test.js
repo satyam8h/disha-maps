@@ -200,7 +200,7 @@ test('on the globe names are quieter from far away, and as on the flat map close
 test("India's border is ours, and the tiles' lines through Kashmir, Aksai Chin and Arunachal are left out", () => {
   const layers = (o) => byId(buildStyle(base(), o)), m = layers({});
   // below zoom 5 the tiles do not say whose border a line is, so none of theirs may show
-  for (const id of ['boundary_2', 'boundary_2_glow', 'boundary_disputed']) assert.equal(m[id].minzoom, 5, id);
+  for (const id of ['boundary_2', 'boundary_disputed']) assert.equal(m[id].minzoom, 5, id);
   const land = JSON.stringify(m.boundary_2.filter);
   for (const pair of ['["IND","CHN"]', '["PAK","CHN"]']) assert.ok(land.includes(pair), pair);
   assert.ok(land.includes('["has","adm0_l"]'), 'nor the line of a far-away tile that stands in for a near one');
@@ -214,10 +214,29 @@ test("India's border is ours, and the tiles' lines through Kashmir, Aksai Chin a
 
 test('our own names: all states and union territories, big cities first, each with its letters', () => {
   const read = (f) => JSON.parse(fs.readFileSync(new URL(`../world/${f}.json`, import.meta.url))).features.map((x) => ({ ...x.properties, at: x.geometry.coordinates }));
-  const cities = read('cities'), states = read('regions');
-  const s = byId(buildStyle(base(), {}));
+  const all = read('places'), cities = all.filter((x) => x.p), states = all.filter((x) => x.from);
+  const own = buildStyle(base(), {}).layers.filter((l) => /^label_city_own/.test(l.id));
   for (const [name, own] of Object.entries({ Patna: 'पटना', Kolkata: 'কলকাতা', Chennai: 'சென்னை' })) assert.equal(cities.find((c) => c.en === name)?.own, own, name);
-  for (const c of cities) { assert.ok(c.en && s[`label_city_own_${c.p}`], `${c.en}: importance ${c.p}`); assert.ok(c.at[0] > 60 && c.at[0] < 100 && c.at[1] > 3 && c.at[1] < 38.5, `${c.en} is where the tiles' cities are left out`); }
+  for (const c of cities) { assert.equal(own.filter((l) => l.filter[2][2][1].includes(c.p)).length, 1, `${c.en}: importance ${c.p} is in one layer`); assert.ok(c.at[0] > 60 && c.at[0] < 100 && c.at[1] > 3 && c.at[1] < 38.5, `${c.en} is where the tiles' cities are left out`); }
   for (const name of ['Jammu and Kashmir', 'Ladakh', 'Arunachal Pradesh', 'Bihar', 'Tamil Nadu']) assert.ok(states.some((x) => x.en === name), name);
   assert.ok(!cities.some((c) => /Azad|Gilgit-B/.test(c.en)));
+});
+
+test('what travels with every tile is small: a long rule stops the map at every zoom level', () => {
+  const size = (e) => (Array.isArray(e) ? (e[0] === 'literal' ? 1 : e.reduce((n, x) => n + size(x), 1)) : 1);
+  const depends = (e) => /"(get|has|geometry-type|within)"/.test(JSON.stringify(e));
+  for (const o of LOOKS) for (const l of buildStyle(base(), o).layers) {
+    const carried = Object.values(l.paint || {}).filter((v) => Array.isArray(v) && depends(v)).reduce((n, v) => n + size(v), 0);
+    assert.ok(carried < 330, `${l.id}: ${carried}`);
+  }
+});
+
+test('roads: each kind is as wide as meant, and wider than nothing from its first zoom on', () => {
+  const m = byId(buildStyle(base(), {})), stops = m.road.paint['line-width'].slice(3), edges = m.road_edge.paint['line-width'].slice(3);
+  for (let i = 1; i < stops.length; i += 2) {
+    const inside = stops[i][2][1], outside = edges[i][2][1];
+    assert.equal(inside.length, 7);
+    inside.forEach((w, k) => assert.ok(w > 0 && outside[k] > w, `zoom ${stops[i - 1]}, kind ${k}`));
+  }
+  assert.equal(m.road.paint['line-color'][1][2][1].length, 7);
 });

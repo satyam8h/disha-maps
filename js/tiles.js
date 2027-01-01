@@ -35,6 +35,16 @@ function refresh(tm) {
   else if (tm.transform) tm.update(tm.transform, tm.terrain);
 }
 
+/**
+ * Past the last zoom level that a source of shapes has, the engine prepares the same tiles afresh at every level:
+ * names need that. Plain shapes look the same, so for a source with nothing but those it is only work, right while
+ * the map zooms. Call it before the first tiles are picked.
+ */
+export function prepareOnce(map, source) {
+  const s = manager(map, source)?._source;
+  if (s && 'reparseOverscaled' in s) s.reparseOverscaled = false;
+}
+
 /** Some tiles turned out not to exist: let the engine find coarser ones to draw there. */
 export function lookAgain(map, source) {
   const tm = manager(map, source);
@@ -286,7 +296,7 @@ export function lookAhead(map, source, view) {
   if (!own) return;
   const { tileSize, maxzoom, type } = tm._source;
   const known = tm._sourceLoaded !== false; // before that, the engine does not know how deep it goes
-  own.ahead = view && known ? tilesInView(view, { tileSize, maxzoom, levels: own.levels, overscale: type === 'vector' }) : [];
+  own.ahead = view && known ? tilesInView(view, { tileSize, maxzoom, levels: own.levels, overscale: type === 'vector' && tm._source.reparseOverscaled !== false }) : [];
   const sharp = own.ahead.at(-1)?.z;
   for (const t of own.ahead) t.step = t.z === sharp ? 1 : own.light.includes(t.z) && sharp - t.z > 1 ? 0 : 2;
 }

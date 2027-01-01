@@ -7,7 +7,7 @@ L=json.load(open('../../../world/states.json'))['features'][0]['geometry']['coor
 IN=unary_union([ne.buffer(0),G.buffer(0)]).simplify(.01)
 W=.05
 cut=unary_union([LineString(l) for l in L]+[LineString(q) for q in ([(75.45,32.5),(75.65,32.25),(75.75,32.0),(76.0,31.75),(76.2,31.4),(76.45,31.25),(76.6,31.0),(76.8,30.9),(76.95,30.75)],[(77.75,31.05),(77.8,30.75),(77.72,30.4)],[(78.35,31.3),(78.9,31.35)],[(91.9,24.2),(92.1,24.4),(92.3,24.35),(92.3,24.0)],[(92.2,24.55),(92.35,24.2)])]).buffer(W);D=IN.difference(cut);P=[p for p in getattr(D,'geoms',[D]) if p.area>.01];print(len(P),'areas')
-R=[(f['properties']['en'],f['geometry']['coordinates']) for f in json.load(open('../../../world/regions.json'))['features']]
+R=[(f['properties']['en'],f['geometry']['coordinates']) for f in json.load(open('regions.json'))['features']]
 own={}
 for n,c in R:
   for p in P:

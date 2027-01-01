@@ -11,6 +11,10 @@
 //   So any look can be turned into any other on a running map: changeLayers().
 // - Every layer costs the phone time in every frame, for each tile on screen. So things of one kind are one layer,
 //   and the colour and width come from what the thing is.
+// - But a rule that depends on the thing travels with every tile from the worker to the page, copied out in full, and
+//   the map stands still while it is unpacked: a long one is felt as a hitch at every zoom level. So such rules are
+//   short: lists instead of cases (pickFrom), few zoom stops, and what can depend on the zoom alone does.
+//   tests/mapstyle.test.js counts.
 
 import { CONFIG } from './config.js';
 import { TRAFFIC_TILES } from './traffic.js';
@@ -43,19 +47,9 @@ function valueAt(row, zoom, base = 1) {
   return row.at(-1);
 }
 
-/**
- * A size or strength that depends on the zoom and on what a thing is. The engine works that out at whole zooms, for
- * each thing once, and takes the way between two of them as straight: so whole zooms is what it gets.
- * @param what  an expression; @param rows { value of it: [zoom, size, ...] }
- */
-function byKind(what, rows, [first, last], base = 1) {
-  const kinds = Object.keys(rows), stops = [];
-  for (let z = first; z <= last; z++) {
-    const v = kinds.map((k) => +valueAt(rows[k], z, base).toFixed(2));
-    stops.push(z, v.every((x) => x === v[0]) ? v[0] : ['match', what, ...kinds.slice(0, -1).flatMap((k, i) => [k, v[i]]), v.at(-1)]);
-  }
-  return ['interpolate', ['linear'], ['zoom'], ...stops];
-}
+/** The value of a list at a place in it: one small rule, however long the list is. */
+const pickFrom = (list, index) => ['at', index, ['literal', list]];
+const colorFrom = (list, index) => ['to-color', pickFrom(list, index)];
 
 const mix = (a, b, t) => a.slice(0, 3).map((v, i) => v + (b[i] - v) * t);
 
@@ -66,7 +60,7 @@ const fainter = (color, share) => {
 };
 
 /** The names that show on the globe from far away. */
-export const QUIET_LABELS = ['label_country', 'label_state_own_3', 'label_city_far', 'label_city_own_1', 'label_city_own_2', 'label_city_own_3', 'water_name_sea', 'water_name_own', 'land_name'];
+export const QUIET_LABELS = ['label_country', 'label_state_own_1', 'label_city_far', 'label_city_own_2', 'label_city_own_3', 'water_name_sea', 'water_name_own', 'land_name'];
 
 /**
  * On the globe, from far away, names are quieter: a little see-through, with a soft shadow instead of a hard
@@ -160,13 +154,12 @@ const OWN_SEAS = ['Arabian Sea', 'Bay of Bengal', 'Indian Ocean', 'Andaman Sea',
 /** From here on the cities of India are the tiles' too: by then all of them are there. */
 const OWN_CITIES_TO = 9;
 // Our cities, from small to big, so that the big ones have the first word:
-// [zoom it comes at, importance, zoom its own letters join, sizes at zoom 3, 5, 6.6 and 9]
+// [zoom they come at, importance, zoom their own letters join, sizes at zoom 3, 5, 6.6 and 9]. Every layer of names costs time.
 const OWN_CITIES = [
-  [8, 8, 8.7, 11, 11, 11, 12.3], [7.2, 7, 8.5, 11, 11, 11.2, 13.3], [6.4, 6, 7.7, 11, 11, 12, 15], [5.7, 5, 6.5, 11, 11.8, 13, 16.2],
-  [5.2, 4, 5.9, 11, 12, 13.8, 17.4], [4.5, 3, 5.5, 10.5, 12.5, 14.6, 18.8], [3.4, 2, 5.4, 11, 13.5, 15.8, 20.5], [2.9, 1, 5.3, 11.8, 15, 18, 23],
+  [7.3, [8, 7], 8.6, 11, 11, 11.1, 12.9], [6.4, [6], 7.7, 11, 11, 12, 15], [5.3, [5, 4], 5.9, 11, 11.9, 13.4, 16.8], [4.5, [3], 5.5, 10.5, 12.5, 14.6, 18.8], [3, [2, 1], 5.4, 11.3, 14.2, 16.9, 21.8],
 ];
-// Our states: [zoom it comes at, those that say they come from this zoom .. to this one]
-const OWN_STATES = [[5.9, 5.6, 9], [5.0, 4.6, 5.6], [4.3, 4.1, 4.6], [3.7, 0, 4.1]];
+// Our states: [zoom they come at, those that say they come from this zoom .. to this one]
+const OWN_STATES = [[5.3, 4.6, 9], [4, 0, 4.6]];
 // Classes that deserve an icon from a distance (stations, hospitals, universities, landmarks).
 const MAJOR = ['railway', 'hospital', 'college', 'museum', 'attraction', 'stadium', 'zoo', 'castle', 'ferry_terminal', 'harbor', 'airport'];
 
@@ -211,7 +204,7 @@ function nameLayers(P, o, sat) {
       'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.95, 'text-justify': 'auto', 'text-max-width': 8, 'text-line-height': 1.05, 'text-optional': true, 'text-padding': 2,
       'symbol-sort-key': ['coalesce', ['get', 'rank'], 99],
     },
-    paint: { 'text-color': sat ? WHITE : ['match', ['get', 'class'], ...images.flatMap((i) => [i.classes, ink(poiInk(P, i.group))]), ink(poiInk(P, 'generic'))], 'text-halo-color': halo, 'text-halo-width': 1.3, 'text-halo-blur': 0.3 },
+    paint: { 'text-color': sat ? WHITE : ['match', ['get', 'class'], ...[...new Set(images.map((i) => i.group))].filter((g) => g !== 'generic').flatMap((g) => [images.filter((i) => i.group === g).flatMap((i) => i.classes), ink(poiInk(P, g))]), ink(poiInk(P, 'generic'))], 'text-halo-color': halo, 'text-halo-width': 1.3, 'text-halo-blur': 0.3 },
   });
 
   // road numbers: yellow plates for national highways, green for state highways, as on the milestones
@@ -220,10 +213,10 @@ function nameLayers(P, o, sat) {
   const layers = [
     label('waterway_name', 'waterway', { minzoom: 8.5, filter: isClass('river', 'canal'), ...text(zoomed(9, 11, 14, 13.5), 'inkWater', M, { 'symbol-placement': 'line', 'text-field': river, 'text-letter-spacing': 0.08, 'symbol-spacing': 420, 'text-max-angle': 32 }, sea) }),
     label('water_name_sea', 'water_name', { minzoom: 2.2, filter: all(['==', ['geometry-type'], 'Point'], isClass('ocean', 'sea', 'bay'), notNamed(OWN_SEAS)), ...text(zoomed(2, 10, 4, 12, 7, 14.5), 'inkWater', M, { 'text-field': name, 'text-letter-spacing': 0.14, 'text-max-width': 6, 'text-line-height': 1.3, 'text-padding': 8 }, sea) }),
-    own('water_name_own', 'disha-seas', { filter: now, ...text(zoomed(1, ['*', 0.78, ['get', 'size']], 4, ['get', 'size'], 7, ['*', 1.25, ['get', 'size']]), 'inkWater', M, { 'symbol-placement': 'line-center', 'text-field': ownName, 'text-letter-spacing': only === 'local' ? 0 : 0.2, 'text-max-angle': 50, 'text-padding': 4 }, sea) }),
+    own('water_name_own', 'disha-curves', { filter: all(['has', 'size'], now), ...text(zoomed(1, ['*', 0.78, ['get', 'size']], 4, ['get', 'size'], 7, ['*', 1.25, ['get', 'size']]), 'inkWater', M, { 'symbol-placement': 'line-center', 'text-field': ownName, 'text-letter-spacing': only === 'local' ? 0 : 0.2, 'text-max-angle': 50, 'text-padding': 4 }, sea) }),
     label('park_name', 'park', { minzoom: 7.4, filter: all(['==', ['geometry-type'], 'Point'], ['has', 'name'], ['<=', RANK, ['step', ['zoom'], 1, 8, 2, 9, 4, 10, 8, 12, 30]]), ...text(zoomed(7, 10.5, 12, 12.5, 16, 14), 'inkPark', M, { 'text-field': name, 'text-max-width': 7, 'text-line-height': 1.1, 'text-padding': 10, 'symbol-sort-key': RANK }) }),
     label('water_name_lake', 'water_name', { minzoom: 8, filter: not(isClass('ocean', 'sea', 'bay')), ...text(zoomed(8, 10.5, 14, 13), 'inkWater', M, { 'text-field': name, 'text-max-width': 6, 'text-letter-spacing': 0.04 }, sea) }),
-    own('land_name', 'disha-lands', { minzoom: 1.6, maxzoom: 9.5, filter: now, ...text(zoomed(2, 9.5, 5, 12, 7, 14.5), 'inkLand', M, { 'symbol-placement': 'line-center', 'text-field': ownName, 'text-letter-spacing': only === 'local' ? 0.05 : ['get', 'gap'], 'text-max-angle': 60, 'text-padding': 6, 'symbol-sort-key': ['get', 'from'] }, { 'text-halo-width': 0.9, 'text-halo-blur': 0.8, 'text-opacity': 0.92 }) }),
+    own('land_name', 'disha-curves', { minzoom: 1.6, maxzoom: 9.5, filter: all(['has', 'gap'], now), ...text(zoomed(2, 9.5, 5, 12, 7, 14.5), 'inkLand', M, { 'symbol-placement': 'line-center', 'text-field': ownName, 'text-letter-spacing': only === 'local' ? 0.05 : ['get', 'gap'], 'text-max-angle': 60, 'text-padding': 6, 'symbol-sort-key': ['get', 'from'] }, { 'text-halo-width': 0.9, 'text-halo-blur': 0.8, 'text-opacity': 0.92 }) }),
     label('road_one_way', 'transportation', { minzoom: 16, filter: ['match', ['get', 'oneway'], [1, -1], true, false], layout: { 'icon-image': 'arrow', 'symbol-placement': 'line', 'icon-rotate': ['match', ['get', 'oneway'], -1, 180, 0] }, paint: { 'icon-opacity': sat ? 0 : 0.35 } }),
     poi('disha-poi', 15, all(not(major), not(bus), ['any', known, ['has', 'name']]), 0.9, 15),
     poi('disha-poi-bus', 16.5, bus, 0.8, 17),
@@ -240,10 +233,10 @@ function nameLayers(P, o, sat) {
     label('label_village', 'place', { minzoom: 10, filter: isClass('village'), ...text(zoomed(10, 10.8, 13, 13, 16, 15), 'inkSmall', M, { 'text-field': name, 'text-padding': 6, 'symbol-sort-key': RANK }) }),
     label('label_town', 'place', { minzoom: 7.3, filter: all(isClass('town'), ['any', ['>=', ['zoom'], OWN_CITIES_TO], ['within', AWAY_FROM_INDIA]]), ...text(zoomed(7, 11, 9, 12.5, 13, 16, 16, 19), 'inkTown', M, { 'text-field': ['step', ['zoom'], name, 10, two(name, local, 'inkTown')], 'text-padding': 5, 'symbol-sort-key': RANK }) }),
     label('label_state', 'place', { minzoom: 4.8, maxzoom: 9, filter: all(isClass('state', 'province'), ['<=', RANK, ['step', ['zoom'], 2, 5.2, 4, 6.4, 6]], notNamed([...NOT_ON_THE_MAP, ...NAMED_STATES])), ...text(zoomed(4.8, 9.5, 6, 11, 8, 13.5), 'inkState', S, { 'text-field': upper(name), 'text-letter-spacing': only === 'local' ? 0 : 0.13, 'text-max-width': 7, 'text-line-height': 1.2, 'symbol-sort-key': RANK }, { 'text-opacity': zoomed(4.8, 0, 5.2, 0.8, 8, 0.8, 9, 0) }) }),
-    ...OWN_STATES.map(([minzoom, lo, hi], i) => own(`label_state_own_${i}`, 'disha-regions', { minzoom, maxzoom: 9, filter: all(['>=', ['get', 'from'], lo], ['<', ['get', 'from'], hi]), ...text(zoomed(3.8, 9.3, 5, 11, 6, 12.5, 8, 15), 'inkState', S, { 'text-field': upper(ownName), 'text-letter-spacing': only === 'local' ? 0 : 0.12, 'text-max-width': 7.5, 'text-line-height': 1.2, 'text-padding': 2 }, { 'text-opacity': zoomed(8.2, 1, 9, 0) }) })),
+    ...OWN_STATES.map(([minzoom, lo, hi], i) => own(`label_state_own_${i}`, 'disha-places', { minzoom, maxzoom: 9, filter: all(['has', 'from'], ['>=', ['get', 'from'], lo], ['<', ['get', 'from'], hi]), ...text(zoomed(3.8, 9.3, 5, 11, 6, 12.5, 8, 15), 'inkState', S, { 'text-field': upper(ownName), 'text-letter-spacing': only === 'local' ? 0 : 0.12, 'text-max-width': 7.5, 'text-line-height': 1.2, 'text-padding': 2 }, { 'text-opacity': zoomed(8.2, 1, 9, 0) }) })),
     label('label_city', 'place', { minzoom: 6.6, filter: all(isClass('city'), ['any', ['>=', ['zoom'], OWN_CITIES_TO], ['within', AWAY_FROM_INDIA]], ['<=', RANK, ['step', ['zoom'], 10, 7, 30]]), ...text(zoomed(6.6, byRank(17, 14.5, 12.3), 8, byRank(19.5, 16.5, 13.6), 10, byRank(23, 20, 17), 13, 25), 'inkCity', S, { 'text-field': ['step', ['zoom'], name, OWN_CITIES_TO, two(name, local, 'inkCity')], ...dot(capital, ['step', ['zoom'], 1, 11, 0]), ...aside, 'text-line-height': 1.02, 'symbol-sort-key': RANK }) }),
     label('label_city_far', 'place', { minzoom: 3, maxzoom: 6.6, filter: all(isClass('city'), ['within', AWAY_FROM_INDIA], ['<=', RANK, ['step', ['zoom'], 1, 3.6, 2, 4.3, 3, 5, 4, 5.8, 6]]), ...text(zoomed(3, byRank(11.5, 10.5, 10.5), 5, byRank(13.5, 12, 12), 6.6, byRank(16, 13, 13)), 'inkCity', S, { 'text-field': name, ...dot(capital, zoomed(3, 0.8, 6.6, 1)), ...aside, 'symbol-sort-key': RANK }) }),
-    ...OWN_CITIES.map(([minzoom, p, both, ...size]) => own(`label_city_own_${p}`, 'disha-cities', { minzoom, maxzoom: OWN_CITIES_TO, filter: ['==', ['get', 'p'], p], ...text(zoomed(3, size[0], 5, size[1], 6.6, size[2], 9, size[3]), p > 5 ? 'inkTown' : 'inkCity', p > 5 ? M : S, { 'text-field': ['step', ['zoom'], ownName, both, two(ownName, ['coalesce', ['get', 'own'], ''], p > 5 ? 'inkTown' : 'inkCity')], ...dot(['==', ['get', 'cap'], 1], zoomed(3, 0.8, 6.6, p > 6 ? 0.75 : 1)), 'symbol-sort-key': ['coalesce', ['get', 'r'], 0], ...aside, 'text-padding': p > 6 ? 5 : 3, 'text-line-height': 1.02 }) })),
+    ...OWN_CITIES.map(([minzoom, ps, both, ...size]) => [ps[0], minzoom, ps, both, ...size]).map(([p, minzoom, ps, both, ...size]) => own(`label_city_own_${p}`, 'disha-places', { minzoom, maxzoom: OWN_CITIES_TO, filter: all(['has', 'p'], ['in', ['get', 'p'], ['literal', ps]]), ...text(zoomed(3, size[0], 5, size[1], 6.6, size[2], 9, size[3]), p > 5 ? 'inkTown' : 'inkCity', p > 5 ? M : S, { 'text-field': ['step', ['zoom'], ownName, both, two(ownName, ['coalesce', ['get', 'own'], ''], p > 5 ? 'inkTown' : 'inkCity')], ...dot(['==', ['get', 'cap'], 1], zoomed(3, 0.8, 6.6, p > 6 ? 0.75 : 1)), 'symbol-sort-key': ['+', ['*', 1e7, ['get', 'p']], ['coalesce', ['get', 'r'], 0]], ...aside, 'text-variable-anchor': ['left', 'right', 'bottom'], 'text-padding': p > 6 ? 5 : 3, 'text-line-height': 1.02 }) })),
     label('label_country', 'place', { maxzoom: 6.8, filter: all(isClass('country'), ['<=', RANK, ['step', ['zoom'], 2, 2.2, 3, 3.2, 5, 4, 7]]), ...text(zoomed(1, ['case', ['<=', RANK, 2], 10.5, 9.5], 4, ['case', ['<=', RANK, 1], 16, ['<=', RANK, 2], 14.5, 12.5], 6, ['case', ['<=', RANK, 1], 21, ['<=', RANK, 2], 18, 15]), 'inkCountry', B, { 'text-field': only ? name : ['case', ['==', ['get', 'iso_a2'], 'IN'], ['format', name, {}, '\n', {}, 'भारत', { 'font-scale': 0.86, 'text-color': lighter('inkCountry') }], name], 'text-max-width': 6.5, 'text-letter-spacing': 0.02, 'symbol-sort-key': ['case', ['==', ['get', 'iso_a2'], 'IN'], 0, RANK] }, { 'text-halo-width': 1.5 }) }),
   ];
   if (o.globe) for (const l of layers) if (QUIET_LABELS.includes(l.id)) quietName(l, sat);
@@ -255,34 +248,27 @@ function groundLayers(P, o, sat) {
   const shown = { visibility: sat ? 'none' : 'visible' };
   // From far the steps show the country's climates. Close by they would be patches of camouflage, so the green ones draw together.
   const middle = P.ground[2], near = P.ground.map((v, i) => mix(v, middle, i ? 0.68 : 0.2)), treesNear = [mix(P.trees[0], middle, 0.35), mix(P.trees[1], middle, 0.3)];
-  const paper = (ground, trees, town) => ['match', ['get', 's'], ...[...ground, ...trees, ...P.snow].flatMap((v, i) => [i + 1, ink(v)]), town]; // the numbers of tools/land/ground.py
+  const paper = (ground, trees, town) => colorFrom([...ground, ...trees, ...P.snow].map((v) => ink(v)).concat(town), ['-', ['get', 's'], 1]); // the numbers of tools/land/ground.py
   return [
     { id: 'background', type: 'background', paint: { 'background-color': sat ? '#08384f' : ink(P.dry) } }, // (satellite: deep sea)
-    { id: 'disha-land', type: 'fill', source: 'disha-land', 'source-layer': 'land', layout: shown, paint: { 'fill-antialias': false, 'fill-color': zoomed(3, paper(P.ground, P.trees, ink(P.town, 0)), 5, paper(P.ground, P.trees, ink(P.town, 0.45)), 8, paper(P.ground, P.trees, ink(P.town)), 9, paper(P.ground, P.trees, ink(P.town)), 12, paper(near, treesNear, ink(P.town2))) } },
+    { id: 'disha-land', type: 'fill', source: 'disha-land', 'source-layer': 'land', layout: shown, paint: { 'fill-antialias': false, 'fill-color': zoomed(4, paper(P.ground, P.trees, ink(P.town, 0.25)), 8, paper(P.ground, P.trees, ink(P.town)), 12, paper(near, treesNear, ink(P.town2))) } },
     { id: 'disha-sea', type: 'fill', source: 'disha-sea', 'source-layer': 'water', maxzoom: SEA_LOAD_ZOOM, layout: shown, paint: { 'fill-color': ink(P.water), 'fill-antialias': false, 'fill-opacity': ['step', ['zoom'], 1, SEA_MAXZOOM, 0], 'fill-opacity-transition': { duration: 0, delay: 0 } } },
     { id: 'disha-world', type: 'raster', source: 'disha-world', layout: { visibility: sat ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 0, ...photoColors() } },
     { id: 'disha-imagery', type: 'raster', source: 'disha-imagery', layout: { visibility: sat ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 200, ...photoColors() } },
-    // what OpenStreetMap knows of the ground, close by: [classes, colour, how strong at which zoom]
-    areas('landuse', 'landuse', 10, P, shown, [
-      [['residential', 'suburb', 'neighbourhood', 'quarter'], P.town2, [11, 0, 12, 0.8, 13, 1]], [['industrial', 'railway', 'garages'], P.industry, [10, 0, 12, 0.8, 13, 1]],
-      [['commercial', 'retail'], P.busy, [11, 0, 12, 0.6, 13, 1]], [['school', 'university', 'college', 'kindergarten', 'library'], P.school, [12, 0, 14, 1]], [['hospital'], P.hospital, [12, 0, 14, 1]],
-    ]),
-    areas('landcover', 'landcover', 8, P, shown, [
-      [['grass'], P.grass, [11, 0, 13, 1]], [['wood'], P.trees[0], [9, 0, 12, 1]], [['sand'], P.sand, [8, 0, 10, 1]],
-    ], { park: [P.park, [10, 0, 11, 0.4, 12, 1]] }),
-    areas('landuse_green', 'landuse', 12, P, shown, [[['cemetery'], P.grave, [12, 0, 13, 1]], [['pitch', 'track', 'playground', 'stadium'], P.pitch, [13, 0, 14, 0.7, 15, 1]]]),
+    // what OpenStreetMap knows of the ground, close by
+    areas('landuse', 'landuse', 10, P, shown, zoomed(10.5, 0, 12.5, 1), [[['residential', 'suburb', 'neighbourhood', 'quarter'], P.town2], [['industrial', 'railway', 'garages'], P.industry], [['commercial', 'retail'], P.busy], [['school', 'university', 'college', 'kindergarten', 'library'], P.school], [['hospital'], P.hospital]]),
+    areas('landcover', 'landcover', 9, P, shown, zoomed(9.5, 0, 12, 1), [[['grass'], P.grass], [['wood'], P.trees[0]], [['sand'], P.sand]], P.park),
+    areas('landuse_green', 'landuse', 12, P, shown, zoomed(12, 0, 14, 1), [[['cemetery'], P.grave], [['pitch', 'track', 'playground', 'stadium'], P.pitch]]),
   ];
 }
 
-/** Areas of several kinds as one layer. parks: grass that is a park has a colour of its own. */
-function areas(id, sourceLayer, minzoom, P, shown, kinds, { park } = {}) {
-  const PARKS = ['park', 'garden', 'golf_course', 'recreation_ground', 'village_green'], isPark = ['match', ['get', 'subclass'], PARKS, true, false];
-  const what = (pick, rest) => ['match', ['get', 'class'], ...kinds.flatMap((k) => [k[0], park && k[0][0] === 'grass' ? ['case', isPark, pick([null, ...park]), pick(k)] : pick(k)]), rest];
-  const stops = [...new Set([...kinds.map((k) => k[2]), ...(park ? [park[1]] : [])].flatMap((row) => row.filter((_, i) => i % 2 === 0)))].sort((a, b) => a - b);
+/** Areas of several kinds as one layer: [classes, colour], bottom to top. park: the colour of grass that is a park. */
+function areas(id, sourceLayer, minzoom, P, shown, strength, kinds, park) {
+  const isPark = ['match', ['get', 'subclass'], ['park', 'garden', 'golf_course', 'recreation_ground', 'village_green'], true, false];
+  const what = (pick) => ['match', ['get', 'class'], ...kinds.slice(0, -1).flatMap((k, i) => [k[0], park && k[0][0] === 'grass' ? ['case', isPark, pick([null, park], kinds.length), pick(k, i)] : pick(k, i)]), pick(kinds.at(-1), kinds.length - 1)];
   return {
     id, type: 'fill', source: MAP, 'source-layer': sourceLayer, minzoom, filter: isClass(...kinds.flatMap((k) => k[0])),
-    layout: { ...shown, 'fill-sort-key': what((k) => (k[0] ? kinds.indexOf(k) : kinds.length), 0) },
-    paint: { 'fill-antialias': false, 'fill-color': what((k) => ink(k[1]), ink(P.town2)), 'fill-opacity': zoomed(...stops.flatMap((z) => [z, what((k) => +valueAt(k[2], z).toFixed(2), 0)])) },
+    layout: { ...shown, 'fill-sort-key': what((k, i) => i) }, paint: { 'fill-antialias': false, 'fill-color': what((k) => ink(k[1])), 'fill-opacity': strength },
   };
 }
 
@@ -290,68 +276,72 @@ function waterLayers(P, o, sat) {
   const layout = { visibility: sat ? 'none' : 'visible', 'line-cap': ['step', ['zoom'], 'butt', 10, 'round'], 'line-join': ['step', ['zoom'], 'miter', 10, 'round'] }, open = ['!=', ['get', 'brunnel'], 'tunnel'], always = ['!=', ['get', 'intermittent'], 1];
   // the sea goes down in steps and the mountains rise in faces, all cut from the same thin paper (tools/land/light.py)
   const step = (v, a) => ink([...v.slice(0, 3)], +a.toFixed(3)), A = o.theme === 'dark' ? { shade: [0.14, 0.16, 0.18], light: [0.065, 0.075] } : { shade: [0.045, 0.056, 0.066], light: [0.2, 0.26] };
-  const faces = (deep, face) => ['match', ['get', 's'], ...[0.3, 0.34, 0.3].flatMap((k, i) => [i + 1, step(P.deep, P.deepAmount * k * deep)]), 4, step(P.light, A.light[0] * face), 5, step(P.light, A.light[1] * face), 6, step(P.shade, A.shade[0] * face), 7, step(P.shade, A.shade[1] * face), step(P.shade, A.shade[2] * face)];
   const f = o.hillshade ? 0 : 1; // "Terrain shading" draws the mountains in its own way
+  const line = (id, minzoom, filter, width, strength) => ({ id, type: 'line', source: MAP, 'source-layer': 'waterway', filter: all(open, always, filter), minzoom, layout, paint: { 'line-color': ink(P.water), 'line-width': width, 'line-opacity': strength } });
   return [
-    { id: 'waterway', type: 'line', source: MAP, 'source-layer': 'waterway', filter: all(open, always, ['any', isClass('river', 'canal'), ['>=', ['zoom'], 12]]), minzoom: 4, layout, paint: { 'line-color': ink(P.water), 'line-width': byKind(['match', ['get', 'class'], ['river', 'canal'], 'river', 'stream'], { river: [4, 0.6, 7, 1.1, 10, 2, 14, 4, 18, 22], stream: [12, 0.7, 15, 1.8, 18, 7] }, [4, 18], 1.4), 'line-opacity': zoomed(4, 0, 5.5, 1) } },
+    line('waterway', 4, isClass('river', 'canal'), curved(1.4, 4, 0.6, 7, 1.1, 10, 2, 14, 4, 18, 22), zoomed(4, 0, 5.5, 1)),
+    line('waterway_small', 11.5, not(isClass('river', 'canal')), curved(1.4, 12, 0.7, 15, 1.8, 18, 7), zoomed(11.5, 0, 13, 0.9)),
     { id: 'water', type: 'fill', source: MAP, 'source-layer': 'water', filter: all(open, always), layout: { visibility: 'visible' }, paint: sat ? { ...SEA_TINT } : { 'fill-color': ink(P.water) } },
-    { id: 'disha-light', type: 'fill', source: 'disha-land', 'source-layer': 'light', maxzoom: 15, layout: { visibility: sat ? 'none' : 'visible' }, paint: { 'fill-antialias': false, 'fill-color': zoomed(0, faces(1, 0.75 * f), 5, faces(1, f), 7, faces(1, 0.96 * f), 10, faces(0.15, 0.9 * f), 11, faces(0, 0.8 * f), 13, faces(0, 0.6 * f), 15, faces(0, 0)) } },
+    { id: 'disha-deep', type: 'fill', source: 'disha-land', 'source-layer': 'light', filter: ['<', ['get', 's'], 4], maxzoom: 9, layout: { visibility: sat ? 'none' : 'visible' }, paint: { 'fill-antialias': false, 'fill-color': colorFrom([0.3, 0.34, 0.3].map((k) => step(P.deep, P.deepAmount * k)), ['-', ['get', 's'], 1]), 'fill-opacity': zoomed(7, 1, 9, 0) } },
+    { id: 'disha-light', type: 'fill', source: 'disha-land', 'source-layer': 'light', filter: ['>', ['get', 's'], 3], maxzoom: 15, layout: { visibility: sat ? 'none' : 'visible' }, paint: { 'fill-antialias': false, 'fill-color': colorFrom([...A.light.map((a) => step(P.light, a)), ...A.shade.map((a) => step(P.shade, a))], ['-', ['get', 's'], 4]), 'fill-opacity': zoomed(0, 0.75 * f, 5, f, 10, 0.9 * f, 13, 0.6 * f, 15, 0) } },
   ];
 }
 
 // ---- roads: one family. Highways are warm, streets are white, lanes are thin ----
-const ROAD_KIND = ['match', ['get', 'class'], ['motorway', 'trunk'], ['case', ['==', ['get', 'ramp'], 1], 'ramp', 'main'], 'primary', ['case', ['==', ['get', 'ramp'], 1], 'link', 'big'], ['secondary', 'tertiary'], ['case', ['==', ['get', 'ramp'], 1], 'link', 'mid'], ['minor', 'busway'], 'small', 'lane'];
+// What a road is, as a number: the place in the lists below.
+const ROAD_ORDER = ['lane', 'small', 'mid', 'link', 'big', 'ramp', 'main'];
+const ROAD_KIND = ['match', ['concat', ['get', 'class'], ['get', 'ramp']], ['motorway', 'trunk'], 6, ['motorway1', 'trunk1'], 5, 'primary', 4, ['primary1', 'secondary1', 'tertiary1'], 3, ['secondary', 'tertiary'], 2, ['minor', 'busway'], 1, 0];
 const ROAD_WIDTH = { // of the road itself; its edge is that and two sides
   lane: [14, 0.6, 15, 1.5, 16, 3.2, 18, 10, 20, 24], small: [12, 0.5, 13, 1.1, 14, 2, 15, 3.4, 16, 6, 18, 17, 20, 40], mid: [10, 0.8, 12, 1.5, 14, 3.8, 16, 9, 18, 23, 20, 50],
   link: [11, 1, 12, 1.5, 14, 3, 16, 7, 18, 19, 20, 42], ramp: [11, 1.1, 12, 1.5, 14, 3.8, 16, 9, 18, 23, 20, 50], big: [8, 0.8, 10, 1.3, 12, 2.5, 14, 5, 16, 11, 18, 27, 20, 62], main: [7, 0.9, 9, 1.7, 11, 2.7, 13, 4.6, 15, 8.5, 17, 20, 20, 74],
 };
 const ROAD_SIDES = { lane: [0.7, 1.4], small: [0.8, 1.6], mid: [0.9, 1.8], link: [0.9, 1.8], ramp: [1, 2], big: [0.9, 2], main: [0.9, 2.2] };
-const ROAD_FROM = { main: 7, big: 8, mid: 10, ramp: 11, link: 11, small: 12, lane: 14 }; // the tiles' zoom
-const ROAD_ORDER = ['lane', 'small', 'mid', 'link', 'big', 'ramp', 'main'];
+const BRIDGES = 11; // from here on a bridge lies over the road below it; further out it is a road like any other
+const ROAD_STOPS = [7, 10, 12, 14, 16, 18, 20]; // (each of them costs: see the top of this file)
 
 function roadLayers(P, o, sat) {
   const R = P.road, T = { source: MAP, 'source-layer': 'transportation', type: 'line' }, open = ['!=', ['get', 'brunnel'], 'tunnel'], bridge = ['==', ['get', 'brunnel'], 'bridge'];
-  const drawn = { visibility: sat ? 'none' : 'visible' }, round = { 'line-cap': 'round', 'line-join': 'round' };
-  const pick = (rows) => ['match', ROAD_KIND, ...ROAD_ORDER.slice(0, -1).flatMap((k) => [k, rows[k]]), rows.main];
-  const known = ['any', isClass('motorway', 'trunk'), ...[[8, 'primary'], [10, 'secondary', 'tertiary'], [12, 'minor', 'busway'], [14, 'service']].map(([z, ...c]) => from(z, isClass(...c)))];
-  const order = { 'line-sort-key': pick(Object.fromEntries(ROAD_ORDER.map((k, i) => [k, i]))) };
-  const grown = Object.fromEntries(ROAD_ORDER.map((k) => [k, ROAD_WIDTH[k].map((v, i, row) => (i % 2 ? +(v + ROAD_SIDES[k][0] + (ROAD_SIDES[k][1] - ROAD_SIDES[k][0]) * (i / row.length)).toFixed(2) : v))]));
-  const fade = (more = {}) => byKind(ROAD_KIND, Object.fromEntries(ROAD_ORDER.map((k) => [k, more[k] || [ROAD_FROM[k] - 1, 0, ROAD_FROM[k], k === 'main' || k === 'ramp' || k === 'link' ? 1 : 0, ROAD_FROM[k] + 1, 1]])), [7, 16]);
-  const filter = (where) => all(where, known, ['!=', ['get', 'ramp'], ['case', ['>=', ['zoom'], 11], 2, 1]]); // ramps from zoom 11
-  const edge = (id, where, cap) => ({ id, ...T, minzoom: 7.6, filter: filter(where), layout: { ...drawn, ...round, ...cap, ...order }, paint: {
-    'line-color': pick({ lane: ink(R.smallEdge), small: ink(R.smallEdge), mid: ink(R.midEdge), link: ink(R.midEdge), ramp: ink(R.mainEdge), big: ink(R.bigEdge), main: ink(R.mainEdge) }),
-    'line-width': byKind(ROAD_KIND, grown, [7, 20], 1.35), 'line-opacity': fade({ main: [7, 0.5, 9, 1], big: [8, 0, 9, 0.65, 10, 1], mid: [10, 0, 12, 1], small: [13, 0, 14, 1], lane: [14, 0, 15, 0.7, 16, 1] }) } });
-  const top = (id, where) => ({ id, ...T, minzoom: 7.6, filter: filter(where), layout: { visibility: 'visible', ...round, 'line-cap': sat ? 'butt' : 'round', ...order }, paint: { // (see-through ends would show where they overlap)
-    'line-color': sat ? WHITE : pick({ lane: ink(R.small), small: ink(R.small), mid: ink(R.mid), link: ink(R.mid), ramp: ink(R.main), big: ink(R.big), main: ink(R.main) }),
-    'line-width': byKind(ROAD_KIND, ROAD_WIDTH, [7, 20], 1.35),
-    'line-opacity': sat ? pick({ lane: 0, small: 0, mid: 0.5, link: 0, ramp: 0, big: 0.55, main: 0.55 }) : fade() } }); // satellite: a faint network of main roads, to know the way
-  const far = ['match', ['get', 'class'], ['motorway', 'trunk'], 'main', 'primary', 'big', 'mid'];
-  const ground = all(open, not(bridge));
+  const drawn = { visibility: sat ? 'none' : 'visible' }, round = { 'line-cap': ['step', ['zoom'], 'butt', 14, 'round'], 'line-join': ['step', ['zoom'], 'miter', 14, 'round'] }; // (on a thin road nobody sees them, and they are most of its shapes)
+  const listed = (rows) => ROAD_ORDER.map((k) => rows[k]), color = (rows) => colorFrom(listed(rows).map((v) => ink(v)), ROAD_KIND);
+  /** Each kind of road comes at a zoom of its own; its edges a little later, when there is room for them. */
+  const known = (later) => ['any', isClass('motorway', 'trunk'), ...[[8, 'primary'], [10, 'secondary', 'tertiary'], [12, 'minor', 'busway'], [14, 'service']].map(([z, ...c]) => from(z + later, isClass(...c)))];
+  const order = { 'line-sort-key': ROAD_KIND };
+  const width = (sides) => ['interpolate', ['exponential', 1.35], ['zoom'], ...ROAD_STOPS.flatMap((z, i) => [z, pickFrom(ROAD_ORDER.map((k) => {
+    const [a, b] = sides ? ROAD_SIDES[k] : [0, 0];
+    return +(valueAt(ROAD_WIDTH[k], z, 1.35) + a + (b - a) * (i / (ROAD_STOPS.length - 1))).toFixed(2);
+  }), ROAD_KIND)])];
+  const filter = (where, later = 0) => all(where, known(later), ['!=', ['get', 'ramp'], ['case', ['>=', ['zoom'], 11], 2, 1]]); // ramps from zoom 11
+  const edge = (id, where, cap) => ({ id, ...T, minzoom: 7.6, filter: filter(where, 1), layout: { ...drawn, ...round, ...cap, ...order }, paint: {
+    'line-color': color({ lane: R.smallEdge, small: R.smallEdge, mid: R.midEdge, link: R.midEdge, ramp: R.mainEdge, big: R.bigEdge, main: R.mainEdge }), 'line-width': width(true), 'line-opacity': zoomed(7.6, 0.5, 9.5, 1) } });
+  const top = (id, where) => ({ id, ...T, minzoom: 7.6, filter: filter(where), layout: { visibility: 'visible', ...round, ...(sat ? { 'line-cap': 'butt' } : {}), ...order }, paint: { // (see-through ends would show where they overlap)
+    'line-color': sat ? WHITE : color({ lane: R.small, small: R.small, mid: R.mid, link: R.mid, ramp: R.main, big: R.big, main: R.main }), 'line-width': width(false),
+    'line-opacity': sat ? pickFrom([0, 0, 0.5, 0, 0.55, 0, 0.55], ROAD_KIND) : 1 } }); // satellite: a faint network of main roads, to know the way
+  const thread = (id, minzoom, maxzoom, classes, size, strength, onPhoto) => ({ id, ...T, minzoom, maxzoom, filter: all(open, ['!=', ['get', 'ramp'], 1], isClass(...classes)), layout: { visibility: 'visible' }, paint: { 'line-color': sat ? WHITE : ink(R.far), 'line-width': zoomed(...size), 'line-opacity': zoomed(...(sat ? onPhoto : strength)) } });
+  const ground = all(open, ['any', not(bridge), ['<', ['zoom'], BRIDGES]]);
   const before = [
     // far away: one fine thread
-    { id: 'road_far', ...T, minzoom: 4.6, maxzoom: 11, filter: all(open, ['!=', ['get', 'ramp'], 1], ['any', isClass('motorway', 'trunk'), from(6, isClass('primary')), from(8, isClass('secondary', 'tertiary'))]), layout: { visibility: 'visible' }, paint: {
-      'line-color': sat ? WHITE : ink(R.far), 'line-width': byKind(far, { main: [4, 0.5, 6, 0.8, 8, 1.2], big: [6, 0.4, 9, 0.95], mid: [8, 0.4, 10, 0.7] }, [4, 11]),
-      'line-opacity': byKind(far, sat ? { main: [4, 0, 6, 0.4, 7, 0.5, 8, 0], big: [6, 0, 8, 0.4, 9, 0], mid: [7, 0] } : { main: [4, 0, 5, 0.3, 6, 0.65, 7, 0.85, 8, 0], big: [6, 0, 7, 0.3, 8, 0.65, 9, 0], mid: [8, 0, 9, 0.25, 10, 0.42, 11, 0] }, [4, 11]) } },
+    thread('road_far_mid', 8, 11, ['secondary', 'tertiary'], [8, 0.4, 10, 0.7], [8, 0, 9, 0.25, 10, 0.42, 11, 0], [8, 0]),
+    thread('road_far_big', 6, 9, ['primary'], [6, 0.4, 9, 0.95], [6, 0, 7, 0.3, 8, 0.65, 9, 0], [6, 0, 8, 0.4, 9, 0]),
+    thread('road_far', 4.6, 8, ['motorway', 'trunk'], [4, 0.5, 6, 0.8, 8, 1.2], [4.6, 0, 6, 0.65, 7, 0.85, 8, 0], [4.6, 0, 6, 0.4, 7, 0.5, 8, 0]),
     { id: 'road_tunnel', ...T, minzoom: 11, filter: all(['==', ['get', 'brunnel'], 'tunnel'], isClass('motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor')), layout: { ...drawn, 'line-join': 'round' }, paint: { 'line-color': ink(R.midEdge), 'line-width': curved(1.35, 11, 1, 14, 3.5, 18, 20), 'line-opacity': 0.55, 'line-dasharray': [1.2, 0.6] } },
     { id: 'road_path', ...T, minzoom: 14, filter: all(isClass('path', 'pedestrian', 'track'), open), layout: { ...drawn, 'line-join': 'round' }, paint: { 'line-color': ink(R.path), 'line-width': curved(1.3, 14, 0.7, 16, 1.3, 19, 3.5), 'line-dasharray': [1.6, 1.3], 'line-opacity': zoomed(14, 0, 15.5, 0.9) } },
   ];
   const rail = { source: MAP, 'source-layer': 'transportation', type: 'line' };
   // Village roads from the government's survey: a little finer than a small road of the map, because nobody has
-  // looked at each of them. k = 2 is a track without a surface.
-  const V = { source: 'disha-roads', 'source-layer': 'roads', type: 'line', minzoom: 11.6, layout: { ...drawn, ...round } }, track = ['==', ['get', 'k'], 2];
-  const wide = [12, 0.55, 13, 1, 14, 1.6, 15, 2.7, 16, 4.6, 18, 12.5, 20, 30];
-  const both = (by) => byKind(['case', track, 'track', 'road'], { road: wide.map((v, i) => (i % 2 ? +(v + by).toFixed(2) : v)), track: wide.map((v, i) => (i % 2 ? +(v * 0.62 + by).toFixed(2) : v)) }, [12, 20], 1.35);
+  // looked at each of them.
+  const V = { source: 'disha-roads', 'source-layer': 'roads', type: 'line', minzoom: 11.6, layout: { ...drawn, ...round } };
+  const wide = [12, 0.55, 13, 1, 14, 1.6, 15, 2.7, 16, 4.6, 18, 12.5, 20, 30], both = (by) => curved(1.35, ...wide.map((v, i) => (i % 2 ? +(v + by).toFixed(2) : v))); // (one width for all: nothing travels with the tiles)
   const village = {
     edge: { id: 'village_edge', ...V, minzoom: 13, paint: { 'line-color': ink(R.smallEdge), 'line-width': both(1), 'line-opacity': zoomed(13, 0, 14, 0.8) } },
     top: { id: 'village', ...V, paint: { 'line-color': ink(R.small), 'line-width': both(0), 'line-opacity': zoomed(11.6, 0, 12.5, 0.9) /* early: where these are, the map has little else */ } },
   };
   return {
-    before,
+    village: [village.edge, village.top], before,
     after: [
-      village.edge, edge('road_edge', ground, {}), village.top, top('road', ground), // (so that they open into each other where they meet)
+      edge('road_edge', ground, {}), top('road', ground),
       { id: 'rail', ...rail, minzoom: 9, filter: all(isClass('rail', 'transit'), open), layout: { ...drawn, 'line-join': 'round' }, paint: { 'line-color': ink(P.rail), 'line-width': curved(1.3, 9, 0.5, 12, 0.9, 15, 1.5, 19, 4), 'line-opacity': zoomed(9, 0, 11, 0.7) } },
       { id: 'rail_ties', ...rail, minzoom: 14, filter: all(isClass('rail'), open), layout: { ...drawn, 'line-join': 'round' }, paint: { 'line-color': ink(P.rail), 'line-width': curved(1.3, 14, 2.4, 17, 5, 19, 9), 'line-dasharray': [0.25, 4], 'line-opacity': zoomed(14, 0, 15, 0.7) } },
-      edge('bridge_edge', bridge, { 'line-cap': 'butt' }), top('bridge', bridge),
+      ...[edge('bridge_edge', bridge, { 'line-cap': 'butt' }), top('bridge', bridge)].map((l) => ({ ...l, minzoom: BRIDGES })),
     ],
   };
 }
@@ -361,7 +351,7 @@ function houseLayers(P, o, sat) {
   const layout = { visibility: sat ? 'none' : 'visible' };
   const kinds = [['houses', { source: 'disha-houses', 'source-layer': 'building_footprints', filter: ['>=', ['coalesce', ['get', 'confidence'], 1], 0.68] }], ['building', { source: MAP, 'source-layer': 'building' }]]; // confidence: how sure Google is that it is one
   return kinds.map(([id, more]) => [
-    { id: `${id}-shade`, type: 'fill', ...more, minzoom: 15, layout, paint: { 'fill-color': ink(P.buildingEdge), 'fill-antialias': false, 'fill-translate': zoomed(15, ['literal', [0.35, 0.45]], 17, ['literal', [0.75, 0.95]], 19, ['literal', [1.5, 1.9]]), 'fill-opacity': zoomed(15, 0, 15.5, 0.9) } },
+    { id: `${id}-shade`, type: 'fill', ...more, minzoom: 16, layout, paint: { 'fill-color': ink(P.buildingEdge), 'fill-antialias': false, 'fill-translate': zoomed(16, ['literal', [0.5, 0.65]], 17, ['literal', [0.75, 0.95]], 19, ['literal', [1.5, 1.9]]), 'fill-opacity': zoomed(16, 0, 16.5, 0.9) } },
     { id, type: 'fill', ...more, minzoom: 14.5, layout, paint: { 'fill-color': ink(P.building), 'fill-antialias': true, 'fill-opacity': zoomed(14.5, 0, 15.1, 1) } },
   ]);
 }
@@ -371,16 +361,15 @@ function borderLayers(P, sat) {
   const land = ['!=', ['get', 'maritime'], 1], level = (n) => ['==', ['get', 'admin_level'], n], open = ['==', ['get', 'disputed'], 1], agreed = all(not(open), not(['has', 'claimed_by']));
   const lines = all(land, level(2), agreed, ['any', ['has', 'adm0_l'], ['has', 'adm0_r']], not(between('IND', 'CHN')), not(between('PAK', 'CHN')));
   const ours = ['any', ['==', ['get', 'k'], 'in'], all(['==', ['get', 'k'], 'world'], ['<', ['zoom'], BORDERS_SAY])];
-  const state = all(land, level(4), ['any', agreed, ['in', ['coalesce', ['get', 'disputed_name'], ''], ['literal', STATE_LINES]]]), isState = ['match', ['get', 'admin_level'], 4, 'state', 'district'];
+  const state = all(land, level(4), ['any', agreed, ['in', ['coalesce', ['get', 'disputed_name'], ''], ['literal', STATE_LINES]]]);
   const width = zoomed(1, 0.5, 2.5, 0.7, 4, 1.05, 7, 1.5, 12, 2.2), strength = zoomed(1, 0.42, 2.5, 0.55, 4, 0.8);
-  const glow = { 'line-color': ink(P.borderGlow), 'line-width': zoomed(4, 3.4, 7, 5, 12, 8), 'line-blur': 2, 'line-opacity': zoomed(4, 0, 5, 1) }, line = { 'line-color': ink(P.border), 'line-width': width }, dots = { 'line-dasharray': [1.5, 2] };
+  const line = { 'line-color': ink(P.border), 'line-width': width }, dots = { 'line-dasharray': [1.5, 2] };
   return [
     { id: 'disha-states', type: 'line', source: 'disha-states', minzoom: 2.8, maxzoom: 5, layout, paint: { 'line-color': ink(P.state), 'line-width': zoomed(3, 0.5, 5, 0.75), 'line-opacity': zoomed(2.8, 0, 3.8, 0.55, 4.7, 0.55, 5, 0.1), 'line-dasharray': [2.4, 1.8] } },
-    { id: 'disha-border-glow', ...own, minzoom: 4, filter: ours, layout, paint: { ...glow } },
     { id: 'disha-border', ...own, filter: ours, layout, paint: { ...line, 'line-opacity': strength } },
     { id: 'disha-border-open', ...own, maxzoom: BORDERS_SAY, filter: ['==', ['get', 'k'], 'open'], layout, paint: { ...line, ...dots, 'line-opacity': 0.55 } },
-    { id: 'boundary_3', ...B, minzoom: 4.5, filter: ['any', state, all(land, level(5), not(open), ['>=', ['zoom'], 8])], layout, paint: { 'line-color': ['match', isState, 'state', ink(P.state), ink(P.district)], 'line-width': byKind(isState, { state: [4, 0.6, 7, 0.95, 12, 1.5], district: [8, 0.5, 12, 1] }, [4, 12]), 'line-opacity': byKind(isState, { state: [4, 0, 5, 0.45, 6, 0.6, 8, 0.75], district: [8, 0, 9, 0.4, 10, 0.55, 13, 0.4] }, [4, 13]), 'line-dasharray': [3.2, 2.1] } },
-    { id: 'boundary_2_glow', ...B, minzoom: BORDERS_SAY, filter: lines, layout, paint: { ...glow } },
+    { id: 'boundary_district', ...B, minzoom: 8, filter: all(land, level(5), not(open)), layout, paint: { 'line-color': ink(P.district), 'line-width': zoomed(8, 0.5, 12, 1), 'line-opacity': zoomed(8, 0, 9.5, 0.55, 13, 0.4), 'line-dasharray': [3.2, 2.1] } },
+    { id: 'boundary_3', ...B, minzoom: 4.5, filter: state, layout, paint: { 'line-color': ink(P.state), 'line-width': zoomed(4.5, 0.6, 7, 0.95, 12, 1.5), 'line-opacity': zoomed(4.5, 0, 5.3, 0.55, 8, 0.75), 'line-dasharray': [3.2, 2.1] } },
     { id: 'boundary_2', ...B, minzoom: BORDERS_SAY, filter: lines, layout, paint: { ...line, 'line-opacity': strength } },
     { id: 'boundary_disputed', ...B, minzoom: BORDERS_SAY, filter: all(land, open, level(2), ['within', ELSEWHERE]), layout, paint: { ...line, ...dots, 'line-opacity': 0.7 } },
   ];
@@ -418,20 +407,20 @@ export function buildStyle(base, options = {}) {
       'disha-traffic': { type: 'raster', tiles: [TRAFFIC_TILES], tileSize: 256, maxzoom: CONFIG.traffic.maxzoom, attribution: CONFIG.traffic.attribution },
       'disha-borders': { type: 'geojson', data: appUrl(W.borders.path), maxzoom: 12, tolerance: 0.35, attribution: W.borders.attribution },
       'disha-states': file('states', { maxzoom: 6, tolerance: 0.3 }),
-      'disha-cities': file('cities', { maxzoom: 9, attribution: 'City sizes: GeoNames' }), 'disha-regions': file('regions', { maxzoom: 9 }),
-      'disha-seas': file('seas', whole), 'disha-lands': file('lands', whole),
+      'disha-places': file('places', { maxzoom: 9, attribution: 'City sizes: GeoNames' }), // cities (p: how important) and states (from: the zoom they come at)
+      'disha-curves': file('curves', whole), // names along a line: seas (size) and mountains, plains, deserts (gap)
     },
     layers: [
       ...groundLayers(P, o, sat),
       { id: 'disha-hillshade', type: 'hillshade', source: 'disha-dem', layout: on(o.hillshade && !sat), paint: { 'hillshade-exaggeration': 0.45, 'hillshade-shadow-color': ink(P.shade, dark ? 0.7 : 0.5), 'hillshade-highlight-color': ink(P.light, dark ? 0.2 : 0.5), 'hillshade-accent-color': ink(P.shade, dark ? 0.4 : 0.25) } },
       ...waterLayers(P, o, sat),
-      ...houses, // (here, because every change between tiles of ours and the others costs time)
+      ...houses, ...roads.village, // (here, because every change between tiles of ours and the others costs time)
       { id: 'aeroway', type: 'fill', source: MAP, 'source-layer': 'aeroway', minzoom: 10, filter: all(['==', ['geometry-type'], 'Polygon'], not(isClass('runway', 'taxiway'))), layout: on(!sat), paint: { 'fill-color': ink(P.airport), 'fill-opacity': zoomed(10, 0, 11.5, 1) } },
-      { id: 'runway', type: 'line', source: MAP, 'source-layer': 'aeroway', minzoom: 10, filter: ['any', isClass('runway'), from(12, isClass('taxiway'))], layout: on(!sat), paint: { 'line-color': ink(P.runway), 'line-width': byKind(['match', ['get', 'class'], 'runway', 'runway', 'taxiway'], { runway: [10, 1.5, 18, 60], taxiway: [12, 0.8, 18, 16] }, [10, 18], 1.5) } },
+      ...[['taxiway', 12, [12, 0.8, 18, 16]], ['runway', 10, [10, 1.5, 18, 60]]].map(([id, minzoom, size]) => ({ id, type: 'line', source: MAP, 'source-layer': 'aeroway', minzoom, filter: isClass(id), layout: on(!sat), paint: { 'line-color': ink(P.runway), 'line-width': curved(1.5, ...size) } })),
       ...roads.before, ...buildings, ...roads.after,
       ...borderLayers(P, sat),
       // Only when the map is tilted (js/map.js): from straight above, houses are flat paper.
-      { id: 'building-3d', type: 'fill-extrusion', source: MAP, 'source-layer': 'building', minzoom: 15, filter: not(['has', 'hide_3d']), layout: on(o.buildings3d && !sat), paint: { 'fill-extrusion-color': ink(P.building3d), 'fill-extrusion-height': ['get', 'render_height'], 'fill-extrusion-base': ['get', 'render_min_height'], 'fill-extrusion-opacity': 0 } },
+      { id: 'building-3d', type: 'fill-extrusion', source: MAP, 'source-layer': 'building', minzoom: 15, filter: not(['has', 'hide_3d']), layout: on(o.buildings3d && !sat), paint: { 'fill-extrusion-color': ink(P.building3d), 'fill-extrusion-height': ['get', 'render_height'], 'fill-extrusion-base': ['get', 'render_min_height'], 'fill-extrusion-opacity': 0.92 } },
       // just under the names: railway lines, and live traffic on the roads
       { id: 'disha-rail', type: 'raster', source: 'disha-rail', layout: on(o.rail), paint: { 'raster-opacity': 0.85 } },
       { id: 'disha-traffic', type: 'raster', source: 'disha-traffic', minzoom: CONFIG.traffic.minzoom, layout: on(o.traffic), paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0 } },

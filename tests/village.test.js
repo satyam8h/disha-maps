@@ -47,7 +47,8 @@ test('village roads: the files are what the list says, all in India, and small',
 test('village roads lie under the roads of the map, and not on satellite photos', () => {
   for (const theme of ['light', 'dark']) {
     const ids = buildStyle(liberty(), { theme }).layers.map((l) => l.id);
-    assert.deepEqual(ids.slice(ids.indexOf('village_edge'), ids.indexOf('village_edge') + 4), ['village_edge', 'road_edge', 'village', 'road']);
+    assert.equal(ids.indexOf('village'), ids.indexOf('village_edge') + 1, 'next to each other: a change between sources costs time');
+    assert.ok(ids.indexOf('village') < ids.indexOf('road_edge') && ids.indexOf('village') > ids.indexOf('houses'));
   }
   const sat = buildStyle(liberty(), { basemap: 'satellite' });
   for (const id of ['village', 'village_edge']) assert.equal(sat.layers.find((l) => l.id === id).layout.visibility, 'none');
