@@ -35,7 +35,7 @@ export default function addCamView(ctx) {
   function pickSpot() {
     ctx.pickOnMap({ title: t('Tap the spot the camera shows'), onPick: (p) => {
       if (p && Number.isFinite(p.lat)) d.spot = { lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5) };
-      if (!disposed) render();
+      if (!disposed) { render(); ctx.panel.setSnap('full'); }
     } });
   }
 
@@ -56,6 +56,9 @@ export default function addCamView(ctx) {
   }
 
   function done(code) {
+    ctx.panel.setSnap('full');
+    const scroller = document.getElementById('panel-scroll');
+    if (scroller) scroller.scrollTop = 0;
     body.replaceChildren(
       h('div', { class: 'addcam-done' }, ic('check', { size: 30 }), h('h3', null, t('Thank you. One last step')),
         h('p', null, t('Put this code in your channel’s description on YouTube. It shows that the camera is really yours.')),

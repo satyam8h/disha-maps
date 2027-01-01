@@ -598,6 +598,8 @@ try {
       await settle(page, 600);
       await page.touchscreen.tap(150, 250);
       await page.locator('#panel .addcam-spot.on').waitFor({ timeout: 5000 });
+      await settle(page, 500);
+      assert.ok((await page.locator('#panel').boundingBox()).y < 200, 'the form is open again');
       assert.equal(await page.locator('#panel .addcam input.field').nth(1).inputValue(), 'Station Road, Gaya');
       await page.locator('#panel .addcam-send').click();
       await toastSays('Only the owner can add a camera.');
@@ -612,6 +614,9 @@ try {
       state.fail.cameras = 0;
       await page.locator('#panel .addcam-send').click();
       await page.locator('#panel .addcam-code', { hasText: 'DISHA-1A2B3C' }).waitFor({ timeout: 5000 });
+      await settle(page, 500);
+      const box = await page.locator('#panel .addcam-code').boundingBox();
+      assert.ok(box.y > 0 && box.y + box.height < page.viewportSize().height, 'the code can be seen');
       const { lat, lon, ...sent } = state.added[0];
       assert.deepEqual(sent, { v: 1, yt: 'h:@myroad', name: 'Station Road, Gaya', shows: 'market', owner: true });
       assert.ok(Number.isFinite(lat) && Number.isFinite(lon));
