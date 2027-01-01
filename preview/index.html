@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta name="disha-no-sw">
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Disha try-out</title>
+<meta name="description" content="Disha is a fast, private map app: search, directions for driving, two-wheelers, walking and cycling, turn-by-turn navigation with voice, satellite and 3D. Built on OpenStreetMap.">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Disha">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="dns-prefetch" href="https://photon.komoot.io">
+<link rel="stylesheet" href="css/app.css">
+<!-- The map's own stylesheet comes from a CDN. Loading it without blocking lets the splash screen paint first. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl.css" media="print" onload="this.media='all'" onerror="this.onerror=null;this.href='https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css'">
+<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl.css"></noscript>
+<!-- Fetch every app file at once instead of discovering them one level at a time. i18n-hi.js is left out: only Hindi needs it. So is planet.js, for the globe. -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/pwa.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/net.js">
+<link rel="modulepreload" href="js/geo.js">
+<link rel="modulepreload" href="js/format.js">
+<link rel="modulepreload" href="js/olc.js">
+<link rel="modulepreload" href="js/digipin.js">
+<link rel="modulepreload" href="js/openinghours.js">
+<link rel="modulepreload" href="js/kinds.js">
+<link rel="modulepreload" href="js/mapstyle.js">
+<link rel="modulepreload" href="js/tiles.js">
+<link rel="modulepreload" href="js/map.js">
+<link rel="modulepreload" href="js/perf.js">
+<link rel="modulepreload" href="js/geoloc.js">
+<link rel="modulepreload" href="js/storage.js">
+<link rel="modulepreload" href="js/search.js">
+<link rel="modulepreload" href="js/areas.js">
+<link rel="modulepreload" href="js/nearby.js">
+<link rel="modulepreload" href="js/ownplaces.js">
+<link rel="modulepreload" href="js/moreplaces.js">
+<link rel="modulepreload" href="js/squares.js">
+<link rel="modulepreload" href="js/places.js">
+<link rel="modulepreload" href="js/photos.js">
+<link rel="modulepreload" href="js/ui/photorow.js">
+<link rel="modulepreload" href="js/parking.js">
+<link rel="modulepreload" href="js/weather.js">
+<link rel="modulepreload" href="js/startview.js">
+<link rel="modulepreload" href="js/voicesearch.js">
+<link rel="modulepreload" href="js/trip.js">
+<link rel="modulepreload" href="js/i18n.js">
+<link rel="modulepreload" href="js/instructions.js">
+<link rel="modulepreload" href="js/routing.js">
+<link rel="modulepreload" href="js/routelock.js">
+<link rel="modulepreload" href="js/roadchoice.js">
+<link rel="modulepreload" href="js/roadtip.js">
+<link rel="modulepreload" href="js/navigation.js">
+<link rel="modulepreload" href="js/roadalerts.js">
+<link rel="modulepreload" href="js/offline.js">
+<link rel="modulepreload" href="js/phoneplaces.js">
+<link rel="modulepreload" href="js/tilenames.js">
+<link rel="modulepreload" href="js/onphone.js">
+<link rel="modulepreload" href="js/phoneroutes.js">
+<link rel="modulepreload" href="js/savedtrip.js">
+<link rel="modulepreload" href="js/connection.js">
+<link rel="modulepreload" href="js/ui/dom.js">
+<link rel="modulepreload" href="js/ui/icons.js">
+<link rel="modulepreload" href="js/ui/sheet.js">
+<link rel="modulepreload" href="js/ui/router.js">
+<link rel="modulepreload" href="js/ui/parts.js">
+<link rel="modulepreload" href="js/ui/dialogs.js">
+<link rel="modulepreload" href="js/ui/voice.js">
+<link rel="modulepreload" href="js/ui/search-ui.js">
+<link rel="modulepreload" href="js/ui/nav.js">
+<link rel="modulepreload" href="js/ui/weather.js">
+<link rel="modulepreload" href="js/ui/morelayer.js">
+<link rel="modulepreload" href="js/ui/views/explore.js">
+<link rel="modulepreload" href="js/ui/views/results.js">
+<link rel="modulepreload" href="js/ui/views/place.js">
+<link rel="modulepreload" href="js/ui/views/directions.js">
+<link rel="modulepreload" href="js/ui/views/tip.js">
+<link rel="modulepreload" href="js/ui/views/mark.js">
+<link rel="modulepreload" href="js/ui/views/saved.js">
+<link rel="modulepreload" href="js/ui/views/offline.js">
+<link rel="modulepreload" href="js/ui/views/settings.js">
+<link rel="modulepreload" href="js/ui/views/layers.js">
+<script>
+  // Load the map library, MapLibre GL JS, from jsDelivr, falling back to unpkg. main.js waits for this
+  // promise. Browsers from before 2022 cannot read the current version, and phones without WebGL 2
+  // cannot run it (map.js finds that out). Those get the last version that still works there.
+  (function () {
+    var V = '6.23.1', OLD = '5.24.0';
+    var cdns = ['https://cdn.jsdelivr.net/npm/maplibre-gl@', 'https://unpkg.com/maplibre-gl@'];
+    function first(load) { return load(cdns[0]).catch(function () { return load(cdns[1]); }); }
+
+    function loadNew(cdn) {
+      var file = cdn + V + '/dist/maplibre-gl';
+      // Its worker is a second file. Handing it over ourselves saves a wait, and makes sure that the
+      // saved copy is used when there is no internet.
+      var worker = fetch(file + '-worker.mjs').then(function (r) { if (!r.ok) throw new Error('No worker'); return r.blob(); });
+      return Promise.all([import(file + '.mjs'), worker]).then(function (got) {
+        got[0].setWorkerUrl(URL.createObjectURL(new Blob([got[1]], { type: 'text/javascript' })));
+        return got[0];
+      });
+    }
+    function loadOld(cdn) {
+      return new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = cdn + OLD + '/dist/maplibre-gl.js';
+        s.async = true;
+        s.crossOrigin = 'anonymous'; // otherwise it cannot be saved for use without internet
+        s.onload = function () { window.maplibregl ? resolve(window.maplibregl) : reject(new Error('Could not load the map library')); };
+        s.onerror = function () { s.remove(); reject(new Error('Could not load the map library')); };
+        document.head.appendChild(s);
+      });
+    }
+    var old;
+    window.__mlOld = function () { return old = old || first(loadOld); };
+
+    var readable = true;
+    try { new Function('class A { static {} }'); } catch (e) { readable = false; } // the newest thing it uses
+    window.__ml = readable ? first(loadNew).catch(window.__mlOld) : window.__mlOld();
+    window.__ml.catch(function () {});
+
+    // Start downloading the map style now, in parallel with the app code. map.js uses this answer.
+    window.__styleP = fetch('https://tiles.openfreemap.org/styles/liberty').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  })();
+
+  // If the page was opened straight from disk (modules cannot load) or the app script never
+  // started, say why instead of leaving the splash screen spinning forever.
+  (function () {
+    function say(msg) {
+      var box = document.getElementById('boot-error'), spin = document.getElementById('boot-spin');
+      if (spin) spin.hidden = true;
+      if (box) { box.hidden = false; box.textContent = msg; }
+    }
+    if (location.protocol === 'file:') {
+      document.addEventListener('DOMContentLoaded', function () {
+        say('Disha has to be served over http, not opened as a file. In this folder run "npm start" (or "python3 -m http.server 8080") and open http://localhost:8080');
+      });
+      return;
+    }
+    setTimeout(function () { if (!window.__dishaStarted) say('Disha could not start. Check your connection and reload the page.'); }, 15000);
+  })();
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="map" role="application" aria-label="Map"></div>
+
+  <header id="top">
+    <div id="searchbar" role="search">
+      <button class="sb-btn" id="sb-menu" type="button" aria-label="Menu"></button>
+      <input id="q" type="search" inputmode="search" enterkeyhint="search" placeholder="Search Disha" aria-label="Search places or addresses" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
+      <button class="sb-btn" id="sb-clear" type="button" aria-label="Clear search" hidden></button>
+      <button class="sb-btn" id="sb-mic" type="button" aria-label="Search by voice" hidden></button>
+      <button class="sb-btn accent" id="sb-dir" type="button" aria-label="Directions"></button>
+    </div>
+    <div class="chips" id="chips" role="toolbar" aria-label="Search nearby"></div>
+    <div class="wx" id="wx" aria-label="Weather and air quality" hidden></div>
+  </header>
+
+  <div id="controls">
+    <button class="fab" id="c-layers" type="button" aria-label="Map layers"></button>
+    <button class="fab live" id="c-live" type="button" aria-label="Live cameras" title="Live cameras"></button>
+    <button class="fab" id="c-compass" type="button" aria-label="Reset north and tilt" hidden></button>
+    <button class="fab" id="c-tilt" type="button" aria-label="Toggle 3D view"><span class="t3d">3D</span></button>
+    <button class="fab" id="c-sun" type="button" aria-label="Sunlight on the globe" hidden></button>
+    <div class="zoom-pair"><button id="c-zin" type="button" aria-label="Zoom in"></button><button id="c-zout" type="button" aria-label="Zoom out"></button></div>
+    <button class="fab me" id="c-locate" type="button" aria-label="Show my location"></button>
+  </div>
+
+  <div id="mapinfo"><div class="scale" id="scale" hidden></div><div class="attrib" id="attrib"></div></div>
+
+  <section id="panel" data-snap="half" aria-label="Details">
+    <div class="grab" data-drag></div>
+    <div id="panel-scroll"></div>
+  </section>
+
+  <div id="suggest" hidden></div>
+  <div id="nav" hidden></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal" hidden></div>
+
+  <div id="boot">
+    <div class="boot-card">
+      <div class="boot-mark"><svg viewBox="22 22 58 62" width="44" height="46" aria-hidden="true"><path d="M30 74 V54 A14 14 0 0 1 44 40 H58" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 27 L74 40 L56 53 Z" fill="#f2a900" stroke="#f2a900" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="74" r="6" fill="#b4145a" stroke="#fff" stroke-width="4"/></svg></div>
+      <div class="boot-name">Disha</div>
+      <div class="boot-sub" data-t>Maps for everyone</div>
+      <div class="boot-spin" id="boot-spin"></div>
+      <div class="boot-error" id="boot-error" hidden></div>
+    </div>
+  </div>
+</div>
+<noscript><p style="padding:24px;font:16px sans-serif">Disha needs JavaScript to draw the map.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
