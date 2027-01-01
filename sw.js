@@ -10,6 +10,7 @@
 //   new version of the map data: see mapTile().
 // - Maps that someone saved for use without internet (js/offline.js) are in stores of their own, named
 //   "area-…". They are read here for what is nowhere else, never written, and never tidied away.
+// - The land colours in land/ are saved for good too, each piece when it is first shown.
 // - The small picture of the world in world/ is saved for good, and app updates keep it.
 // - The pictures of the globe view in globe/ are saved when the globe is first switched on.
 // - A map tile the map no longer wants (it moved on) stops downloading: see mapTile().
@@ -17,7 +18,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'haa859720f0';
+const VERSION = 'h360d40fe3f';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
@@ -30,8 +31,11 @@ const WORLD = 'disha-world-1';
 // The planet of the globe view, from globe/. Raise the number when the files change.
 const GLOBE = 'disha-globe-1';
 const range = (n) => [...Array(n).keys()];
+// The land colours from land/. Zoom 0 to 2 come with the app, the rest is saved as the map asks for it.
+const LAND = 'disha-land-1';
 const WORLD_FILES = ['world/borders.json', ...[['sat', 2, 'webp'], ['sea', 1, 'pbf']].flatMap(([dir, maxzoom, ext]) => range(maxzoom + 1).flatMap((z) => range(2 ** z)
   .flatMap((x) => range(2 ** z).map((y) => `world/${dir}/${z}/${x}/${y}.${ext}`))))];
+const LAND_FILES = range(3).flatMap((z) => range(2 ** z).flatMap((x) => range(2 ** z).map((y) => `land/${z}/${x}/${y}.webp`)));
 
 // Keep in step with the real files: tests/pwa.test.js fails if this list goes stale.
 const APP_FILES = [
@@ -75,6 +79,8 @@ self.addEventListener('install', (event) => {
     // The world is best effort: a file that is missing now is saved the first time the map asks for it.
     const world = await caches.open(WORLD);
     await Promise.allSettled(WORLD_FILES.map(async (f) => { if (!(await world.match(f))) await world.add(f); }));
+    const land = await caches.open(LAND);
+    await Promise.allSettled(LAND_FILES.map(async (f) => { if (!(await land.match(f))) await land.add(f); }));
     await bringAlong().catch(() => {});
     await self.skipWaiting();
   })());
@@ -92,7 +98,7 @@ async function library(address) {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = new Set([SHELL, MAPFILES, TILES, LOOK, EXTRA, WORLD, GLOBE]);
+    const keep = new Set([SHELL, MAPFILES, TILES, LOOK, EXTRA, WORLD, LAND, GLOBE]);
     for (const name of await caches.keys()) if (name.startsWith('disha-') && !keep.has(name)) await caches.delete(name);
     await self.clients.claim();
   })());
@@ -305,7 +311,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin) {
     if (url.pathname.endsWith('/sw.js')) return;
-    event.respondWith(url.pathname.includes('/world/') ? cacheFirst(request, WORLD) : url.pathname.includes('/globe/') ? cacheFirst(request, GLOBE) : appFile(request));
+    event.respondWith(url.pathname.includes('/world/') ? cacheFirst(request, WORLD) : url.pathname.includes('/land/') ? cacheFirst(request, LAND) : url.pathname.includes('/globe/') ? cacheFirst(request, GLOBE) : appFile(request));
   } else if (LIB_HOSTS.has(url.hostname)) {
     event.respondWith(cacheFirst(request, MAPFILES));
   } else if (TILE_HOSTS.has(url.hostname)) {

@@ -13,12 +13,12 @@ const LIGHT = {
   land: '#efede8', residential: '#e8e4dc', park: '#d3e5c9', grass: '#dbe9d0', wood: '#c6dcbb', cemetery: '#d2e2c7',
   pitch: '#cde5be', hospital: '#f7dddd', school: '#efe8d0', sand: '#f2e8ca', ice: '#e7f0f3', wetland: '#c3e1d2',
   water: '#bfd7e6', building: '#e7e2d8', buildingLine: '#d8d2c5', building3d: '#e0dbd0',
-  aeroway: '#e4e1ec', runway: '#d4d0e0', boundary: '#a99dc0',
+  aeroway: '#e4e1ec', runway: '#d4d0e0', boundary: '#8778ab',
   road: {
     motorway: ['#f7e6c4', '#c4a46a'], primary: ['#fbf1da', '#d4bd8a'], secondary: ['#ffffff', '#d0c9b9'],
     minor: ['#ffffff', '#e1dcd1'], path: ['#cfc8ba', '#cfc8ba'], rail: '#b8b3a7',
   },
-  text: { country: '#4a4d55', state: '#7c8089', city: '#26282c', place: '#484b51', road: '#5a5d65', water: '#4f7a96', poi: '#4a4d54' },
+  text: { country: '#43464e', state: '#5f646d', city: '#26282c', place: '#484b51', road: '#5a5d65', water: '#4f7a96', poi: '#4a4d54' },
   halo: 'rgba(255,255,255,0.92)', waterHalo: 'rgba(222,238,250,0.85)',
   hill: { shadow: 'rgba(70,58,40,0.55)', highlight: 'rgba(255,255,255,0.5)', accent: 'rgba(70,58,40,0.3)' },
 };
@@ -188,6 +188,7 @@ function restyleLayer(layer, P, o, sat) {
     paint['fill-color'] = P[FILL_COLOR[id]];
     if (id === 'park') paint['fill-outline-color'] = 'rgba(0,0,0,0)';
     if (FILL_OPACITY[id] !== undefined) paint['fill-opacity'] = dark && id === 'landcover_wetland' ? 0.25 : FILL_OPACITY[id];
+    if (id === 'park') paint['fill-opacity'] = PARK_OPACITY;
     if (id === 'landcover_wetland') delete paint['fill-pattern'];
     return;
   }
@@ -346,6 +347,19 @@ function officialBorders(layers) {
   layers.splice(layers.indexOf(land) + 1, 0, far, line);
 }
 
+/**
+ * Forest, fields, desert, snow and mountains from far away, where the map tiles have next to nothing (land/,
+ * made by tools/land/). Closer in the real woods and parks of the tiles take over. One set of pictures is for
+ * both looks: dark turns the brightness down and leaves a trace of colour.
+ */
+export const LAND_MAXZOOM = 10;
+const LAND_PAINT = {
+  light: { 'raster-fade-duration': 150, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 5.4, 1, 6.6, 0.62, 8, 0.4, LAND_MAXZOOM, 0] },
+  dark: { 'raster-fade-duration': 150, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 5.4, 0.55, 8, 0.3, LAND_MAXZOOM, 0], 'raster-brightness-max': 0.24, 'raster-saturation': 0.1, 'raster-contrast': 0.3, 'raster-hue-rotate': 35 },
+};
+/** Parks are flat green from far away, deserts and glaciers too: there the land says it better. */
+const PARK_OPACITY = ['interpolate', ['linear'], ['zoom'], 5, 0.12, 7, 0.3, LAND_MAXZOOM, FILL_OPACITY.park];
+
 /** Everything is derived from the base style JSON, which is never modified. */
 export function buildStyle(base, options = {}) {
   const o = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, rail: false, traffic: false, globe: false, ...options };
@@ -356,6 +370,7 @@ export function buildStyle(base, options = {}) {
   // The bottom of the map: the world from the app itself, there before anything has been downloaded.
   const W = CONFIG.world;
   style.sources['disha-sea'] = { type: 'vector', tiles: [appUrl(W.sea.path)], maxzoom: W.sea.maxzoom, attribution: W.sea.attribution };
+  style.sources['disha-land'] = { type: 'raster', tiles: [appUrl(W.land.path)], tileSize: 512, maxzoom: W.land.maxzoom, attribution: W.land.attribution };
   style.sources['disha-world'] = { type: 'raster', tiles: [appUrl(W.satellite.path)], tileSize: 512, maxzoom: W.satellite.maxzoom, attribution: W.satellite.attribution };
   style.sources['disha-imagery'] = { type: 'raster', tiles: CONFIG.imagery.tiles, tileSize: 256, maxzoom: CONFIG.imagery.maxzoom, attribution: CONFIG.imagery.attribution };
   style.sources['disha-dem'] = { type: 'raster-dem', tiles: CONFIG.terrain.tiles, tileSize: 256, maxzoom: CONFIG.terrain.maxzoom, encoding: CONFIG.terrain.encoding, attribution: CONFIG.terrain.attribution };
@@ -374,6 +389,7 @@ export function buildStyle(base, options = {}) {
   // right above the background: the world from the app, then the satellite pictures
   const satOnly = { visibility: sat ? 'visible' : 'none' };
   const ground = [
+    { id: 'disha-land', type: 'raster', source: 'disha-land', maxzoom: LAND_MAXZOOM, layout: { visibility: sat ? 'none' : 'visible' }, paint: LAND_PAINT[o.theme === 'dark' ? 'dark' : 'light'] },
     { id: 'disha-sea', type: 'fill', source: 'disha-sea', 'source-layer': 'water', maxzoom: SEA_LOAD_ZOOM, layout: { visibility: sat ? 'none' : 'visible' }, paint: { 'fill-color': P.water, 'fill-antialias': false, 'fill-opacity': ['step', ['zoom'], 1, SEA_MAXZOOM, 0], 'fill-opacity-transition': { duration: 0, delay: 0 } } },
     { id: 'disha-world', type: 'raster', source: 'disha-world', layout: { ...satOnly }, paint: { 'raster-fade-duration': 0, ...photoColors() } },
     { id: 'disha-imagery', type: 'raster', source: 'disha-imagery', layout: { ...satOnly }, paint: { 'raster-fade-duration': 200, ...photoColors() } },

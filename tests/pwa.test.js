@@ -480,3 +480,14 @@ test('"Clear all data" and the worker know the saved maps by the same name', () 
   for (const n of ['area-abc', 'area-look', 'disha-tiles-1', 'disha-extra-1']) assert.ok(named.test(n), n);
   for (const n of ['disha-shell-h1', 'disha-map-6.23.1', 'other-area-1']) assert.ok(!named.test(n), n);
 });
+
+test('the land tiles are all there, light, and the far ones come with the app', async () => {
+  const { CONFIG } = await import('../js/config.js');
+  const files = walk(path.join(root, 'land')).filter((f) => f.endsWith('.webp'));
+  assert.equal(files.length, [...Array(CONFIG.world.land.maxzoom + 1).keys()].reduce((n, z) => n + 4 ** z, 0), 'no tile missing');
+  assert.ok(files.every((f) => fs.statSync(path.join(root, f)).size < 40 * 1024));
+  const src = swSource.match(/const range = [^\n]*\n/)[0] + swSource.match(/const LAND_FILES = [^\n]*\n/)[0];
+  const listed = vm.runInNewContext(`${src}; LAND_FILES`);
+  assert.equal(listed.length, 21);
+  for (const f of listed) assert.ok(files.includes(f), f);
+});

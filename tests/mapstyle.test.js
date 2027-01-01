@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildStyle, changeLayers, restHidden, labelAnchor, SEA_MAXZOOM } from '../js/mapstyle.js';
+import { LAND_MAXZOOM, buildStyle, changeLayers, restHidden, labelAnchor, SEA_MAXZOOM } from '../js/mapstyle.js';
 import { CONFIG } from '../js/config.js';
 import { poiImages, OMT_CLASS_TO_KIND, KINDS } from '../js/kinds.js';
 import { libertyBase as base } from './fixtures/liberty.js';
@@ -169,7 +169,7 @@ test('the world from the app lies at the very bottom: a picture for satellite, t
   for (const [basemap, shown, hidden] of [['satellite', 'disha-world', 'disha-sea'], ['map', 'disha-sea', 'disha-world']]) {
     const s = buildStyle(base(), { basemap });
     const m = byId(s);
-    assert.deepEqual(s.layers.slice(0, 4).map((l) => l.id), ['background', 'disha-sea', 'disha-world', 'disha-imagery']);
+    assert.deepEqual(s.layers.slice(0, 5).map((l) => l.id), ['background', 'disha-land', 'disha-sea', 'disha-world', 'disha-imagery']);
     assert.equal(m[shown].layout.visibility, 'visible');
     assert.equal(m[hidden].layout.visibility, 'none');
   }
@@ -228,4 +228,14 @@ test('the border file has all of India: Aksai Chin, Gilgit, Shaksgam and Arunach
   for (const [name, spot] of Object.entries({ Hotan: [79.9, 37.1], Kashgar: [76, 39.5] })) assert.equal(crossings(jk, spot), 0, name);
   for (const [name, spot] of Object.entries({ Tawang: [91.95, 27.6], Anini: [95.9, 28.8], Walong: [97.0, 28.13] })) assert.equal(crossings(arunachal, spot) % 2, 1, name);
   assert.equal(crossings(sikkim, [88.5, 27.5]) % 2, 1, 'Sikkim');
+});
+
+test('the land colours lie under the sea, on the normal map only, and are gone before the streets', () => {
+  for (const theme of ['light', 'dark']) {
+    const land = byId(buildStyle(base(), { theme }))['disha-land'], stops = land.paint['raster-opacity'].slice(3);
+    assert.equal(land.layout.visibility, 'visible');
+    assert.equal(land.maxzoom, LAND_MAXZOOM);
+    assert.deepEqual(stops.slice(-2), [LAND_MAXZOOM, 0], 'no jump where the layer ends');
+  }
+  assert.equal(byId(buildStyle(base(), { basemap: 'satellite' }))['disha-land'].layout.visibility, 'none');
 });

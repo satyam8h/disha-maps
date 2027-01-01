@@ -39,6 +39,8 @@ export const CONFIG = {
   world: {
     satellite: { path: 'world/sat/{z}/{x}/{y}.webp', maxzoom: 2, attribution: 'World picture: NASA Blue Marble' },
     sea: { path: 'world/sea/{z}/{x}/{y}.pbf', maxzoom: 1, attribution: 'Natural Earth' },
+    // What grows on the land, with the mountains: see land/README.md. Zoom 0 to 2 come with the app.
+    land: { path: 'land/{z}/{x}/{y}.webp', maxzoom: 5, attribution: 'Land © ESA WorldCover 2021' },
     borders: { path: 'world/borders.json', attribution: 'India border: OpenStreetMap, DataMeet, Natural Earth' },
   },
   terrain: {

@@ -736,6 +736,7 @@ export default {
   "Map data © ": "नक्शा डेटा © ",
   " · Tiles ": " · टाइल ",
   " · India’s border ": " · भारत की सीमा ",
+  " · Land ": " · ज़मीन ",
   " · Search ": " · खोज ",
   " · Routing ": " · रूटिंग ",
   ") · Satellite © Esri, Maxar, NASA · Rendering ": ") · सैटेलाइट © Esri, Maxar, NASA · रेंडरिंग ",
