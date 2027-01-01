@@ -141,6 +141,14 @@ async function installMocks(context, state) {
     // "Is this place here?": what others agree on (nothing by default), and the server that takes the answers.
     if (url.pathname === '/disha-live-data/answers.json') return state.others ? json({ v: 1, built: 'x', gone: [], doubt: [], here: [], moved: {}, ...state.others }) : json({}, 404);
     if (host === 'disha-answers.sellerscalpel.workers.dev') { if (fail('answers')) return json({}, 503); (state.told ||= []).push(JSON.parse(req.postData())); return json({ ok: true }); }
+    // "Add a missing place": the server that takes them, and what was let through (nothing by default).
+    if (host.startsWith('disha-places')) {
+      if (url.pathname === '/added') return json({ v: 1, built: 'x', p: state.added || [] });
+      if (fail('places')) return json({}, 503);
+      const q = JSON.parse(req.postData());
+      (state.sent ||= []).push([url.pathname, q]);
+      return url.pathname === '/mine' ? json({ v: 1, p: state.mine || {} }) : json(state.placesSay || { ok: true }, state.placesSay?.status || 200);
+    }
     if (/overpass/.test(host)) {
       if (fail('overpass')) return json({ error: 'busy' }, 429);
       return json(fx.overpass(req.postData() || ''));

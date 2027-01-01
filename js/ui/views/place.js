@@ -12,16 +12,17 @@ import { digipinFor, formatDigipin } from '../../digipin.js';
 import { CONFIG } from '../../config.js';
 import { formatCoord, haversine, bboxOf } from '../../geo.js';
 import { fmtDistance } from '../../format.js';
-import { isSaved, savePlace, clearParking, pinId, on, placeAnswer } from '../../storage.js';
+import { isSaved, savePlace, clearParking, pinId, on, placeAnswer, setPlaceAnswer } from '../../storage.js';
 import { parkedAgo } from '../../parking.js';
 import { isAbort } from '../../net.js';
-import { button } from '../dom.js';
+import { button, confirmDialog } from '../dom.js';
 import { kindBadge, pill, statusEl, iconBadge } from '../parts.js';
 import { listPicker } from '../dialogs.js';
 import { canSave } from './offline.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { t, placeName } from '../../i18n.js';
 import { answer, asSaid, FARTHEST } from '../../answers.js';
+import { addedBy, askMine, canAdd, reportPlace, takeBack } from '../../added.js';
 import { areaAt, areaOf, areaBox, isAreaKind, mayBeArea } from '../../areas.js';
 
 const REACH_MINUTES = { drive: [10, 20, 30], moto: [10, 20, 30], bike: [10, 20, 30], walk: [5, 10, 15] };
@@ -118,6 +119,7 @@ export default function placeView(ctx, params) {
       const span = 0.1; // degrees around a place whose size we do not know: about 20 km
       pills.append(pill({ icon: 'download', label: t('Offline map'), title: t('Save the map around here for use without internet'), onClick: () => ctx.router.open('frame', { box: place.extent || [place.lon - span, place.lat - span, place.lon + span, place.lat + span] }) }));
     }
+    if (place.isPin && canAdd(place.lat, place.lon)) pills.append(pill({ icon: 'plus', label: t('Add a place here'), title: t('Add a missing place at this spot'), onClick: () => ctx.addPlaceAt(place) }));
     if (place.isPin) pills.append(pill({ icon: 'parking', label: t('Park here'), title: t('Remember that the car is parked here'), onClick: () => ctx.parkHere(place) }));
     if (info?.phone) pills.append(h('a', { class: 'pill', href: `tel:${info.phone.replace(/[^\d+]/g, '')}` }, ic('phone', { size: 19 }), h('span', null, t('Call'))));
     if (info?.website) pills.append(h('a', { class: 'pill', href: info.website, target: '_blank', rel: 'noopener noreferrer' }, ic('globe', { size: 19 }), h('span', null, t('Website'))));
@@ -255,7 +257,39 @@ export default function placeView(ctx, params) {
           : [pillOf(t('Yes'), () => say('yes')), pillOf(t('No'), () => { wrong = true; drawDetails(lastDetails); })]));
   }
 
+  // ---- places that people added (js/added.js) ----
+
+  let reporting = false;
+  function addedNotice() {
+    const mine = addedBy(place.id);
+    const box = (icon, title, words, cls, ...acts) => h('div', { class: `notice${cls}`, id: 'added' }, ic(icon, { size: 20 }), h('div', { class: 'n-body' }, h('b', null, title), h('span', null, words), acts.length ? h('div', { class: 'n-acts' }, ...acts) : null));
+    const act = (label, onClick) => h('button', { type: 'button', onClick }, label);
+    const back = act(t('Remove it'), async () => {
+      if (!await confirmDialog({ title: t('Remove this place?'), body: t('It goes from your map, and from everyone’s map if it was shown there.'), confirmLabel: t('Remove'), danger: true })) return;
+      ctx.router.back();
+      takeBack(place.id);
+      toast(t('Removed'));
+    });
+    if (mine) {
+      if (mine.state === 'live') return box('check', t('Everyone can see it'), t('You added this place. Thank you!'), ' ok', back);
+      if (mine.state === 'no') return box('info', t('Only on your phone'), t('This place was not added for everyone.'), '', back);
+      return box('clock', t('Waiting for a check'), mine.state === 'here' ? t('It will be sent when there is internet. Until then only you see it.') : t('Only you see it now. After the check everyone can.'), '',
+        act(t('Correct it'), () => ctx.router.open('add', { id: mine.id, lat: mine.lat, lon: mine.lon })), back);
+    }
+    const tell = (why) => {
+      const { id } = place;
+      reportPlace(id, why);
+      setPlaceAnswer(id, 'no');
+      ctx.router.back();
+      toast(t('Thank you. It is hidden on this phone, and somebody will look at it.'), { ms: 7000, action: { label: t('Undo'), onClick: () => setPlaceAnswer(id, null) } });
+    };
+    return reporting
+      ? box('warn', t('What is wrong?'), '', '', act(t('Closed or not there'), () => tell('gone')), act(t('Wrong name, type or spot'), () => tell('wrong')), act(t('It is somebody’s home'), () => tell('home')), act(t('Rude or advertising'), () => tell('bad')), act(t('Cancel'), () => { reporting = false; drawDetails(lastDetails); }))
+      : box('info', t('Added by a Disha user'), t('It was checked before it was shown, but it can still have a mistake.'), ' ok', act(t('Report a problem'), () => { reporting = true; drawDetails(lastDetails); }));
+  }
+
   function credit() {
+    if (place.src === 'u') return t('Added by people who use Disha');
     const from = { o: 'Overture Maps Foundation', g: t('PMGSY survey, Government of India') };
     return place.src ? t('Place data: {names}', { names: [...place.src].map((s) => from[s]).join(', ') }) : t('Place data © OpenStreetMap contributors');
   }
@@ -293,7 +327,8 @@ export default function placeView(ctx, params) {
       }
     }
 
-    if (place.src) body.append(sureness(), question());
+    if (place.src === 'u') body.append(addedNotice());
+    else if (place.src) body.append(sureness(), question());
 
     const rows = h('div');
     const address = place.address || info?.address;
@@ -418,6 +453,10 @@ export default function placeView(ctx, params) {
 
   unsubs.push(ctx.map.on('userinteract', () => { moved = true; }));
   unsubs.push(on('saved', () => drawActions(lastInfo)));
+  if (addedBy(place.id)) { // is it let through by now?
+    unsubs.push(on('added', () => { if (lastDetails && addedBy(place.id)) drawDetails(lastDetails); }));
+    askMine();
+  }
   unsubs.push(ctx.loc.on('fix', () => drawHeader(lastInfo)));
 
   return {

@@ -288,7 +288,7 @@ export function updateRoadChoice(id, patch) { setRoadChoices(getRoadChoices().ma
 export function removeRoadChoice(id) { setRoadChoices(getRoadChoices().filter((c) => c.id !== id)); }
 
 export function clearAll() {
-  for (const k of ['settings', 'recents', 'saved', 'lastview', 'parking', 'locask', 'roadchoices', 'offline', 'here']) removeKey(k);
+  for (const k of ['settings', 'recents', 'saved', 'lastview', 'parking', 'locask', 'roadchoices', 'offline', 'here', 'added', 'addedall', 'addedgone', 'addedout', 'addedbad', 'addme']) removeKey(k);
   hidden = null;
   settings = { ...settingDefaults() };
   saved = normalizeSaved(null);
@@ -297,6 +297,7 @@ export function clearAll() {
   emit('recents');
   emit('parking');
   emit('roadchoices');
+  emit('added');
 }
 
 export const getLastView = () => getJSON('lastview', null);
