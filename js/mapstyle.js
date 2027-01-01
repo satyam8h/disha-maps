@@ -198,13 +198,14 @@ function nameLayers(P, o, sat) {
 
   // shops, hospitals, temples...: every kind has its own colour, all equally strong
   const images = poiImages(), major = ['in', ['get', 'class'], ['literal', MAJOR]], bus = ['==', ['get', 'class'], 'bus'], known = ['in', ['get', 'class'], ['literal', Object.keys(OMT_CLASS_TO_KIND)]];
+  // named: the zoom its name joins. Whole zooms only: the engine lays out names once for each, and leaves out what has no size then.
   const poi = (id, minzoom, filter, scale, named) => label(id, 'poi', {
     minzoom, filter,
     layout: {
       'icon-image': ['match', ['get', 'class'], ...images.flatMap((i) => [i.classes, `${i.name}${when === '-night' ? when : ''}`]), `poi-generic-dot${when === '-night' ? when : ''}`],
-      'icon-size': zoomed(12, 0.52 * scale, 16, 0.74 * scale, 19, 0.95 * scale), 'icon-padding': 3,
+      'icon-size': zoomed(12, 0.52 * scale, 16, 0.74 * scale, 19, 0.95 * scale), 'icon-padding': 2,
       'text-field': name, 'text-font': [M], 'text-size': ['step', ['zoom'], 0, named, 11, ...[[16, 11.8], [18, 13]].filter(([at]) => at > named).flat()],
-      'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.95, 'text-justify': 'auto', 'text-max-width': 8, 'text-line-height': 1.05, 'text-optional': true, 'text-padding': 3,
+      'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.95, 'text-justify': 'auto', 'text-max-width': 8, 'text-line-height': 1.05, 'text-optional': true, 'text-padding': 2,
       'symbol-sort-key': ['coalesce', ['get', 'rank'], 99],
     },
     paint: { 'text-color': sat ? WHITE : ['match', ['get', 'class'], ...images.flatMap((i) => [i.classes, ink(poiInk(P, i.group))]), ink(poiInk(P, 'generic'))], 'text-halo-color': halo, 'text-halo-width': 1.3, 'text-halo-blur': 0.3 },
@@ -221,7 +222,7 @@ function nameLayers(P, o, sat) {
     label('water_name_lake', 'water_name', { minzoom: 8, filter: not(isClass('ocean', 'sea', 'bay')), ...text(zoomed(8, 10.5, 14, 13), 'inkWater', M, { 'text-field': name, 'text-max-width': 6, 'text-letter-spacing': 0.04 }, sea) }),
     own('land_name', 'disha-lands', { minzoom: 1.6, maxzoom: 9.5, filter: now, ...text(zoomed(2, 9.5, 5, 12, 7, 14.5), 'inkLand', M, { 'symbol-placement': 'line-center', 'text-field': ownName, 'text-letter-spacing': only === 'local' ? 0.05 : ['get', 'gap'], 'text-max-angle': 60, 'text-padding': 6, 'symbol-sort-key': ['get', 'from'] }, { 'text-halo-width': 0.9, 'text-halo-blur': 0.8, 'text-opacity': 0.92 }) }),
     label('road_one_way', 'transportation', { minzoom: 16, filter: ['match', ['get', 'oneway'], [1, -1], true, false], layout: { 'icon-image': 'arrow', 'symbol-placement': 'line', 'icon-rotate': ['match', ['get', 'oneway'], -1, 180, 0] }, paint: { 'icon-opacity': sat ? 0 : 0.35 } }),
-    poi('disha-poi', 15.2, all(not(major), not(bus), ['any', known, ['has', 'name']], ['<=', RANK, ['step', ['zoom'], 12, 16, 30, 17, 999]]), 0.92, 15.8),
+    poi('disha-poi', 15, all(not(major), not(bus), ['any', known, ['has', 'name']]), 0.9, 15),
     poi('disha-poi-bus', 16.5, bus, 0.8, 17),
     label('road_name', 'transportation_name', { minzoom: 13, filter: isClass('motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'), ...text(zoomed(13, 10.5, 16, 12.5, 19, 15), 'inkRoad', M, { 'symbol-placement': 'line', 'text-field': name, 'symbol-spacing': 340, 'text-max-angle': 30, 'text-padding': 5 }, { 'text-halo-color': sat ? ON_PHOTO : ink(P.road.small, 0.92), 'text-halo-width': 1.4 }) }),
     label('road_number', 'transportation_name', {
@@ -229,8 +230,8 @@ function nameLayers(P, o, sat) {
       layout: { visibility: sat ? 'none' : 'visible', 'symbol-placement': ['step', ['zoom'], 'point', 9, 'line'], 'symbol-spacing': ['step', ['zoom'], 250, 11, 230], 'text-field': ['to-string', ['get', 'ref']], 'text-font': [S], 'text-size': zoomed(8, 9.2, 14, 10.5), 'icon-image': plate(`shield-nh${when}`, `shield-sh${when}`, `shield${when}`), 'icon-text-fit': 'both', 'icon-text-fit-padding': [2.2, 4.5, 1.6, 4.5], 'text-rotation-alignment': 'viewport', 'icon-rotation-alignment': 'viewport', 'text-padding': 9, 'icon-padding': ['step', ['zoom'], 16, 9, 12, 11, 20] },
       paint: { 'text-color': plate(ink(P.shieldNHText), ink(dark ? [14, 12, 150] : [29, 22, 150]), ink(P.shieldText)) },
     }),
-    poi('disha-poi-major', 12.8, major, 1, 13.6),
-    label('airport', 'aerodrome_label', { minzoom: 9.6, filter: all(['has', 'iata'], ['any', isClass('international'), ['>=', ['zoom'], 11]]), ...text(zoomed(9.6, 10.5, 14, 13), 'inkRoad', M, { 'icon-image': `poi-transit-plane${when === '-night' ? when : ''}`, 'icon-size': zoomed(9.6, 0.55, 14, 0.8), 'text-field': ['step', ['zoom'], '', 11, name], 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1, 'text-optional': true }, { 'text-color': sat ? WHITE : ink(poiInk(P, 'transit')) }) }),
+    poi('disha-poi-major', 12.8, major, 1, 14),
+    label('airport', 'aerodrome_label', { minzoom: 9.6, filter: all(['has', 'iata'], ['any', isClass('international'), ['>=', ['zoom'], 10]]), ...text(zoomed(9.6, 10.5, 14, 13), 'inkRoad', M, { 'icon-image': `poi-transit-plane${when === '-night' ? when : ''}`, 'icon-size': zoomed(9.6, 0.55, 14, 0.8), 'text-field': ['step', ['zoom'], '', 11, name], 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1, 'text-optional': true }, { 'text-color': sat ? WHITE : ink(poiInk(P, 'transit')) }) }),
     label('label_other', 'place', { minzoom: 12.5, filter: isClass('hamlet', 'isolated_dwelling'), ...text(zoomed(12.5, 10.5, 16, 13), 'inkSmall', M, { 'text-field': name, 'text-padding': 6 }) }),
     label('label_suburb', 'place', { minzoom: 11, filter: isClass('suburb', 'quarter', 'neighbourhood'), ...text(zoomed(11, 10, 14, 12, 17, 14), 'inkSmall', S, { 'text-field': upper(name), 'text-letter-spacing': only === 'local' ? 0 : 0.1, 'text-padding': 8, 'symbol-sort-key': RANK }) }),
     label('label_village', 'place', { minzoom: 10, filter: isClass('village'), ...text(zoomed(10, 10.8, 13, 13, 16, 15), 'inkSmall', M, { 'text-field': name, 'text-padding': 6, 'symbol-sort-key': RANK }) }),
