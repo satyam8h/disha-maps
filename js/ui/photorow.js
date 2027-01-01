@@ -8,7 +8,9 @@ import { t } from '../i18n.js';
 /** On a slow or costly line the smaller photo does. */
 const slowLine = () => { const line = globalThis.navigator?.connection; return !!(line?.saveData || /2g|3g/.test(line?.effectiveType || '')); };
 const byLine = (p) => (p.wikipedia ? t('Wikipedia') : [p.author || t('Wikimedia Commons'), p.licence].filter(Boolean).join(' · '));
-const small = (p) => (slowLine() ? p.image.replace(/\/500px-/, '/330px-') : p.image);
+/** What is written under a photo. One of the street must never carry the name of the place. */
+const nameOf = (p, name) => (p.road ? (p.year ? t('Street nearby, {year}', { year: p.year }) : t('Street nearby')) : p.title || name());
+const small = (p) => (slowLine() ? p.tiny || p.image.replace(/\/500px-/, '/330px-') : p.image);
 const outside = (href) => ({ href, target: '_blank', rel: 'noopener noreferrer' });
 
 /** -> { el, show(photos, { live, wait }), close }. `wait`: more may come, so its place is kept free until then. */
@@ -18,9 +20,12 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
   let list = [], viewer = null;
   const tiles = new Map(); // photo's file -> its tile, so that a photo which is there already stays as it is
 
+  const broken = new Set(); // what did not load; it must not come back when more photos arrive
+
   const settle = () => { el.hidden = !row.children.length; };
   function gone(photo, tile) {
     tile.remove();
+    broken.add(photo.image);
     list = list.filter((p) => p !== photo);
     settle();
   }
@@ -28,9 +33,9 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
   function tileOf(photo) {
     const tile = h('div', { class: 'hero' });
     tile.style.setProperty('--r', String(Math.min(1.8, Math.max(0.65, photo.ratio || 1.5))));
-    const img = h('img', { src: small(photo), alt: photo.title || name(), loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onError: () => gone(photo, tile) });
+    const img = h('img', { src: small(photo), alt: nameOf(photo, name), loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onError: () => gone(photo, tile) });
     tile.append(
-      h('button', { type: 'button', class: 'p-open', 'aria-label': t('Photo: {name}', { name: photo.title || name() }), onClick: () => open(photo) }, img));
+      h('button', { type: 'button', class: 'p-open', 'aria-label': t('Photo: {name}', { name: nameOf(photo, name) }), onClick: () => open(photo) }, img));
     if (photo.video) tile.append(h('span', { class: 'p-play' }, ic('play', { size: 28 })), h('span', { class: 'p-tag' }, t('Video')));
     return tile;
   }
@@ -40,8 +45,8 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
     h('span', { class: 'p-tag' }, t('Live camera')));
 
   function show(photos, { live = null, wait = false } = {}) {
-    list = photos;
-    const now = photos.map((p) => {
+    list = photos.filter((p) => !broken.has(p.image));
+    const now = list.map((p) => {
       const key = `${p.file || p.image}|${byLine(p)}`; // (the same photo, now with the name of who took it, is a new tile)
       if (!tiles.has(key)) tiles.set(key, tileOf(p));
       return tiles.get(key);
@@ -70,7 +75,7 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
       const p = shots[i], one = ones[i];
       if (!p || one.firstChild) return;
       if (p.video) { one.append(h('video', { src: p.video, poster: p.image, controls: true, playsinline: true, preload: 'none' })); return; }
-      const img = h('img', { src: (!slowLine() && p.large) || p.image, alt: p.title || name(), referrerpolicy: 'no-referrer', onError: () => {
+      const img = h('img', { src: (!slowLine() && p.large) || p.image, alt: nameOf(p, name), referrerpolicy: 'no-referrer', onError: () => {
         if (img.src !== p.image && p.large) { img.src = p.image; p.large = ''; } else one.replaceChildren(h('span', null, t('This photo did not load')));
       } });
       one.append(img);
@@ -83,7 +88,7 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
       count.textContent = shots.length > 1 ? t('Photo {n} of {total}', { n: i + 1, total: shots.length }) : '';
       prev.hidden = i === 0; next.hidden = i === shots.length - 1;
       const p = shots[i];
-      foot.replaceChildren(h('b', { dir: 'auto' }, p.title || name()), p.page ? h('a', { class: 'v-by', ...outside(p.page), 'aria-label': `${byLine(p)}. ${t('See the original')}` }, byLine(p)) : h('span', { class: 'v-by' }, byLine(p)));
+      foot.replaceChildren(h('b', { dir: 'auto' }, nameOf(p, name)), p.page ? h('a', { class: 'v-by', ...outside(p.page), 'aria-label': `${byLine(p)}. ${t('See the original')}` }, byLine(p)) : h('span', { class: 'v-by' }, byLine(p)));
     };
     const go = (i) => ones[i]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     strip.addEventListener('scroll', () => see(Math.round(Math.abs(strip.scrollLeft) / (strip.clientWidth || 1))), { passive: true });

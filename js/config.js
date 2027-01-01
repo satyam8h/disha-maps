@@ -118,6 +118,9 @@ export const CONFIG = {
   added: globalThis.location?.hostname === 'satyam8h.github.io' ? { send: 'https://disha-places.sellerscalpel.workers.dev', all: 'https://satyam8h.github.io/disha-live-data/added.json' } : { send: 'https://disha-places-test.sellerscalpel.workers.dev', all: 'https://disha-places-test.sellerscalpel.workers.dev/added', every: 60e3 },
   answers: { send: 'https://disha-answers.sellerscalpel.workers.dev/answer', all: 'https://satyam8h.github.io/disha-live-data/answers.json' },
 
+  // Photos of the street near a place that has hardly any photos (js/photos.js), from Mapillary: tools/street/worker.js.
+  street: 'https://disha-street.sellerscalpel.workers.dev/near/',
+
   // Railway crossings, tolls and speed breakers on the way (js/roadalerts.js), from the same weekly build.
   // (a list: the first address that answers is used)
   alerts: { data: ['https://satyam8h.github.io/disha-live-data/places/v1/alerts/'] },

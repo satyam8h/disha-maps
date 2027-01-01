@@ -3,7 +3,7 @@
 // All are free photos of Wikimedia Commons. Where one was taken is known, what it shows often is not, so they
 // are told apart. "Of it": in the place's own folder on Commons, in the Wikipedia article about it, or taken
 // right there with its name in the title. Any photo taken in a town is a photo of that town. Everything else
-// is only "nearby", and the card says so.
+// is only "nearby", and the card says so. Where even that is missing, photos of the street from Mapillary help.
 //
 // Nothing here may hold up or break the card: no connection, no answer or no photo all mean an empty list.
 
@@ -178,6 +178,16 @@ async function ofArticle(lang, title, signal) {
 
 const takenAround = async ({ lat, lon }, radius, signal) => inOrder((await api(CONFIG.commons, { generator: 'geosearch', ggscoord: `${lat.toFixed(5)}|${lon.toFixed(5)}`, ggsradius: String(Math.min(10000, Math.round(radius))), ggslimit: '50', ggsnamespace: '6', ...INFO }, signal)).query?.pages);
 
+/** Photos of the street around here, from Mapillary through our relay. They are never of the place itself. */
+export function toStreet(list) {
+  return (Array.isArray(list) ? list : []).filter((p) => /^\d+$/.test(p?.id) && /^https:\/\//.test(p.image || '')).map((p) => ({
+    file: `mapillary ${p.id}`, title: '', road: true, year: /^20\d\d$/.test(p.year) ? String(p.year) : '',
+    image: p.image, tiny: /^https:\/\//.test(p.tiny || '') ? p.tiny : '', large: '', ratio: p.ratio > 0 ? p.ratio : 4 / 3,
+    page: `https://www.mapillary.com/app/?pKey=${p.id}&focus=photo`, author: String(p.by || ''), licence: 'Mapillary · CC BY-SA 4.0',
+  }));
+}
+const streetAt = async ({ lat, lon }, signal) => toStreet((await getJSON(`${CONFIG.street}${lat.toFixed(4)},${lon.toFixed(4)}`, { signal, timeout: 8000 })).photos);
+
 const kept = new Cache(40, 60 * 60 * 1000);
 
 /**
@@ -243,6 +253,9 @@ export async function photosFor(place, info, { have = null, signal } = {}) {
     of.length = Math.min(of.length, MOST);
   }
   // what is around is only worth showing when there is next to nothing of the place itself
-  const out = { of, near: !area && of.length + mine.length < 2 ? choose(near.filter((p) => !p.old && p.street), { most: MOST_NEARBY, have: [] }) : [], ...(instead ? { instead } : {}) };
+  const few = of.length + mine.length < 2;
+  near = few && !area ? choose(near.filter((p) => !p.old && p.street), { most: MOST_NEARBY, have: [] }) : [];
+  if (few && near.length < 3 && CONFIG.street) near.push(...(await tried(streetAt(place, signal))).slice(0, MOST_NEARBY - near.length));
+  const out = { of, near, ...(instead ? { instead } : {}) };
   return failed ? out : kept.set(key, out);
 }

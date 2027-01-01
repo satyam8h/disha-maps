@@ -2938,6 +2938,22 @@ try {
       assert.equal(await page.locator('.photos.near .hero').count(), 1); assert.equal(await page.locator(row).count(), 0);
       await page.locator('.photos.near').scrollIntoViewIfNeeded(); await shot(page, `photos-near${hindi ? '-hi' : ''}`);
     });
+    await step(`${lang}: a place without any photo shows the street near it, never under its own name`, async () => {
+      const before = state.wiki;
+      state.wiki = (url) => (/wikidata/.test(url.hostname) ? { entities: {} } : { items: [], query: { pages: [] } });
+      state.street = [1, 2].map((n) => ({ id: `90${n}`, image: `https://scontent.fbcdn.net/${n}.jpg`, year: 2019, by: 'ravi', ratio: 1.33, away: 20 * n }));
+      const x = fx.PLACES.filter((p) => !/Cubbon|Third Wave|Lalbagh/.test(p.name)).find((p) => p.key === 'amenity');
+      await go(x.name);
+      await page.locator('.photos.near .hero').nth(1).waitFor({ timeout: 6000 });
+      assert.ok((await text(page, '.photos.near')).includes(say('Taken around here. They may not show this place.')));
+      await page.locator('.photos.near').scrollIntoViewIfNeeded(); await shot(page, `photos-street${hindi ? '-hi' : ''}`);
+      await page.locator('.photos.near .p-open').first().click(); await page.locator('.viewer').waitFor({ timeout: 3000 });
+      const foot = await page.locator('.v-foot').textContent();
+      assert.ok(foot.includes(say('Street nearby, {year}').replace('{year}', '2019')), foot); assert.ok(!foot.includes(x.name)); assert.ok(foot.includes('ravi · Mapillary · CC BY-SA 4.0'));
+      assert.match(await page.locator('.v-foot a').getAttribute('href'), /mapillary\.com\/app\/\?pKey=901/);
+      await shot(page, `photos-street-viewer${hindi ? '-hi' : ''}`);
+      await page.goBack(); await settle(page, 300); state.wiki = before; state.street = [];
+    });
     await step(`${lang}: without an answer the card is as it was`, async () => {
       state.wiki = () => ({ error: { code: 'broken' } });
       await go('Lalbagh'); await page.locator('.photos .hero img').waitFor({ timeout: 5000 }); await settle(page, 900);

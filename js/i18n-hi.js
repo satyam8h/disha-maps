@@ -1114,6 +1114,8 @@ export default {
   "As listed by {name}": "{name} की सूची के अनुसार",
   "Photo: {name}": "फ़ोटो: {name}",
   "Nearby": "आसपास",
+  "Street nearby": "पास की सड़क",
+  "Street nearby, {year}": "पास की सड़क, {year}",
   "Taken around here. They may not show this place.": "ये फ़ोटो यहीं आसपास ली गई हैं। हो सकता है इनमें यह जगह न दिखे।",
   "Photo {n} of {total}": "फ़ोटो {n}, कुल {total}",
   "See the original": "मूल फ़ाइल देखें",
