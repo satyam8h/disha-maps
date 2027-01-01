@@ -101,3 +101,6 @@ export function readHours(text) {
 }
 /** A code for a trusted helper as it is typed or said -> as it is kept, or '' */
 export const readCode = (text) => { const c = String(text || '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'); return /^[0-9A-HJKMNP-TV-Z]{10}$/.test(c) ? c : ''; };
+
+/** A place that was on the map already, of OpenStreetMap or of moreplaces.js: people can say when it is open. */
+export const KNOWN_ID = /^([nwr]\d{1,14}|o[0-9a-f]{32}|g[a-z]{1,2}\d{1,8})$/;

@@ -2,20 +2,21 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../js/config.js';
-import { addPlace, addedBy, addedRows, askMine, becomeHelper, isHelper, takeBack, reportPlace, send, forgetAdded, canAdd } from '../js/added.js';
+import { addPlace, addedBy, addedRows, askMine, becomeHelper, isHelper, hoursFor, sayHours, canSayHours, takeBack, reportPlace, send, forgetAdded, canAdd } from '../js/added.js';
 import { findTwins, alike } from '../js/twins.js';
 import { addedIn, findPlace, findNames, moreOf, forgetMorePlaces, isMoreId } from '../js/moreplaces.js';
 import { getJSON, clearAll } from '../js/storage.js';
 import { categoryById } from '../js/kinds.js';
+import { overpassToPlace } from '../js/search.js';
 
 const C = { lat: 25.7, lon: 85.17 }, ID = (n) => `u${String(n).padStart(24, '0')}`;
-let sent, answer, everyone;
+let sent, answer, everyone, saidByOthers;
 beforeEach(() => {
   clearAll(); forgetAdded(); forgetMorePlaces();
-  sent = []; everyone = []; answer = () => ({ body: { ok: true } });
+  sent = []; everyone = []; saidByOthers = {}; answer = () => ({ body: { ok: true } });
   globalThis.fetch = async (url, init = {}) => {
     const path = new URL(url).pathname;
-    if (path === '/added') return Response.json({ v: 1, built: 'x', p: everyone });
+    if (path === '/added') return Response.json({ v: 1, built: 'x', p: everyone, h: saidByOthers });
     if (init.method !== 'POST') return new Response('', { status: 404 });
     const q = JSON.parse(init.body), a = answer(path, q);
     if (!a) throw new TypeError('no connection');
@@ -87,6 +88,24 @@ test('a trusted helper: its places are for everyone at once, until it is not tru
   assert.deepEqual([addedBy(id).state, sent.at(-1)[1].hours, (await addedRows())[0][3].opening_hours], ['live', 'Mo-Sa 09:00-20:00', 'Mo-Sa 09:00-20:00']);
   answer = () => ({ body: { v: 1, p: { [id]: 'live' }, helper: false } }); await askMine();
   assert.equal(isHelper(), false);
+});
+
+test('opening hours of a place that was there: here at once, sent, and everyone else gets them from the file', async () => {
+  const bank = { id: 'n5', name: 'SBI', ...C }, el = { type: 'node', id: 5, ...C, tags: { name: 'SBI', amenity: 'bank', opening_hours: 'Mo-Fr 01:00-01:30' } };
+  assert.ok(canSayHours(bank) && !canSayHours({ ...bank, id: 'm:1,2' }) && !canSayHours({ ...bank, lat: 51 }));
+  sayHours(bank, '24/7');
+  assert.equal(hoursFor('n5').state, 'here');
+  assert.equal(overpassToPlace(el).hours.state, 'open'); // also in a list, and before those of the map
+  await settle();
+  const { me, ...q } = sent.find(([p]) => p === '/hours')[1];
+  assert.deepEqual([q, hoursFor('n5').state], [{ v: 1, place: 'n5', hours: '24/7', name: 'SBI', ...C }, 'waiting']);
+  answer = () => ({ body: { v: 1, p: {}, h: { n5: 'live' } } }); await askMine();
+  assert.equal(hoursFor('n5').state, 'live');
+  answer = () => ({ body: { ok: true } }); sayHours(bank, ''); assert.equal(hoursFor('n5'), null); await settle();
+  assert.deepEqual([sent.at(-1)[1].hours, getJSON('myhours', {})], ['', {}]);
+  saidByOthers = { n5: 'Mo-Sa 10:00-16:00', n6: 'rubbish', bad: '24/7' }; forgetAdded(); await addedRows(); await settle();
+  assert.deepEqual([hoursFor('n5'), hoursFor('n6')], [{ hours: 'Mo-Sa 10:00-16:00', state: 'others' }, null]);
+  forgetAdded(); assert.equal(hoursFor('n5').state, 'others'); // kept for without internet
 });
 
 test('a report is sent', async () => {

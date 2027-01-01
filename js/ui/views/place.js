@@ -5,7 +5,7 @@ import { h, ic, toast, copyText, shareLink } from '../dom.js';
 import { fetchDetails, placeLink } from '../../places.js';
 import { reverseGeocode } from '../../search.js';
 import { fetchIsochrone, MODES } from '../../routing.js';
-import { openStatus, weeklyTable, weeksNote } from '../../openinghours.js';
+import { openStatus, parseOpeningHours, weeklyTable, weeksNote } from '../../openinghours.js';
 import { kindInfo } from '../../kinds.js';
 import { encodeOLC } from '../../olc.js';
 import { digipinFor, formatDigipin } from '../../digipin.js';
@@ -25,7 +25,8 @@ import { answer, asSaid, FARTHEST } from '../../answers.js';
 import { photosFor } from '../../photos.js';
 import { photoRow } from '../photorow.js';
 import { liveAt } from '../../live/at.js';
-import { addedBy, askMine, canAdd, isHelper, reportPlace, takeBack } from '../../added.js';
+import { askHours } from '../hoursform.js';
+import { addedBy, askMine, canAdd, canSayHours, hoursFor, isHelper, reportPlace, sayHours, takeBack } from '../../added.js';
 import { areaAt, areaOf, areaBox, isAreaKind, mayBeArea } from '../../areas.js';
 
 const REACH_MINUTES = { drive: [10, 20, 30], moto: [10, 20, 30], bike: [10, 20, 30], walk: [5, 10, 15] };
@@ -221,7 +222,7 @@ export default function placeView(ctx, params) {
     const table = h('table', { class: 'hours-table', hidden: true });
     for (const r of weeklyTable(parsed, now)) table.append(h('tr', { class: r.today ? 'today' : '' }, h('td', null, r.day), h('td', null, r.text)));
     const chev = ic('chev-down', { size: 18 });
-    const note = [weeksNote(parsed), info.hoursBy ? t('As listed by {name}', { name: info.hoursBy }) : ''].filter(Boolean).join(' · ');
+    const note = [weeksNote(parsed), info.hoursSaid ? { others: t('From a Disha user'), live: t('You added this'), no: t('Only on your phone') }[info.hoursSaid] || t('You added this. Others see it after a check.') : info.hoursBy ? t('As listed by {name}', { name: info.hoursBy }) : ''].filter(Boolean).join(' · ');
     const row = h('button', { type: 'button', class: 'kv', onClick: () => {
       table.hidden = !table.hidden;
       chev.style.transform = table.hidden ? '' : 'rotate(180deg)';
@@ -310,6 +311,23 @@ export default function placeView(ctx, params) {
       : box('info', t('Added by a Disha user'), t('It was checked before it was shown, but it can still have a mistake.'), ' ok', act(t('Report a problem'), () => { reporting = true; drawDetails(lastDetails); }));
   }
 
+  // ---- when it is open, as people say (js/added.js) ----
+
+  const NEVER = new Set(['bus', 'street', 'house', 'generic', 'peak', 'water', 'atm', 'artwork', 'viewpoint', 'railway', 'subway', 'tram', 'airport', 'beach']); // no hours, or not for people to say
+  const opens = () => !place.isPin && canSayHours(place) && kindInfo(place.kind).group !== 'place' && !NEVER.has(place.kind);
+  /** The details with what people say about the hours. */
+  function withHours(info) {
+    const people = info && opens() ? hoursFor(place.id) : null;
+    return people ? { ...info, hoursRaw: people.hours, hours: parseOpeningHours(people.hours), hoursBy: '', hoursSaid: people.state } : info;
+  }
+  async function tellHours() {
+    const people = hoursFor(place.id), mine = !!people && people.state !== 'others';
+    const said = await askHours({ name: placeName(place.name), was: lastInfo?.hoursRaw, mine, note: isHelper() ? t('You are a trusted helper: everyone sees it in a few hours, without a check.') : t('You see it at once, others after a check. Your name and location are not sent.') });
+    if (said === null) return;
+    sayHours(place, said);
+    toast(said ? t('Thank you! The opening hours are saved.') : t('Removed'));
+  }
+
   function credit() {
     if (place.src === 'u') return t('Added by people who use Disha');
     const from = { o: 'Overture Maps Foundation', g: t('PMGSY survey, Government of India') };
@@ -319,7 +337,7 @@ export default function placeView(ctx, params) {
   function drawDetails(d) {
     lastDetails = d;
     body.replaceChildren();
-    const info = d?.info || null;
+    const info = withHours(d?.info || null);
     lastInfo = info;
     const wiki = d?.wiki;
 
@@ -353,6 +371,7 @@ export default function placeView(ctx, params) {
     if (info) {
       const hr = hoursRow(info);
       if (hr) rows.append(hr);
+      if (opens()) rows.append(kv({ icon: hr ? 'edit' : 'clock', main: hr ? t('Correct the opening hours') : t('Add opening hours'), sub: hr ? null : t('Do you know when it is open?'), onClick: tellHours }));
       for (const ph of info.phones.slice(0, 3)) rows.append(kv({ icon: 'phone', main: ph, href: `tel:${ph.replace(/[^\d+]/g, '')}` }));
       if (info.website) rows.append(kv({ icon: 'globe', main: info.websiteLabel, href: info.website, newTab: true }));
       if (info.email) rows.append(kv({ icon: 'mail', main: info.email, href: `mailto:${info.email}` }));
@@ -470,10 +489,8 @@ export default function placeView(ctx, params) {
 
   unsubs.push(ctx.map.on('userinteract', () => { moved = true; }));
   unsubs.push(on('saved', () => drawActions(lastInfo)));
-  if (addedBy(place.id)) { // is it let through by now?
-    unsubs.push(on('added', () => { if (lastDetails && addedBy(place.id)) drawDetails(lastDetails); }));
-    askMine();
-  }
+  unsubs.push(on('added', () => { if (lastDetails && (addedBy(place.id) || opens())) drawDetails(lastDetails); }));
+  if (addedBy(place.id) || hoursFor(place.id)) askMine(); // is it let through by now?
   unsubs.push(ctx.loc.on('fix', () => drawHeader(lastInfo)));
 
   return {

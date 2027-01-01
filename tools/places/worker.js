@@ -3,10 +3,11 @@
 //
 //   POST /add       { v: 1, me, id, name, kind, lat, lon, hours }   a place, or the same one again with a correction
 //                   { v: 1, me, id, gone: true }             taken back by the phone that added it
-//   POST /mine      { v: 1, me } -> { p: { id: 'waiting' | 'live' | 'no' } }   what became of this phone's places
+//   POST /hours     { v: 1, me, place, hours, name, lat, lon }   when a place that was on the map already is open; hours '' takes it back
+//   POST /mine      { v: 1, me } -> { p: { id: 'waiting' | 'live' | 'no' }, h: the same for hours }   what became of what this phone sent
 //   POST /helper    { v: 1, me, code }                       makes this phone a trusted one: its places need no check
 //   POST /report    { v: 1, me, id, why }                    something is wrong with a place that everyone sees
-//   GET  /added     the places that were let through: { v: 1, built, p: [[id, lat, lon, tags]] }
+//   GET  /added     the places that were let through: { v: 1, built, p: [[id, lat, lon, tags]], h: { place: hours } }
 //   GET  /check     open it in a browser to see whether it works
 //   GET  /review    the review page (review.js). Only a phone that was let in with a one-time link can use it.
 //
@@ -19,7 +20,7 @@
 // scrambled, so that everything from one phone can be taken out together. The network address is only used to count, and
 // is scrambled another way every day. Nobody's location is sent: lat and lon are the pin that was put on the map.
 
-import { addKind, ADD_ID, cleanName, nameTrouble, inIndia, readHours, readCode } from '../../js/placerules.js';
+import { addKind, ADD_ID, cleanName, nameTrouble, inIndia, readHours, readCode, KNOWN_ID } from '../../js/placerules.js';
 import { PAGE, CSP } from './review.js';
 
 const DAY = 24 * 3600 * 1000;
@@ -60,6 +61,10 @@ async function open(db) {
     'CREATE TABLE IF NOT EXISTS busy (day INTEGER, who TEXT, n INTEGER, PRIMARY KEY (day, who)) WITHOUT ROWID',
     'CREATE TABLE IF NOT EXISTS reviewers (key TEXT PRIMARY KEY, at INTEGER) WITHOUT ROWID',
     'CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, until INTEGER) WITHOUT ROWID',
+    // what people say about places that were there already; `name` and the spot are only for the reviewer
+    'CREATE TABLE IF NOT EXISTS hours (place TEXT, who TEXT, name TEXT, lat REAL, lon REAL, hours TEXT, state TEXT, at INTEGER, decided INTEGER, PRIMARY KEY (place, who)) WITHOUT ROWID',
+    'CREATE INDEX IF NOT EXISTS hours_state ON hours (state, at)',
+    'CREATE INDEX IF NOT EXISTS hours_who ON hours (who)',
     'CREATE TABLE IF NOT EXISTS helpers (who TEXT PRIMARY KEY, label TEXT, at INTEGER) WITHOUT ROWID',
     'CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, label TEXT, until INTEGER) WITHOUT ROWID',
     'CREATE TABLE IF NOT EXISTS kept (name TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID',
@@ -71,6 +76,19 @@ async function open(db) {
 
 // ---- what the app asks ----
 
+/** May this phone send something now? -> { no: the refusal } or { count: statements that count it, mine: what is known about the phone } */
+async function allowed(db, secret, who, request, now) {
+  const day = Math.floor(now / DAY), net = await scramble(secret, day, network(request.headers.get('CF-Connecting-IP') || ''));
+  const [counts, about] = await db.batch([
+    db.prepare("SELECT who, n FROM busy WHERE day = ? AND who IN (?, ?, 'all')").bind(day, who, net),
+    db.prepare("SELECT (SELECT COUNT(*) FROM blocked WHERE who = ?1) AS blocked, (SELECT COUNT(*) FROM places WHERE who = ?1 AND state = 'waiting') AS waiting, (SELECT COUNT(*) FROM hours WHERE who = ?1 AND state = 'waiting') AS waitingHours, (SELECT COUNT(*) FROM helpers WHERE who = ?1) AS helper").bind(who),
+  ]);
+  const most = { [who]: PER_PHONE, [net]: PER_NETWORK, all: PER_DAY }, mine = about.results[0];
+  if (mine.blocked) return { no: reply({ error: 'refused' }, 403) };
+  if (counts.results.some((b) => b.n >= most[b.who])) return { no: reply({ error: 'many' }, 429) };
+  return { mine, count: ['all', net, who].map((x) => db.prepare('INSERT INTO busy VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1').bind(day, x)) };
+}
+
 async function fromApp(what, request, db, now) {
   const q = await body(request);
   if (q?.v !== 1 || !/^[0-9a-f]{32}$/.test(q.me)) return reply({ error: 'bad' }, 400);
@@ -78,7 +96,8 @@ async function fromApp(what, request, db, now) {
 
   if (what === '/mine') {
     const { results } = await db.prepare("SELECT id, state FROM places WHERE who = ? AND state <> 'gone' LIMIT 500").bind(who).all();
-    return reply({ v: 1, p: Object.fromEntries(results.map((r) => [r.id, r.state])), helper: !!await db.prepare('SELECT 1 AS y FROM helpers WHERE who = ?').bind(who).first() });
+    const said = await db.prepare('SELECT place, state FROM hours WHERE who = ? LIMIT 500').bind(who).all();
+    return reply({ v: 1, p: Object.fromEntries(results.map((r) => [r.id, r.state])), h: Object.fromEntries(said.results.map((r) => [r.place, r.state])), helper: !!await db.prepare('SELECT 1 AS y FROM helpers WHERE who = ?').bind(who).first() });
   }
   if (what === '/helper') {
     const code = readCode(q.code), day = Math.floor(now / DAY), net = `try ${await scramble(secret, day, network(request.headers.get('CF-Connecting-IP') || ''))}`;
@@ -90,6 +109,23 @@ async function fromApp(what, request, db, now) {
     if (!found) return reply({ error: 'code' }, 403);
     await db.prepare('INSERT OR REPLACE INTO helpers VALUES (?, ?, ?)').bind(who, found.label, now).run();
     return reply({ ok: true });
+  }
+  if (what === '/hours') {
+    if (!KNOWN_ID.test(q.place)) return reply({ error: 'bad' }, 400);
+    if (q.hours === '') {
+      const { results } = await db.prepare('DELETE FROM hours WHERE place = ? AND who = ? RETURNING state').bind(q.place, who).all();
+      if (results[0]?.state === 'live') await publish(db, now);
+      return reply({ ok: true });
+    }
+    if (!readHours(q.hours) || !inIndia(q.lat, q.lon)) return reply({ error: 'bad' }, 400);
+    const { count, no, mine } = await allowed(db, secret, who, request, now);
+    if (no) return no;
+    if (!mine.helper && mine.waitingHours >= WAITING) return reply({ error: 'many' }, 429);
+    const state = mine.helper ? 'live' : 'waiting', was = await db.prepare('SELECT state FROM hours WHERE place = ? AND who = ?').bind(q.place, who).first();
+    await db.batch([...count, ...(mine.helper ? [db.prepare("UPDATE hours SET state = 'no', decided = ? WHERE place = ? AND state = 'live'").bind(now, q.place)] : []),
+      db.prepare('INSERT OR REPLACE INTO hours VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(q.place, who, cleanName(q.name).slice(0, 80), +q.lat.toFixed(5), +q.lon.toFixed(5), q.hours, state, now, mine.helper ? now : null)]);
+    if (mine.helper || was?.state === 'live') await publish(db, now);
+    return reply({ ok: true, state });
   }
   if (!ADD_ID.test(q.id)) return reply({ error: 'bad' }, 400);
   if (what === '/add' && q.gone === true) {
@@ -106,25 +142,18 @@ async function fromApp(what, request, db, now) {
     if (q.hours && !readHours(q.hours)) return reply({ error: 'bad' }, 400);
   } else if (!WHY.includes(q.why)) return reply({ error: 'bad' }, 400);
 
-  const day = Math.floor(now / DAY), net = await scramble(secret, day, network(request.headers.get('CF-Connecting-IP') || ''));
-  const [counts, mine, there] = await db.batch([
-    db.prepare("SELECT who, n FROM busy WHERE day = ? AND who IN (?, ?, 'all')").bind(day, who, net),
-    db.prepare("SELECT (SELECT COUNT(*) FROM blocked WHERE who = ?1) AS blocked, (SELECT COUNT(*) FROM places WHERE who = ?1 AND state = 'waiting') AS waiting, (SELECT COUNT(*) FROM helpers WHERE who = ?1) AS helper").bind(who),
-    db.prepare('SELECT who, state FROM places WHERE id = ?').bind(q.id),
-  ]);
-  const most = { [who]: PER_PHONE, [net]: PER_NETWORK, all: PER_DAY }, old = there.results[0];
-  if (mine.results[0].blocked) return reply({ error: 'refused' }, 403);
-  if (counts.results.some((b) => b.n >= most[b.who])) return reply({ error: 'many' }, 429);
-  const count = ['all', net, who].map((x) => db.prepare('INSERT INTO busy VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1').bind(day, x));
+  const { count, no, mine } = await allowed(db, secret, who, request, now);
+  if (no) return no;
+  const old = await db.prepare('SELECT who, state FROM places WHERE id = ?').bind(q.id).first();
 
   if (what === '/report') {
     if (old?.state !== 'live') return reply({ ok: true }); // (out already)
     await db.batch([...count, db.prepare('INSERT OR REPLACE INTO reports VALUES (?, ?, ?, ?)').bind(q.id, who, q.why, now)]);
     return reply({ ok: true });
   }
-  const { helper } = mine.results[0], state = helper ? 'live' : 'waiting';
+  const { helper } = mine, state = helper ? 'live' : 'waiting';
   if (old && (old.who !== who || !['waiting', 'gone', ...(helper ? ['live'] : [])].includes(old.state))) return reply({ error: 'decided', state: old.who === who ? old.state : undefined }, 409);
-  if (!old && mine.results[0].waiting >= WAITING) return reply({ error: 'many' }, 429);
+  if (!old && mine.waiting >= WAITING) return reply({ error: 'many' }, 429);
   await db.batch([...count, db.prepare('INSERT OR REPLACE INTO places (id, who, name, kind, lat, lon, state, at, decided, hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(q.id, who, name, kind.id, +q.lat.toFixed(5), +q.lon.toFixed(5), state, now, helper ? now : null, q.hours || null)]);
   if (helper) await publish(db, now);
   return reply({ ok: true, state });
@@ -134,7 +163,8 @@ async function fromApp(what, request, db, now) {
 async function publish(db, now) {
   const { results } = await db.prepare("SELECT id, lat, lon, name, kind, hours FROM places WHERE state = 'live' ORDER BY id").all();
   const p = results.map((r) => [r.id, r.lat, r.lon, { name: r.name, ...addKind(r.kind)?.tags, ...(r.hours ? { opening_hours: r.hours } : {}) }]);
-  await db.prepare("INSERT OR REPLACE INTO kept VALUES ('added', ?)").bind(JSON.stringify({ v: 1, built: new Date(now).toISOString(), p })).run();
+  const said = await db.prepare("SELECT place, hours FROM hours WHERE state = 'live' ORDER BY place").all(), h = Object.fromEntries(said.results.map((r) => [r.place, r.hours]));
+  await db.prepare("INSERT OR REPLACE INTO kept VALUES ('added', ?)").bind(JSON.stringify({ v: 1, built: new Date(now).toISOString(), p, h })).run();
 }
 
 // ---- what the review page asks ----
@@ -143,6 +173,9 @@ const LIST = `SELECT p.id, p.name, p.kind, p.lat, p.lon, p.state, p.at, p.hours,
   (SELECT COUNT(*) FROM places x WHERE x.who = p.who AND x.state = 'live') AS good, (SELECT COUNT(*) FROM places x WHERE x.who = p.who AND x.state = 'no') AS bad,
   (SELECT json_group_array(json_array(n.name, n.kind, n.state, n.lat, n.lon)) FROM (SELECT * FROM places n WHERE n.lat BETWEEN p.lat - 0.003 AND p.lat + 0.003 AND n.lon BETWEEN p.lon - 0.003 AND p.lon + 0.003 AND n.id <> p.id AND n.state IN ('waiting', 'live') LIMIT 6) n) AS near,
   (SELECT json_group_array(r.why) FROM reports r WHERE r.place = p.id) AS reports FROM places p`;
+
+const HOURS = `SELECT h.place, substr(h.who, 1, 12) AS phone, h.name, h.lat, h.lon, h.hours, h.state, h.at, (SELECT x.label FROM helpers x WHERE x.who = h.who) AS helper,
+  (SELECT x.hours FROM hours x WHERE x.place = h.place AND x.state = 'live' AND x.who <> h.who LIMIT 1) AS now FROM hours h`;
 
 async function review(what, request, db, now) {
   await open(db);
@@ -159,16 +192,20 @@ async function review(what, request, db, now) {
   if (!me) return reply({ error: 'who' }, 401);
 
   if (what === 'GET /review/list') {
-    const [waiting, live, reported, counts, helpers, invites] = await db.batch([
+    const [waiting, live, reported, counts, helpers, invites, hours, hoursLive, hoursCount] = await db.batch([
       db.prepare(`${LIST} WHERE p.state = 'waiting' ORDER BY p.at LIMIT 40`),
       db.prepare(`${LIST} WHERE p.state = 'live' ORDER BY p.decided DESC LIMIT 60`),
       db.prepare(`${LIST} WHERE p.state = 'live' AND p.id IN (SELECT place FROM reports) LIMIT 40`),
       db.prepare('SELECT state, COUNT(*) AS n FROM places GROUP BY state'),
       db.prepare("SELECT substr(h.who, 1, 12) AS id, h.label, h.at, (SELECT COUNT(*) FROM places p WHERE p.who = h.who AND p.state = 'live') AS n FROM helpers h ORDER BY h.at DESC LIMIT 200"),
       db.prepare('SELECT substr(code, 1, 12) AS id, label, until FROM invites WHERE until > ? ORDER BY until DESC LIMIT 50').bind(now),
+      db.prepare(`${HOURS} WHERE h.state = 'waiting' ORDER BY h.at LIMIT 40`),
+      db.prepare(`${HOURS} WHERE h.state = 'live' ORDER BY h.decided DESC LIMIT 40`),
+      db.prepare('SELECT state, COUNT(*) AS n FROM hours GROUP BY state'),
     ]);
     const open_ = (r) => r.results.map((x) => ({ ...x, near: JSON.parse(x.near), reports: JSON.parse(x.reports) }));
-    return reply({ v: 1, waiting: open_(waiting), live: open_(live), reported: open_(reported), counts: Object.fromEntries(counts.results.map((c) => [c.state, c.n])), helpers: helpers.results, invites: invites.results });
+    return reply({ v: 1, waiting: open_(waiting), live: open_(live), reported: open_(reported), counts: Object.fromEntries(counts.results.map((c) => [c.state, c.n])), helpers: helpers.results, invites: invites.results,
+      hours: { waiting: hours.results, live: hoursLive.results, counts: Object.fromEntries(hoursCount.results.map((c) => [c.state, c.n])) } });
   }
   if (what === 'POST /review/link') {
     const code = hex(crypto.getRandomValues(new Uint8Array(20)));
@@ -188,6 +225,16 @@ async function review(what, request, db, now) {
     await db.batch([db.prepare('DELETE FROM helpers WHERE substr(who, 1, 12) = ?').bind(q.id), db.prepare('DELETE FROM invites WHERE substr(code, 1, 12) = ?').bind(q.id)]);
     return reply({ ok: true });
   }
+  if (what === 'POST /review/hours') {
+    const q = await body(request);
+    if (!q || !KNOWN_ID.test(q.place) || !/^[0-9a-f]{12}$/.test(q.phone) || !['yes', 'no', 'wait'].includes(q.do)) return reply({ error: 'bad' }, 400);
+    const one = await db.prepare('SELECT who FROM hours WHERE place = ? AND substr(who, 1, 12) = ?').bind(q.place, q.phone).first();
+    if (!one) return reply({ error: 'gone' }, 404);
+    await db.batch([...(q.do === 'yes' ? [db.prepare("UPDATE hours SET state = 'no', decided = ? WHERE place = ? AND state = 'live'").bind(now, q.place)] : []),
+      db.prepare('UPDATE hours SET state = ?, decided = ? WHERE place = ? AND who = ?').bind({ yes: 'live', no: 'no', wait: 'waiting' }[q.do], now, q.place, one.who)]);
+    await publish(db, now);
+    return reply({ ok: true });
+  }
   if (what !== 'POST /review/do') return reply('Not found', 404);
 
   const q = await body(request);
@@ -204,7 +251,7 @@ async function review(what, request, db, now) {
   } else if (q.do === 'no') await db.batch([set('no'), forget]);
   else if (q.do === 'wait') await db.batch([set('waiting')]); // undo
   else if (q.do === 'block') { // everything from this phone goes, and nothing more is taken from it
-    await db.batch([db.prepare('DELETE FROM helpers WHERE who = ?').bind(place.who), db.prepare("DELETE FROM reports WHERE place IN (SELECT id FROM places WHERE who = ?)").bind(place.who),
+    await db.batch([db.prepare('DELETE FROM helpers WHERE who = ?').bind(place.who), db.prepare("UPDATE hours SET state = 'no', decided = ? WHERE who = ? AND state IN ('waiting', 'live')").bind(now, place.who), db.prepare("DELETE FROM reports WHERE place IN (SELECT id FROM places WHERE who = ?)").bind(place.who),
       db.prepare("UPDATE places SET state = 'no', decided = ? WHERE who = ? AND state IN ('waiting', 'live')").bind(now, place.who), db.prepare('INSERT OR REPLACE INTO blocked VALUES (?, ?)').bind(place.who, now)]);
   } else return reply({ error: 'bad' }, 400);
   await publish(db, now);
@@ -223,7 +270,7 @@ export default {
     const cors = known.includes(from) ? { 'Access-Control-Allow-Origin': from, Vary: 'Origin' } : {};
     const withCors = (res) => { for (const [k, v] of Object.entries(cors)) res.headers.set(k, v); return res; };
     try {
-      if (['POST /add', 'POST /mine', 'POST /report', 'POST /helper'].includes(what)) return cors.Vary ? withCors(await fromApp(pathname, request, env.DB, now)) : reply('Forbidden', 403); // (browsers always say which site a POST comes from)
+      if (['POST /add', 'POST /mine', 'POST /report', 'POST /helper', 'POST /hours'].includes(what)) return cors.Vary ? withCors(await fromApp(pathname, request, env.DB, now)) : reply('Forbidden', 403); // (browsers always say which site a POST comes from)
       if (what === 'GET /added') {
         await open(env.DB);
         const text = (await env.DB.prepare("SELECT value FROM kept WHERE name = 'added'").first())?.value;

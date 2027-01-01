@@ -143,7 +143,7 @@ async function installMocks(context, state) {
     if (host === 'disha-answers.sellerscalpel.workers.dev') { if (fail('answers')) return json({}, 503); (state.told ||= []).push(JSON.parse(req.postData())); return json({ ok: true }); }
     // "Add a missing place": the server that takes them, and what was let through (nothing by default).
     if (host.startsWith('disha-places')) {
-      if (url.pathname === '/added') return json({ v: 1, built: 'x', p: state.added || [] });
+      if (url.pathname === '/added') return json({ v: 1, built: 'x', p: state.added || [], h: state.saidHours || {} });
       if (fail('places')) return json({}, 503);
       const q = JSON.parse(req.postData());
       (state.sent ||= []).push([url.pathname, q]);

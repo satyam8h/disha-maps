@@ -2845,6 +2845,32 @@ try {
       await page.locator('#added button', { hasText: say('Correct it') }).click();
       assert.equal(await page.locator('.add-days button[aria-pressed="true"]').count(), 5); // as it was
     });
+    await step(`${lang}: a place that was there gets opening hours, which show at once and can be removed; those of others say so`, async () => {
+      state.helper = false; state.placesSay = null;
+      await page.evaluate(() => localStorage.setItem('disha:addhelper', 'false'));
+      const card = (place) => page.evaluate((p) => window.__disha.openPlace(p), place), id = `o${'7'.repeat(32)}`;
+      const place = { id, lat: old[1], lon: old[2], name: 'Sharma Medical Hall', kind: 'pharmacy', src: 'o', spot: 2 };
+      await card(place);
+      await page.locator('#panel .kv', { hasText: say('Add opening hours') }).click();
+      await page.locator('#modal .add-days button').nth(6).click();
+      await shot(page, `hours-form${hindi ? '-hi' : ''}`);
+      await page.click('#hours-save');
+      await page.locator('#panel .kv', { hasText: say('You added this. Others see it after a check.') }).waitFor({ timeout: 4000 });
+      await page.locator('#panel .kv', { hasText: say('Correct the opening hours') }).waitFor({ timeout: 2000 });
+      await page.locator('#panel .kv', { hasText: say('Correct the opening hours') }).scrollIntoViewIfNeeded();
+      await shot(page, `hours-card${hindi ? '-hi' : ''}`);
+      for (let i = 0; i < 30 && !state.sent.some(([p]) => p === '/hours'); i++) await page.waitForTimeout(100);
+      const { me, ...q } = state.sent.find(([p]) => p === '/hours')[1];
+      assert.deepEqual([q.place, q.hours, q.name], [id, 'Mo-Su 09:00-20:00', 'Sharma Medical Hall']);
+      await page.locator('#panel .kv', { hasText: say('Correct the opening hours') }).click();
+      await page.locator('#modal button', { hasText: say('Remove mine') }).click();
+      await page.locator('#panel .kv', { hasText: say('Add opening hours') }).waitFor({ timeout: 4000 });
+      state.saidHours = { [id]: '24/7' };
+      await page.reload(); await waitBoot(page); await page.waitForFunction(() => window.__disha?.openPlace);
+      await page.evaluate((p) => window.__stub.maps[0].jumpTo({ center: [p.lon, p.lat], zoom: 17 }), c);
+      await card(place);
+      await page.locator('#panel .kv', { hasText: say('From a Disha user') }).waitFor({ timeout: 6000 });
+    });
     await step(`${lang}: no errors`, async () => { assert.deepEqual(errors, []); });
     await context.close();
   }

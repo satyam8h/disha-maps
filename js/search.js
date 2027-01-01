@@ -14,6 +14,7 @@ import { onPhone } from './onphone.js';
 import { decodeOLC } from './olc.js';
 import { parseOpeningHours, openStatus } from './openinghours.js';
 import { findNames } from './moreplaces.js';
+import { hoursFor } from './added.js';
 import { findFar } from './farnames.js';
 import { keys } from './fold.js';
 
@@ -384,8 +385,9 @@ export function overpassToPlace(el, { now = new Date(), nameLang = 'en' } = {}) 
     ...(el.src ? { src: el.src, spot: el.spot, ...(el.was ? { was: el.was, crowd: el.crowd } : {}) } : {}),
   };
   if (!place.name && kind !== 'generic') place.unnamed = true;
-  if (tags.opening_hours) {
-    const parsed = parseOpeningHours(tags.opening_hours);
+  const open = hoursFor(place.id)?.hours || tags.opening_hours; // (people know better: js/added.js)
+  if (open) {
+    const parsed = parseOpeningHours(open);
     if (parsed.ok) place.hours = openStatus(parsed, now);
   }
   place.color = info.color;

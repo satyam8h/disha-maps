@@ -2,8 +2,8 @@
 // whether it is there already, maybe under a slightly different name or a little way off (js/twins.js).
 
 import { h, ic, toast, button } from '../dom.js';
-import { viewHead, kindBadge, segmented } from '../parts.js';
-import { ADD_KINDS, addKind, nameTrouble, NAME_MAX, hoursText, readHours } from '../../placerules.js';
+import { viewHead, kindBadge } from '../parts.js';
+import { ADD_KINDS, addKind, nameTrouble, NAME_MAX } from '../../placerules.js';
 import { addPlace, addedBy, canAdd, tagsOf, isHelper } from '../../added.js';
 import { placesIn, toElement } from '../../moreplaces.js';
 import { overpassToPlace } from '../../search.js';
@@ -14,6 +14,7 @@ import { answer } from '../../answers.js';
 import { kindFromTags, kindInfo, GROUP_COLORS } from '../../kinds.js';
 import { fmtDistance } from '../../format.js';
 import { pinId } from '../../storage.js';
+import { hoursForm, hoursState, hoursOf } from '../hoursform.js';
 import { t } from '../../i18n.js';
 
 const FIRST = 11; // kinds that are there at once; the others are behind "More"
@@ -35,17 +36,10 @@ export default function addView(ctx, params) {
   const name = h('input', { class: 'field', type: 'text', id: 'add-name', maxlength: String(NAME_MAX + 20), value: st.name, placeholder: t('e.g. Sharma Medical Hall'), autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', 'aria-label': t('Name of the place'), 'aria-describedby': 'add-problem',
     onInput: () => { st.name = name.value; problem.textContent = ''; }, onKeydown: (e) => { if (e.key === 'Enter') name.blur(); } });
   const kinds = h('div', { class: 'cats addkinds', role: 'radiogroup', 'aria-label': t('What is it?') });
-  const foot = h('div', { class: 'add-foot' }), hours = h('div', { class: 'add-hours' });
-  // no hours | day and night | some days from one time to another
-  if (!st.h) { const was = readHours(st.hours); st.h = { mode: !was ? '' : was.all ? 'all' : 'some', days: was?.days || [true, true, true, true, true, true, false], from: was?.from || '09:00', to: was?.to || '20:00' }; }
-  const hoursNow = () => (st.h.mode === 'all' ? '24/7' : st.h.mode === 'some' ? hoursText(st.h) : '');
-  function drawHours() {
-    const time = (key, label) => h('label', null, h('span', null, label), h('input', { class: 'field', type: 'time', value: st.h[key], onChange: (e) => { st.h[key] = e.target.value; } }));
-    const names = [t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat'), t('Sun')];
-    hours.replaceChildren(segmented([['', t('Not sure')], ['some', t('Set times')], ['all', t('24 hours')]], st.h.mode, (v) => { st.h.mode = v; drawHours(); }),
-      ...(st.h.mode !== 'some' ? [] : [h('div', { class: 'add-days', role: 'group', 'aria-label': t('Open on') }, names.map((n, i) => h('button', { type: 'button', 'aria-pressed': String(st.h.days[i]), class: st.h.days[i] ? 'on' : '', onClick: () => { st.h.days[i] = !st.h.days[i]; drawHours(); } }, n))),
-        h('div', { class: 'add-times' }, time('from', t('Opens')), time('to', t('Closes')))]));
-  }
+  const foot = h('div', { class: 'add-foot' });
+  if (!st.h) st.h = hoursState(st.hours);
+  const hours = hoursForm(st.h);
+  const hoursNow = () => hoursOf(st.h);
 
   function drawKinds() {
     const tile = ([id, label, tags]) => {
@@ -129,7 +123,6 @@ export default function addView(ctx, params) {
   }
 
   drawKinds();
-  drawHours();
   drawFoot();
   el.append(viewHead({ title: params.id ? t('Correct this place') : t('Add a missing place'), sub: t('Tap the map to move the pin to the exact spot.'), onBack: () => ctx.router.back() }),
     h('div', { class: 'add-form' }, h('label', { class: 'add-l', for: 'add-name' }, t('Name of the place')), name, problem, h('div', { class: 'add-l' }, t('What is it?')), kinds, h('div', { class: 'add-l' }, t('Opening hours (optional)')), hours), foot);

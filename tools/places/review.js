@@ -50,6 +50,15 @@ function page() { // runs in the browser
         h('button', { class: 'no', onclick: () => act(p, 'no') }, p.state === 'waiting' ? 'Don’t show' : 'Take it out')),
       h('button', { class: 'quiet danger', onclick: () => { if (confirm(`Take out everything that phone ${p.who} added, and accept nothing more from it? This cannot be undone here.`)) act(p, 'block'); } }, 'Remove everything from this phone'));
   }
+  function hoursCard(x) {
+    const nice = (s) => (s === '24/7' ? 'day and night' : s);
+    const go = async (what, undo) => { try { await ask('hours', { place: x.place, phone: x.phone, do: what }); say({ yes: 'Everyone will see these hours', no: 'Not shown', wait: 'Back in the list' }[what], undo); await load(); } catch (e) { say(e.status === 404 ? 'It was taken back by the person who sent it.' : 'That did not work. Try again.'); if (e.status === 404) load(); } };
+    return h('article', { 'data-hours': x.place }, h('b', null, `Opening hours: ${x.name || 'a place without a name'}`), h('p', { class: 'hours big' }, nice(x.hours)),
+      x.now ? h('p', { class: 'warn' }, `Shown now: ${nice(x.now)}`) : null,
+      h('p', { class: 'sub' }, `${ago(x.at)} · from ${x.helper ? `${x.helper} (trusted)` : `phone ${x.phone.slice(0, 6)}`}`),
+      APP ? h('a', { class: 'quiet', target: '_blank', rel: 'noopener noreferrer', href: `${APP}?place=${x.place}&ll=${x.lat},${x.lon}&name=${encodeURIComponent(x.name)}&z=17` }, 'Open in Disha') : null,
+      h('div', { class: 'row main' }, x.state === 'waiting' ? h('button', { class: 'yes', onclick: () => go('yes', x.now ? null : () => go('wait')) }, 'Show to everyone') : null, h('button', { class: 'no', onclick: () => go('no', () => go(x.state === 'live' ? 'yes' : 'wait')) }, x.state === 'waiting' ? 'Don’t show' : 'Take it out')));
+  }
   function helpers() {
     const who = h('input', { maxlength: 40, placeholder: 'e.g. Ravi, Sonepur', 'aria-label': 'Who is it for?' }), made = h('div', null);
     const go = async () => {
@@ -68,12 +77,12 @@ function page() { // runs in the browser
       ...data.invites.map((x) => h('article', { class: 'line' }, h('div', null, h('b', null, x.label), h('p', { class: 'sub' }, `Code not used yet · until ${new Date(x.until).toLocaleDateString()}`)), stop(x, 'Cancel', `Cancel the code for ${x.label}?`, 'The code no longer works')))];
   }
   function draw() {
-    const names = { waiting: 'Waiting', reported: 'Reported', live: 'Shown', helpers: 'Trusted' }, count = { waiting: data.counts.waiting || 0, reported: data.reported.length, live: data.counts.live || 0, helpers: data.helpers.length };
+    const names = { waiting: 'Waiting', reported: 'Reported', live: 'Shown', helpers: 'Trusted' }, count = { waiting: (data.counts.waiting || 0) + (data.hours.counts.waiting || 0), reported: data.reported.length, live: (data.counts.live || 0) + (data.hours.counts.live || 0), helpers: data.helpers.length };
     $('#tabs').replaceChildren(...Object.keys(names).map((t) => h('button', { class: t === tab ? 'on' : '', onclick: () => { tab = t; draw(); } }, `${names[t]} ${count[t]}`)));
     $('#foot').hidden = false;
     if (tab === 'helpers') { $('#list').replaceChildren(...helpers()); return; }
-    const list = data[tab];
-    $('#list').replaceChildren(...(list.length ? list.map(card) : [h('p', { class: 'empty' }, { waiting: 'Nothing is waiting. New places come here.', reported: 'Nothing was reported.', live: 'No place is shown yet.' }[tab])]),
+    const list = [...data[tab].map((p) => [card, p]), ...(data.hours[tab] || []).map((x) => [hoursCard, x])];
+    $('#list').replaceChildren(...(list.length ? list.map(([f, x]) => f(x)) : [h('p', { class: 'empty' }, { waiting: 'Nothing is waiting. New places come here.', reported: 'Nothing was reported.', live: 'No place is shown yet.' }[tab])]),
       list.length < count[tab] ? h('p', { class: 'sub' }, `${count[tab] - list.length} more come after these.`) : '');
   }
   async function load() {
@@ -100,7 +109,7 @@ function page() { // runs in the browser
 
 const STYLE = `:root{color-scheme:light dark;--b:#f4f2ee;--s:#fff;--t:#1d1d1f;--u:#66645f;--l:#dcd8d0;--a:#b3125a;--w:#fff0d6}@media(prefers-color-scheme:dark){:root{--b:#131417;--s:#1e2024;--t:#eee;--u:#a5a8ae;--l:#353840;--a:#ff7fb0;--w:#3b2f16}}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--b);color:var(--t);font:16px/1.45 system-ui,sans-serif}main{max-width:620px;margin:0 auto;padding:16px 16px 90px}h1{font-size:22px;margin:4px 0 12px}
-.code{font:700 28px/1.3 ui-monospace,monospace;letter-spacing:2px;text-align:center;margin:14px 0 4px;user-select:all}.wide{width:100%;background:#14804a;color:#fff}.line{display:flex;justify-content:space-between;align-items:center}.line .sub{margin:2px 0 0}.hours{margin:0 0 8px}.hours label{display:block;padding:6px 0;color:var(--u)}.hours input{width:auto;min-height:0;margin:0 6px 0 0}
+.code{font:700 28px/1.3 ui-monospace,monospace;letter-spacing:2px;text-align:center;margin:14px 0 4px;user-select:all}.wide{width:100%;background:#14804a;color:#fff}.line{display:flex;justify-content:space-between;align-items:center}.line .sub{margin:2px 0 0}.hours{margin:0 0 8px}.big{font-size:19px;font-weight:650;margin:6px 0}.hours label{display:block;padding:6px 0;color:var(--u)}.hours input{width:auto;min-height:0;margin:0 6px 0 0}
 #tabs{display:flex;gap:6px;margin-bottom:12px}button,.quiet{font:inherit;font-weight:600;border:0;border-radius:22px;padding:10px 16px;min-height:44px;background:var(--s);color:var(--t);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}#tabs button{flex:1;padding:8px 2px;font-size:14px}#tabs .on{background:var(--a);color:var(--b)}
 article{background:var(--s);border-radius:18px;padding:16px;margin-bottom:14px}input,select{width:100%;font:inherit;padding:10px 12px;min-height:46px;border:1.5px solid var(--l);border-radius:12px;background:var(--b);color:var(--t);margin-bottom:8px}article input{font-weight:650}
 .sub{color:var(--u);font-size:14px;margin:4px 0 8px}.warn{background:var(--w);border-radius:10px;padding:8px 12px;font-size:14.5px;margin:0 0 10px}.row{display:flex;gap:8px;flex-wrap:wrap}.row.main{margin-top:10px}.row.main button{flex:1;background:var(--b)}.row.main .yes{background:#14804a;color:#fff}.quiet{background:none;color:var(--a);padding:8px 4px;margin-right:12px}.danger{font-size:14px;color:var(--u)}

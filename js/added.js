@@ -8,7 +8,7 @@
 import { CONFIG } from './config.js';
 import { getJSON as fetchJSON } from './net.js';
 import { getJSON, setJSON, emit } from './storage.js';
-import { addKind, ADD_ID, cleanName, nameTrouble, inIndia, readHours } from './placerules.js';
+import { addKind, ADD_ID, cleanName, nameTrouble, inIndia, readHours, KNOWN_ID } from './placerules.js';
 
 const HOUR = 3600 * 1000;
 export const canAdd = (lat, lon) => !!CONFIG.added && inIndia(lat, lon);
@@ -48,6 +48,40 @@ export function reportPlace(id, why) {
   send();
 }
 
+// ---- opening hours of places that were on the map already ----
+// this phone: { place: { hours, name, lat, lon, state } }, with the same states as above ('back': take it back at the server)
+
+const myHours = () => { const d = getJSON('myhours', {}); return d && typeof d === 'object' ? d : {}; };
+let said = null; // what was let through: { place: hours }
+const everyones = () => (said ||= (() => { const d = getJSON('addedhours', {}); return d && typeof d === 'object' ? d : {}; })());
+/** What people say about a place: { hours, state }, this phone first (state: see above; 'others' when it was not this phone), or null. */
+export function hoursFor(id) {
+  if (!CONFIG.added || !KNOWN_ID.test(id || '')) return null;
+  const mine = myHours()[id];
+  if (mine && mine.state !== 'back' && readHours(mine.hours)) return { hours: mine.hours, state: mine.state };
+  return !mine && everyones()[id] ? { hours: everyones()[id], state: 'others' } : null;
+}
+export const canSayHours = (p) => canAdd(p.lat, p.lon) && KNOWN_ID.test(p.id || '');
+export function sayHours({ id, name, lat, lon }, hours) {
+  const { [id]: old, ...rest } = myHours();
+  setJSON('myhours', hours ? { ...rest, [id]: { hours, name: String(name || '').slice(0, 80), lat: +lat.toFixed(5), lon: +lon.toFixed(5), state: 'here' } } : old ? { ...rest, [id]: { ...old, state: 'back' } } : rest);
+  emit('added');
+  send();
+}
+async function sendHours() {
+  for (const [place, p] of Object.entries(myHours()).filter(([, x]) => x.state === 'here' || x.state === 'back')) {
+    const back = p.state === 'back', res = await post('/hours', back ? { place, hours: '' } : { place, hours: p.hours, name: p.name, lat: p.lat, lon: p.lon });
+    const reply = res.ok ? await res.json().catch(() => ({})) : null, all = myHours();
+    if (JSON.stringify(all[place]) !== JSON.stringify(p)) { again = true; continue; } // it was changed in the meantime
+    if (!res.ok && res.status !== 400 && res.status !== 403) return false;
+    const { [place]: _, ...rest } = all;
+    // (taken back: gone here, and out of the kept list, which has it for a few more hours)
+    if (back) { setJSON('myhours', rest); const { [place]: __, ...others } = everyones(); setJSON('addedhours', said = others); } else setJSON('myhours', { ...rest, [place]: { ...p, state: !res.ok ? 'no' : reply.state === 'live' ? 'live' : 'waiting' } });
+    emit('added');
+  }
+  return true;
+}
+
 // ---- the server ----
 
 const post = (path, more) => {
@@ -83,6 +117,7 @@ export async function send() {
       else if (res.status === 400 || res.status === 403) change(id, { state: 'no' });
       else return; // too many today, or it is not there: another time
     }
+    await sendHours();
   } catch { /* no connection: another time */ } finally {
     busy = false;
     if (again) { again = false; setTimeout(send, 300); }
@@ -104,7 +139,8 @@ let asked = 0;
 /** What became of the places of this phone that somebody still has to look at. */
 export async function askMine() {
   const open = load().filter((p) => p.state === 'waiting' || p.state === 'live');
-  if (!CONFIG.added || (!open.length && !isHelper()) || Date.now() - asked < (CONFIG.added.every || HOUR)) return;
+  const openHours = Object.values(myHours()).some((p) => p.state === 'waiting' || p.state === 'live');
+  if (!CONFIG.added || (!open.length && !openHours && !isHelper()) || Date.now() - asked < (CONFIG.added.every || HOUR)) return;
   asked = Date.now();
   try {
     const res = await post('/mine', {});
@@ -113,6 +149,9 @@ export async function askMine() {
     if (isHelper() && d.helper === false) { setJSON('addhelper', false); emit('added'); }
     const changed = load().map((p) => (['waiting', 'live', 'no'].includes(d.p[p.id]) && p.state !== 'here' ? { ...p, state: d.p[p.id] } : p));
     if (JSON.stringify(changed) !== JSON.stringify(load())) store(changed);
+    const before = JSON.stringify(myHours()), h = d.h || {};
+    const now = Object.fromEntries(Object.entries(myHours()).map(([id, p]) => [id, p.state !== 'here' && p.state !== 'back' && ['waiting', 'live', 'no'].includes(h[id]) ? { ...p, state: h[id] } : p]));
+    if (JSON.stringify(now) !== before) { setJSON('myhours', now); emit('added'); }
   } catch { /* another time */ }
 }
 
@@ -126,6 +165,8 @@ async function refresh() {
     const d = await fetchJSON(CONFIG.added.all, { timeout: 8000 });
     if (d?.v !== 1 || !Array.isArray(d.p)) throw new Error('unknown file');
     const before = JSON.stringify(all), rows = d.p.filter(proper).map(([id, lat, lon, tags]) => [id, lat, lon, tags, 0, 'u']);
+    const h = Object.fromEntries(Object.entries(d.h && typeof d.h === 'object' ? d.h : {}).filter(([id, v]) => KNOWN_ID.test(id) && readHours(v)));
+    if (JSON.stringify(h) !== JSON.stringify(everyones())) { setJSON('addedhours', said = h); if (JSON.stringify(rows) === before) emit('added'); }
     if (JSON.stringify(rows) !== before) { setJSON('addedall', rows); all = rows; emit('added'); }
   } catch (e) { if (e.status !== 404) got = Date.now() - (CONFIG.added.every || HOUR) * 0.8; }
 }
@@ -146,4 +187,4 @@ export function startAdded() {
   globalThis.addEventListener?.('online', () => setTimeout(send, 3000));
 }
 /** For tests. */
-export function forgetAdded() { all = null; got = asked = 0; wait = null; busy = again = false; }
+export function forgetAdded() { all = said = null; got = asked = 0; wait = null; busy = again = false; }

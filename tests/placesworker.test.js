@@ -160,6 +160,39 @@ test('opening hours go along, and the reviewer can leave them out', async () => 
   assert.deepEqual((await added()).map((p) => p[3].opening_hours), ['Mo-Sa 09:00-20:00', undefined]);
 });
 
+test('opening hours of a place that was there: waits, is let through, a newer one takes its place', async () => {
+  const N = 'n12345', say = (who, hours, more = {}, opts) => app('/hours', { v: 1, me: me(who), place: N, hours, name: 'SBI <b>Sonepur</b>', lat: 25.7, lon: 85.17, ...more }, opts);
+  const everyone = async () => (await (await call('/added')).json()).h || {}, state = async (who) => (await (await app('/mine', { v: 1, me: me(who) })).json()).h[N];
+  const judge = async (what, i = 0, from = 'waiting') => { const x = (await list()).hours[from][i]; return (await boss('hours', { place: x.place, phone: x.phone, do: what })).status; };
+  assert.deepEqual(await (await say(1, 'Mo-Fr 10:00-16:00')).json(), { ok: true, state: 'waiting' });
+  assert.deepEqual([await everyone(), await state(1)], [{}, 'waiting']);
+  const { hours: { waiting: [w], counts } } = await list();
+  assert.deepEqual([w.name, w.hours, w.now, w.helper, counts], ['SBI <b>Sonepur</b>', 'Mo-Fr 10:00-16:00', null, null, { waiting: 1 }]);
+  assert.equal(await judge('yes'), 200);
+  assert.deepEqual([await everyone(), await state(1)], [{ [N]: 'Mo-Fr 10:00-16:00' }, 'live']);
+  await say(2, 'Mo-Sa 10:00-16:00');
+  assert.equal((await list()).hours.waiting[0].now, 'Mo-Fr 10:00-16:00');
+  await judge('yes');
+  assert.deepEqual([await everyone(), await state(1), await state(2)], [{ [N]: 'Mo-Sa 10:00-16:00' }, 'no', 'live']);
+  await say(2, '24/7'); // a correction waits again
+  assert.deepEqual([await everyone(), await state(2)], [{}, 'waiting']);
+  await judge('yes'); await say(2, '');
+  assert.deepEqual([await everyone(), await state(2)], [{}, undefined]);
+});
+
+test('opening hours: nonsense is refused, a helper needs no check, and a thrown out phone loses them', async () => {
+  const say = (who, more = {}) => app('/hours', { v: 1, me: me(who), place: 'w77', hours: '24/7', name: 'X', lat: 25.7, lon: 85.17, ...more });
+  for (const bad of [{ place: ID(1) }, { place: 'x1' }, { place: 'n1;' }, { hours: 'always' }, { hours: null }, { lat: 51 }, { lat: '25' }]) assert.equal((await say(1, bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await call('/review/hours', { body: { place: 'w77', phone: 'a'.repeat(12), do: 'yes' } })).status, 401);
+  assert.equal((await boss('hours', { place: 'w77', phone: 'a'.repeat(12), do: 'yes' })).status, 404);
+  const { code } = await (await boss('invite', { label: 'Ravi' })).json(); await app('/helper', { v: 1, me: me(1), code });
+  assert.equal((await (await say(1)).json()).state, 'live');
+  assert.deepEqual((await (await call('/added')).json()).h, { w77: '24/7' });
+  assert.equal((await list()).hours.live[0].helper, 'Ravi');
+  await add(1); await act(1, 'block');
+  assert.deepEqual([(await (await call('/added')).json()).h, (await say(1)).status], [{}, 403]);
+});
+
 test('a database from before gets what is new, and keeps what it has', async () => {
   const raw = new DatabaseSync(':memory:'); env.DB.raw.close?.(); forget(); env = { DB: d1(), SITES: SITE };
   env.DB.raw.exec("CREATE TABLE places (id TEXT PRIMARY KEY, who TEXT, name TEXT, kind TEXT, lat REAL, lon REAL, state TEXT, at INTEGER, decided INTEGER) WITHOUT ROWID; INSERT INTO places VALUES ('u1', 'w', 'Old', 'shop', 25, 85, 'live', 1, 1)");
