@@ -156,6 +156,7 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 | Railway crossings, tolls, speed breakers in India | [disha-live-data](https://github.com/satyam8h/disha-live-data/tree/main/places) on GitHub Pages | Our own files, built weekly from OpenStreetMap (ODbL). Only the half-degree squares along a drive are loaded. |
 | Place details; nearby places elsewhere, and backup | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) public mirrors | Fair use; mirrors are tried in order. |
 | Landmark photos and summaries | Wikipedia REST API and Wikidata | Read-only, light use. |
+| More photos on place cards | Wikimedia Commons, Wikipedia and Wikidata APIs (`js/photos.js`) | Asked from the phone when a card is open, at most 5 small questions per card. Free licences only, each photo with its author, licence and a link to the original. A photo that is only known to be taken close by is labelled Nearby. Maps, portraits and events are left out. |
 | Satellite imagery | Esri World Imagery | **Esri's terms apply.** Fine for development and personal use; for a public or commercial site, check their terms or swap in a provider you are licensed to use. |
 | World picture and sea under the map | None: files in [`world/`](world/README.md) | From NASA's Blue Marble and Natural Earth, public domain. |
 | Terrain | AWS Terrain Tiles (Terrarium) | Public dataset. |

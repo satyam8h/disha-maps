@@ -153,6 +153,8 @@ async function installMocks(context, state) {
       if (fail('overpass')) return json({ error: 'busy' }, 429);
       return json(fx.overpass(req.postData() || ''));
     }
+    // More photos (js/photos.js): none by default.
+    if (state.wiki && /wikipedia|wikidata|wikimedia/.test(host) && !url.pathname.includes('/page/summary/') && !/\.(png|jpe?g|webp)$/i.test(url.pathname)) { const out = state.wiki(url); if (out) return json(out); }
     if (/wikipedia\.org$/.test(host)) return url.pathname.includes('/page/summary/') ? json(fx.wikipediaSummary(url.pathname.split('/page/summary/')[1])) : json({}, 404);
     if (/wikidata|wikimedia/.test(host) && !/\.(png|jpe?g|webp)$/i.test(url.pathname)) return json({ entities: {}, query: { pages: {} } });
     if (/\.(png|jpe?g|webp)$/i.test(url.pathname) || /upload\.wikimedia/.test(host)) return route.fulfill({ contentType: 'image/png', body: fx.PNG });

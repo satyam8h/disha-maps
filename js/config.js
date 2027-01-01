@@ -112,6 +112,10 @@ export const CONFIG = {
   // Photos and descriptions for landmarks.
   wikipedia: 'https://{lang}.wikipedia.org/api/rest_v1/page/summary/',
   wikidata: 'https://www.wikidata.org/w/api.php',
+  // More photos for the card (js/photos.js): asked straight from the phone, only when a card is open.
+  wikiApi: 'https://{lang}.wikipedia.org/w/api.php',
+  wikiMedia: 'https://{lang}.wikipedia.org/api/rest_v1/page/media-list/',
+  commons: 'https://commons.wikimedia.org/w/api.php',
 
   // Weather and air quality (Open-Meteo: no key, no account).
   weather: {

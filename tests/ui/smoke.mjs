@@ -2850,6 +2850,63 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · many photos on a card');
+  for (const hindi of [false, true]) {
+    const state = newState(), say = (en) => (hindi ? HI[en] : en), lang = hindi ? 'Hindi' : 'English', { lat, lon } = fx.CENTER;
+    const park = ['Cubbon Park gate.jpg', 'Cubbon Park trees.jpg', 'Cubbon Park bandstand.jpg', 'Lotus pond.jpg'].map((n, i) => fx.wikiFile(n, { index: i }));
+    state.wiki = (url) => {
+      const q = url.searchParams, at = fx.PLACES.find((p) => p.name === 'Cubbon Park');
+      if (/wikidata/.test(url.hostname)) return q.get('titles') === 'Cubbon Park' ? { entities: { Q1: { claims: { P373: [{ mainsnak: { datavalue: { value: 'Cubbon Park' } } }], P625: [{ mainsnak: { datavalue: { value: { latitude: at.lat, longitude: at.lon } } } }] }, sitelinks: { enwiki: { title: 'Cubbon Park' } } } } } : { entities: {} };
+      if (q.get('generator') === 'categorymembers') return { query: { pages: [...park, fx.wikiFile('Map of Cubbon Park.jpg'), fx.wikiFile('Park film.webm', { mime: 'video/webm', w: 1280, h: 720 })] } };
+      if (q.get('generator') === 'geosearch') return { query: { pages: [fx.wikiFile('MG Road in the evening.jpg', { lat: lat + 0.0005, lon, index: 1, folders: ['Streets in Bengaluru'] }), fx.wikiFile('Portrait of Ravi.jpg', { lat, lon, index: 2, folders: ['Portraits of men'] })] } };
+      return { items: [], query: { pages: [] } };
+    };
+    const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
+    const go = async (name) => { const x = fx.PLACES.find((q) => q.name.startsWith(name)); await page.evaluate((v) => window.__disha.openPlace(v), { osmType: x.type, osmId: x.id, name: x.name, lat: x.lat, lon: x.lon, key: x.key, value: x.value }); await page.locator('#panel-scroll', { hasText: x.name }).waitFor({ timeout: 5000 }); };
+    const row = '.photos:not(.near) .hero:not(.skel)';
+    await step(`${lang}: a famous place has a row of its own photos and a video, without the map of it`, async () => {
+      await go('Cubbon Park');
+      await page.waitForFunction((s) => document.querySelectorAll(s).length === 6, row, { timeout: 6000 }); // Wikipedia's own first, four photos, a video
+      const said = await text(page, '.photos:not(.near)');
+      assert.ok(said.includes('Asha Rao · CC BY-SA 4.0')); assert.ok(said.includes(say('Video')));
+      assert.equal(await page.locator('.photos.near').isVisible(), false);
+      assert.ok(await page.evaluate(() => { const r = document.querySelector('.photos .p-row'); return r.scrollWidth > r.clientWidth + 400 && document.documentElement.scrollWidth <= innerWidth; }), 'the row does not scroll by itself');
+      await shot(page, `photos-row${hindi ? '-hi' : ''}`);
+    });
+    await step(`${lang}: a tap opens it on the whole screen, a swipe goes on, and Back leads to the card`, async () => {
+      await page.locator(`${row} .p-open`).nth(1).click();
+      await page.locator('.viewer').waitFor({ timeout: 3000 });
+      const count = (n) => say('Photo {n} of {total}').replace('{n}', n).replace('{total}', 6);
+      await page.waitForFunction((w) => document.querySelector('.v-top').textContent.includes(w), count(2));
+      assert.match(await page.locator('.v-foot').textContent(), /Cubbon Park gate/);
+      assert.equal(await page.locator('.v-foot a').getAttribute('href'), 'https://commons.wikimedia.org/wiki/File:Cubbon_Park_gate.jpg');
+      await page.evaluate(() => { const r = document.querySelector('.v-row'); r.scrollLeft = r.clientWidth * 2; });
+      await page.waitForFunction((w) => document.querySelector('.v-top').textContent.includes(w), count(3));
+      await shot(page, `photos-viewer${hindi ? '-hi' : ''}`);
+      await page.goBack(); await settle(page, 300);
+      assert.equal(await page.locator('.viewer').count(), 0); assert.equal(await page.evaluate(() => window.__disha.router.viewName), 'place');
+      assert.ok(await page.locator(row).count() === 6, 'the row is gone after Back');
+      await page.locator(`${row} .p-open`).first().click(); await page.locator('.viewer .v-btn[title]').click(); await settle(page, 300);
+      assert.equal(await page.locator('.viewer').count(), 0); assert.equal(await page.evaluate(() => window.__disha.router.viewName), 'place');
+    });
+    await step(`${lang}: a small shop shows what is around it, says so, and shows nobody's portrait`, async () => {
+      await go('Third Wave Coffee');
+      await page.locator('.photos.near .hero').waitFor({ timeout: 6000 });
+      const said = await text(page, '.photos.near');
+      assert.ok(said.includes(say('Nearby'))); assert.ok(said.includes(say('Taken around here. They may not show this place.')));
+      assert.equal(await page.locator('.photos.near .hero').count(), 1); assert.equal(await page.locator(row).count(), 0);
+      await page.locator('.photos.near').scrollIntoViewIfNeeded(); await shot(page, `photos-near${hindi ? '-hi' : ''}`);
+    });
+    await step(`${lang}: without an answer the card is as it was`, async () => {
+      state.wiki = () => ({ error: { code: 'broken' } });
+      await go('Lalbagh'); await page.locator('.photos .hero .credit').waitFor({ timeout: 5000 }); await settle(page, 900);
+      assert.equal(await page.locator('.photos .hero').count(), 1); assert.ok((await text(page, '#panel-scroll')).includes('well-known green space'));
+    });
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // ============================================================================================
   console.log('\nPhone · what people say about places');
   {
     const state = newState();
