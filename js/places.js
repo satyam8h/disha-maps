@@ -191,10 +191,16 @@ export function commonsImage(value, width = 500) { // (Wikimedia keeps some size
 }
 const commonsPage = (value) => { const m = String(value || '').match(/(?:File|Image|Special:FilePath)[:/](.+)$/i); return m ? `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(decodeURIComponent(m[1]).replace(/ /g, '_'))}` : ''; };
 
+/** The name of the file behind a small picture of it: .../thumb/a/a0/Golghar_01.jpg/320px-Golghar_01.jpg */
+export function fileIn(url) {
+  const m = String(url || '').match(/\/commons\/(?:thumb\/)?\w\/\w\w\/([^/?]+)/);
+  try { return m ? decodeURIComponent(m[1]).replace(/_/g, ' ') : ''; } catch { return ''; }
+}
+
 /** The photo that our own files have for a place (states/photos.csv.gz of disha-live-data): "file|author|licence". */
 export function photoOf(value) {
   const [file, author = '', licence = ''] = String(value || '').split('|');
-  return file ? { image: commonsImage(`File:${file}`), large: commonsImage(`File:${file}`, 960), page: commonsPage(`File:${file}`), author, licence } : null;
+  return file ? { file: file.replace(/_/g, ' '), title: file.replace(/_/g, ' ').replace(/\.[a-z]{3,4}$/i, ''), image: commonsImage(`File:${file}`), large: commonsImage(`File:${file}`, 960), page: commonsPage(`File:${file}`), author, licence } : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -257,7 +263,7 @@ export async function fetchDetails(place, { signal } = {}) {
   let wiki = null;
   if (info && (info.wikipedia || info.wikidata)) wiki = await fetchWikipedia(info, { signal });
   // Ours comes first: it is known who took it. Then Wikipedia's, then a file that a tag names.
-  const photo = info?.photo || (wiki?.image ? { image: wiki.image, page: wiki.url, wikipedia: true } : null) || (commonsImage(info?.commons) ? { image: commonsImage(info.commons), large: commonsImage(info.commons, 960), page: commonsPage(info.commons), author: '', licence: '' } : null);
+  const photo = info?.photo || (wiki?.image ? { image: wiki.image, page: wiki.url, wikipedia: true, file: fileIn(wiki.image) } : null) || (commonsImage(info?.commons) ? { image: commonsImage(info.commons), large: commonsImage(info.commons, 960), page: commonsPage(info.commons), author: '', licence: '' } : null);
 
   const result = { tags: tags || null, info, wiki, photo, resolved, error };
   if (!error) detailCache.set(key, result);

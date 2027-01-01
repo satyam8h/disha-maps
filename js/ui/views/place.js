@@ -22,14 +22,14 @@ import { canSave } from './offline.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { t, placeName } from '../../i18n.js';
 import { answer, asSaid, FARTHEST } from '../../answers.js';
+import { photosFor } from '../../photos.js';
+import { photoRow } from '../photorow.js';
+import { liveAt } from '../../live/at.js';
 import { areaAt, areaOf, areaBox, isAreaKind, mayBeArea } from '../../areas.js';
 
 const REACH_MINUTES = { drive: [10, 20, 30], moto: [10, 20, 30], bike: [10, 20, 30], walk: [5, 10, 15] };
 const REACH_DOTS = ['#12b886', '#fab005', '#fd7e14', '#e03131'];
 const PLACE_GROUPS = new Set(['place']);
-
-/** On a slow or costly line the smaller photo does. */
-const slowLine = () => { const line = globalThis.navigator?.connection; return !!(line?.saveData || /2g|3g/.test(line?.effectiveType || '')); };
 
 export default function placeView(ctx, params) {
   let place = asSaid({ ...params.place });
@@ -179,6 +179,27 @@ export default function placeView(ctx, params) {
   let lastDetails = null;
   let reversing = false;
 
+  // ---- photos (js/photos.js) ----
+  // Both rows live as long as the card, so that drawing the details again does not move or reload them.
+  const shots = photoRow(ctx, { name: () => placeName(place.name) });
+  const around = photoRow(ctx, { title: t('Nearby'), note: t('Taken around here. They may not show this place.'), name: () => placeName(place.name) });
+  let asked = 0;
+
+  /** What is known already is there at once; the rest comes when it comes, and none of it is an error. */
+  async function loadPhotos(d) {
+    const turn = ++asked, mine = d?.photo || null, { info = null } = d || {};
+    const more = place.isPin || place.isParking ? false : isAreaKind(place.kind) || place.kind === 'locality' || !!(info?.wikipedia || info?.wikidata);
+    shots.show(mine ? [mine] : [], { wait: more });
+    around.show([]);
+    const found = photosFor(place, info, { have: mine, signal: ctl.signal }).catch(() => ({ of: [], near: [] }));
+    const live = liveAt(ctx, place, { signal: ctl.signal }).catch(() => null);
+    const [{ of, near }, cam] = await Promise.all([found, live]);
+    if (ctl.signal.aborted || turn !== asked) return;
+    const all = mine && !of.some((p) => p === mine || p.file === mine.file) ? [mine, ...of] : of;
+    shots.show(all, { live: cam });
+    around.show(near);
+  }
+
   function kv({ icon: name, main, sub, onClick, href, end, newTab }) {
     const inner = [ic(name, { size: 22 }), h('div', { class: 'kv-main' }, main, sub ? h('div', { class: 'kv-sub' }, sub) : null)];
     if (end) inner.push(h('span', { class: 'end' }, end));
@@ -267,13 +288,7 @@ export default function placeView(ctx, params) {
     lastInfo = info;
     const wiki = d?.wiki;
 
-    const photo = d?.photo;
-    if (photo) { // whoever took it is named, with the licence and the way to the original: that is what their licences ask for
-      const by = photo.wikipedia ? t('Wikipedia') : [photo.author || t('Wikimedia Commons'), photo.licence].filter(Boolean).join(' · ');
-      body.append(h('div', { class: 'hero' },
-        h('img', { src: photo.image, ...(photo.large ? { srcset: `${photo.image} 500w, ${photo.large} 960w`, sizes: slowLine() ? '240px' : '400px' } : {}), alt: place.name || '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (e) => e.target.closest('.hero').remove() }),
-        h(photo.page ? 'a' : 'span', { class: 'credit', ...(photo.page ? { href: photo.page, target: '_blank', rel: 'noopener noreferrer', 'aria-label': t('Photo: {name}', { name: by }) } : {}) }, by)));
-    }
+    body.append(shots.el);
     if (wiki && wiki.extract) {
       const about = h('div', { class: 'about' }, wiki.extract.length > 360 ? `${wiki.extract.slice(0, 340).replace(/\s+\S*$/, '')}…` : wiki.extract);
       if (wiki.url) about.append(h('div', { class: 'src' }, h('a', { href: wiki.url, target: '_blank', rel: 'noopener noreferrer' }, t('Read more on Wikipedia'))));
@@ -317,7 +332,7 @@ export default function placeView(ctx, params) {
     if (place.osmType && place.osmId) {
       rows.append(kv({ icon: 'edit', main: t('Edit on OpenStreetMap'), sub: t('Fix a wrong or missing detail for everyone'), href: `https://www.openstreetmap.org/${place.osmType}/${place.osmId}`, newTab: true, end: ic('external', { size: 18 }) }));
     }
-    body.append(rows);
+    body.append(rows, around.el);
 
     if (d?.error) {
       body.append(h('div', { class: 'notice' }, ic('info', { size: 20 }), h('span', null, t("Couldn't load more details.")), h('button', { type: 'button', onClick: () => load() }, t('Retry'))));
@@ -343,6 +358,7 @@ export default function placeView(ctx, params) {
         ctx.state.place = place;
       }
       drawDetails(d);
+      loadPhotos(d);
       maybeReverse();
     } catch (e) {
       if (isAbort(e)) return;
@@ -429,6 +445,7 @@ export default function placeView(ctx, params) {
     },
     dispose() {
       ctl.abort();
+      shots.close(); around.close();
       unsubs.forEach((u) => u());
       ctx.map.setIsochrone(null);
       ctx.map.setPlace(null);

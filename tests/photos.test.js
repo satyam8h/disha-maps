@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { toPhoto, names, choose, withoutPiles, seriesOf, captionOf, authorOf, photosFor } from '../js/photos.js';
+import { shows } from '../js/live/at.js';
+import { fileIn } from '../js/places.js';
+import { wikiFile as file } from './ui/fixtures.mjs';
+
+const ok = (name, more, opts) => !!toPhoto(file(name, more), opts);
+
+test('a photo brings what its licence asks for: who took it, the licence and the original', () => {
+  const p = toPhoto(file('Golghar 01.jpg', { lat: 25.62, lon: 85.139 }));
+  assert.equal(p.author, 'Asha Rao'); assert.equal(p.licence, 'CC BY-SA 4.0');
+  assert.equal(p.page, 'https://commons.wikimedia.org/wiki/File:Golghar_01.jpg');
+  assert.match(p.image, /\/500px-Golghar_01\.jpg$/); assert.match(p.large, /\/960px-Golghar_01\.jpg$/);
+  assert.equal(toPhoto(file('Small.jpg', { w: 800, h: 600 })).large, ''); // no bigger one exists
+  assert.equal(authorOf('<b>This file is not in the public domain.</b> By <a href="//x/wiki/User:Yann">Yann</a>, please credit him in every use of it'), 'Yann');
+  assert.equal(authorOf('This image is free for everybody'), '');
+});
+
+test('only photos of places, under free licences: no maps, drawings, papers, portraits or ministers', () => {
+  assert.ok(ok('Patna Junction.jpg'));
+  for (const n of ['Map of Patna.jpg', 'Logo of Patna University.jpg', 'Howrah Bridge Act, 1871.jpg', 'ISS047-E-100275 - View of Earth.jpg', 'Shri Ravi Kumar.jpg', 'Dr. Prashant Kumar.jpg', 'Train accident at Gaya.jpg']) assert.ok(!ok(n), n);
+  assert.ok(!ok('Ravi.jpg', { folders: ['Portraits of men'] })); assert.ok(!ok('Singer.jpg', { folders: ['Unidentified men of India'] }));
+  assert.ok(!ok('Gate.jpg', { licence: 'Fair use' })); assert.ok(!ok('Gate.jpg', { licence: 'CC BY-NC 4.0' })); assert.ok(!ok('Gate.png', { mime: 'image/png' })); assert.ok(!ok('Gate.jpg', { w: 300, h: 200 })); assert.ok(!ok('Banner.jpg', { w: 6000, h: 900 }));
+  assert.ok(ok('Station.jpg', { licence: 'GODL-India' })); assert.ok(!ok('Suresh Prabhu inaugurating the station.jpg', { licence: 'GODL-India' }));
+});
+
+test('one that was only taken there must say what it shows', () => {
+  const taken = { taken: true };
+  assert.ok(ok('Market.jpg', {}, taken)); assert.ok(!ok('Market.jpg', { folders: [] }, taken));
+  assert.ok(!ok('Lapwing.jpg', { folders: ['Images from Wiki Loves Birds India 2024', 'Vanellus cinereus'] }, taken)); assert.ok(!ok('Egg.jpg', { folders: ['Egg biryani'] }, taken));
+});
+
+test('a title names a place only when all of its name is there', () => {
+  assert.ok(names('Gol Ghar at Patna , Bihar', { name: 'Golghar' })); assert.ok(names('Patna junction', { name: 'Patna Junction' }));
+  assert.ok(!names('Bihar Museum - Patna 30', { name: 'Patna Museum' })); assert.ok(!names('Ram temple', { name: 'Ram' })); assert.ok(!names('Anything', { name: '' }));
+  assert.ok(names('गोलघर पटना', { name: 'Golghar', rawName: 'गोलघर' }));
+});
+
+test('no series of twenty, no more than two old pictures, none twice, a video near the front', () => {
+  const p = (f, more = {}) => ({ file: f, title: f, author: f, ...more });
+  const some = choose([...Array(20).keys()].map((i) => p(`Museum ${i}.jpg`)).concat([p('Gate.jpg'), p('Gate.jpg'), p('A.jpg', { old: true }), p('B.jpg', { old: true }), p('C.jpg', { old: true }), p('Film.webm', { video: 'x' }), p('Lawn.jpg')]));
+  assert.deepEqual(some.map((x) => x.file), ['Museum 0.jpg', 'Museum 1.jpg', 'Film.webm', 'Gate.jpg', 'Lawn.jpg', 'A.jpg', 'B.jpg'].map((x) => x)); 
+  assert.equal(choose([...'abcdefghijklmnopqrst'].map((c) => p(`${c.repeat(5)}.jpg`, { old: c < 'd' }))).length, 12);
+  assert.equal(choose([p('Gate.jpg')], { have: [p('Gate.jpg')] }).length, 0);
+  const one = choose([...'abcdefg'].map((c) => p(`${c.repeat(5)}.jpg`, { author: 'X' })).concat(p('other.jpg')));
+  assert.equal(one[4].file, 'other.jpg'); // one visitor's many come after everybody else's
+});
+
+test('the pile of photos in the middle of a city is not what is around a shop there', () => {
+  const at = (author, lat) => ({ author, lat, lon: 77.2 });
+  const left = withoutPiles([at('a', 28.1), at('b', 28.1), at('c', 28.1), at('a', 28.2), at('a', 28.2), at('a', 28.2), at('b', 28.3)]);
+  assert.deepEqual(left.map((p) => p.lat), [28.2, 28.2, 28.2, 28.3]);
+});
+
+test('titles for people to read', () => {
+  assert.equal(seriesOf('Bihar Museum - Patna (31)'), seriesOf('Bihar Museum - Patna 30'));
+  assert.equal(captionOf('Aerial view, Patna (314731093)'), 'Aerial view, Patna'); assert.equal(captionOf('Maurya Lok - panoramio (2)'), 'Maurya Lok'); assert.equal(captionOf('IMG 20190203 1'), '');
+  assert.equal(fileIn('https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/Golghar_%E0%A5%AA.jpg/320px-x.jpg?utm=1'), 'Golghar ४.jpg'); assert.equal(fileIn('https://upload.wikimedia.org/wikipedia/en/a/a0/X.jpg'), ''); assert.equal(fileIn(''), '');
+});
+
+async function asking(answer, fn) {
+  const was = globalThis.fetch, asked = [];
+  globalThis.fetch = async (u) => { const url = new URL(u); asked.push(url); const out = answer(url, url.searchParams); return out ? { ok: true, json: async () => out } : { ok: false, status: 503, json: async () => ({}) }; };
+  try { return [await fn(), asked]; } finally { globalThis.fetch = was; }
+}
+const entity = (lat, lon, folder = 'Golghar') => ({ entities: { Q1: { claims: { P373: [{ mainsnak: { datavalue: { value: folder } } }], ...(lat ? { P625: [{ mainsnak: { datavalue: { value: { latitude: lat, longitude: lon } } } }] } : {}) }, sitelinks: { enwiki: { title: 'Golghar' } } } } });
+const place = (more) => ({ id: `t${Math.random()}`, name: 'Golghar', kind: 'attraction', lat: 25.62, lon: 85.139, ...more });
+const three = () => ['Golghar front.jpg', 'Golghar stairs.jpg', 'Golghar night.jpg', 'Lawn.jpg'].map((n, index) => file(n, { index }));
+
+test('the photos of a famous place come from its folder; one of a company or of somewhere else is not asked', async () => {
+  const answer = (at) => (url, q) => (/wikidata/.test(url.host) ? at : q.get('generator') === 'categorymembers' ? { query: { pages: three() } } : { items: [], query: { pages: [] } });
+  const [r] = await asking(answer(entity(25.6201, 85.1391)), () => photosFor(place(), { wikidata: 'Q1' }));
+  assert.equal(r.of.length, 4); assert.equal(r.near.length, 0);
+  for (const at of [entity(19, 72), entity(0, 0)]) { const [x] = await asking(answer(at), () => photosFor(place(), { wikidata: 'Q1' })); assert.equal(x.of.length, 0); }
+});
+
+test('without an article the folder of the photos taken right there is used, and the rest is only nearby', async () => {
+  const [r, asked] = await asking((url, q) => (q.get('generator') === 'geosearch'
+    ? { query: { pages: [file('Gol Ghar.jpg', { lat: 25.6201, lon: 85.139, folders: ['Golghar'] }), file('Ashok Rajpath.jpg', { lat: 25.621, lon: 85.139, folders: ['Roads in Patna'] })] } }
+    : { query: { pages: three() } }), () => photosFor(place(), null));
+  assert.equal(r.of.length, 5); assert.ok(asked.some((u) => u.searchParams.get('gcmtitle') === 'Category:Golghar'));
+  const [s] = await asking((url, q) => (q.get('generator') === 'geosearch' ? { query: { pages: [file('Ashok Rajpath.jpg', { lat: 25.621, lon: 85.139, folders: ['Roads in Patna'] })] } } : null), () => photosFor(place({ name: 'Ravi Store', kind: 'shop' }), null));
+  assert.equal(s.of.length, 0); assert.equal(s.near[0].file, 'Ashok Rajpath.jpg'); assert.ok(s.near[0].away > 100);
+});
+
+test('any photo taken in a town is one of the town, streets before food', async () => {
+  const [r] = await asking((url, q) => (q.get('generator') === 'geosearch' ? { query: { pages: [file('Big tree.jpg', { lat: 25.7, lon: 85.1, index: 1, folders: ['Ficus'] }), file('Mela ground road.jpg', { lat: 25.71, lon: 85.1, index: 2 })] } } : null), () => photosFor(place({ name: 'Sonepur', kind: 'town' }), {}));
+  assert.deepEqual(r.of.map((p) => p.title), ['Mela ground road', 'Big tree']); assert.equal(r.near.length, 0);
+});
+
+test("the picture that leads Wikipedia's article gets the name of who took it", async () => {
+  const have = { image: 'x', wikipedia: true, file: 'Golghar stairs.jpg' };
+  const [r] = await asking((url, q) => (/wikidata/.test(url.host) ? entity(25.62, 85.139) : q.get('generator') === 'categorymembers' ? { query: { pages: three() } } : { items: [], query: { pages: [] } }), () => photosFor(place(), { wikidata: 'Q1' }, { have }));
+  assert.equal(r.of[0].file, 'Golghar stairs.jpg'); assert.equal(r.of[0].author, 'Asha Rao'); assert.equal(r.of.length, 4);
+});
+
+test('no answer means no photos, never an error, and is not remembered', async () => {
+  const at = place();
+  const [r] = await asking(() => null, () => photosFor(at, { wikidata: 'Q1' }));
+  assert.deepEqual(r, { of: [], near: [] });
+  const [again, asked] = await asking((url) => (/wikidata/.test(url.host) ? entity(25.62, 85.139) : { items: [], query: { pages: three() } }), () => photosFor(at, { wikidata: 'Q1' }));
+  assert.ok(again.of.length); assert.ok(asked.length);
+  const [, none] = await asking(() => null, () => photosFor(place({ isPin: true }), null)); assert.equal(none.length, 0);
+});
+
+test("a stream belongs to the temple that has its name, and to the town it is in", () => {
+  const cam = { name: 'Banke Bihari Temple', lat: 27.57976, lon: 77.69051 }, at = (name, kind, dLat = 0.001) => ({ name, kind, lat: cam.lat + dLat, lon: cam.lon });
+  assert.ok(shows(cam, at('Shri Banke Bihari Mandir', 'worship'))); assert.ok(!shows(cam, at('Radha Vallabh Temple', 'worship'))); assert.ok(!shows(cam, at('Banke Bihari Temple', 'worship', 0.1)));
+  assert.ok(shows(cam, at('Vrindavan', 'town', 0.01))); assert.ok(!shows(cam, at('Mathura', 'village', 0.1)));
+});
