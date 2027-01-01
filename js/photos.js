@@ -46,6 +46,12 @@ const INSIDE = /\b(foods?|dish(es)?|cuisine|biryani|sweets|meals?|snacks?|drinks
 // Around a small shop only what helps to find it: the street, the market, the big building next to it.
 const STREET = /\b(streets?|roads?|marg|path|chowk|circles?|squares?|markets?|bazaa?r|malls?|shops?|stores?|buildings?|towers?|complex|temples?|mandirs?|masjids?|mosques?|gurdwaras?|gurudwaras?|church(es)?|stations?|junction|bus|metro|bridges?|flyovers?|gates?|ghats?|parks?|gardens?|lakes?|forts?|palaces?|mahal|museums?|hotels?|colleges?|schools?|universit(y|ies)|hospitals?|courts?|stadiums?|views? of|skylines?|aerial|places?|villages?|nagar|colony|statues?|monuments?|memorials?|libraries|library|offices?|banks?|theatres?|cinemas?)\b/i;
 const OLD = /\b(paint(ed|ings?)|lithographs?|engravings?|aquatints?|drawings?|watercolou?rs?|sketch(es)?|british library|google art project|1[6-8]\d\d|19[0-4]\d|(1[6-9]|early 20)th[- ]century)\b/i;
+// Several pictures glued into one. In the row it is cut off on all sides and shows nothing well.
+// ("Montage" is also the tool that judges Wiki Loves Monuments, and is named in the folders of its best photos.)
+const COLLAGE = /montage|collage/i, GLUED = /^(photo ?)?(montages?|collages?)\b/i, PARTS = /\b(photo ?)?(montage|collage)s?\b(?! tool)|\b(anti|counter)?-?clockwise,? (from|starting)\b|\bfrom (the )?top[ -](left|right|to bottom)\b/i;
+/** By its name alone, which is all we know of the picture that Wikipedia leads with. */
+export const isCollage = (file) => COLLAGE.test(file || '');
+const glued = (page) => { const e = page?.imageinfo?.[0]?.extmetadata || {}; return isCollage(page?.title) || String(e.Categories?.value || '').split('|').some((c) => GLUED.test(c.trim())) || PARTS.test(text(e.ImageDescription?.value).slice(0, 300)); };
 // Folders on Commons that say how a photo came there and not what it shows.
 const KEEPING = /^(self-published|files? |uploaded |images? from |cc-|photographs? taken on |photos? (taken|from|by) |taken with |godl|panoramio|flickr|pages? |media |all |license|artworks? |wiki |quality images|featured|valued|supported by|creative commons|copyright|pd |public domain|author|\d{4} in |(january|february|march|april|may|june|july|august|september|october|november|december) \d{4})/i;
 
@@ -63,6 +69,7 @@ export function toPhoto(page, { taken = false } = {}) {
   const video = /^video\//.test(ii.mime || '');
   if (!video && ii.mime !== 'image/jpeg') return null; // maps, logos and screenshots are PNG and SVG
   if (Math.min(ii.width, ii.height) < (video ? 200 : 400) || ii.width / ii.height > 3.5 || ii.height / ii.width > 2.2) return null;
+  if (!video && glued(page)) return null;
   const e = ii.extmetadata || {}, title = titleOf(page.title);
   const licence = text(e.LicenseShortName?.value), all = String(e.Categories?.value || '').split('|').map((c) => c.trim()).filter(Boolean), folders = all.filter((c) => !KEEPING.test(c));
   if (!LICENCES.test(licence) || /personality/i.test(e.Restrictions?.value || '')) return null;
@@ -124,7 +131,7 @@ export function withoutPiles(list) {
 // ---------------------------------------------------------------------------------------------
 // Asking
 
-const INFO = { prop: 'imageinfo|coordinates', iiprop: 'url|mime|size|extmetadata', iiurlwidth: '500', iiextmetadatalanguage: 'en', iiextmetadatafilter: 'Artist|LicenseShortName|Restrictions|Categories|DateTimeOriginal', colimit: 'max' };
+const INFO = { prop: 'imageinfo|coordinates', iiprop: 'url|mime|size|extmetadata', iiurlwidth: '500', iiextmetadatalanguage: 'en', iiextmetadatafilter: 'Artist|LicenseShortName|Restrictions|Categories|DateTimeOriginal|ImageDescription', colimit: 'max' };
 const ask = (url, signal) => limiter('wiki', CONFIG.throttle.wiki).run(() => getJSON(url, { signal, timeout: 10000 }), signal);
 async function api(base, params, signal, again = 2) {
   const json = await ask(`${base}?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', origin: '*', ...params })}`, signal);
@@ -175,7 +182,8 @@ const kept = new Cache(40, 60 * 60 * 1000);
 
 /**
  * The photos for a card. `place`: what the card shows; `info`: its details (describeTags), which name its article.
- * `have`: the photo that is on the card already. -> { of: [photos of it], near: [photos of what is around it] }
+ * `have`: the photo that is on the card already. -> { of: [photos of it], near: [photos of what is around it],
+ * instead: true when they take the place of `have`, which is a collage }
  */
 export async function photosFor(place, info, { have = null, signal } = {}) {
   const none = { of: [], near: [] };
@@ -185,7 +193,7 @@ export async function photosFor(place, info, { have = null, signal } = {}) {
   if (hit) return hit;
   const area = isAreaKind(place.kind) || place.kind === 'locality';
   const mine = have && !have.wikipedia ? [have] : [];
-  let of = [], near = [], failed = false;
+  let of = [], near = [], failed = false, collage = !!have && isCollage(have.file);
   const tried = (p) => orNothing(p.catch((e) => { failed = true; throw e; }));
 
   const named = info && (info.wikipedia || info.wikidata || /^Category:/i.test(info.commons || ''));
@@ -199,6 +207,7 @@ export async function photosFor(place, info, { have = null, signal } = {}) {
         it.folder && !area ? tried(ofFolder(it.folder, signal)) : [],
         it.title ? tried(ofArticle(it.lang, it.title, signal)) : [],
       ]);
+      if (have?.file && article.some((p) => p.title.replace(/^[^:]+:/, '').replace(/_/g, ' ') === have.file && glued(p))) collage = true;
       const clean = (l) => l.map((p) => toPhoto(p)).filter(Boolean);
       // An article shows other things too. For one place its photos come first when they are of that place
       // (people chose them), then what is in its folder, then the rest of the article.
@@ -224,12 +233,16 @@ export async function photosFor(place, info, { have = null, signal } = {}) {
   if (area) of = [...of.filter((p) => p.street), ...of.filter((p) => !p.street && !p.old)];
   of = choose(of, { have: mine });
   // The picture that Wikipedia leads with is on the card already, without the name of who took it.
-  if (have?.wikipedia && of.length) {
+  const instead = collage && of.length > 0;
+  if (instead) { // a wide photo of something to see leads in its place, when there is one
+    const i = of.findIndex((p) => p.street && !p.video && !p.old && p.ratio >= 1.2 && p.ratio <= 2.2);
+    if (i > 0) of.unshift(...of.splice(i, 1));
+  } else if (have?.wikipedia && of.length) {
     const i = of.findIndex((p) => p.file === have.file);
     of.unshift(i < 0 ? have : of.splice(i, 1)[0]);
     of.length = Math.min(of.length, MOST);
   }
   // what is around is only worth showing when there is next to nothing of the place itself
-  const out = { of, near: !area && of.length + mine.length < 2 ? choose(near.filter((p) => !p.old && p.street), { most: MOST_NEARBY, have: [] }) : [] };
+  const out = { of, near: !area && of.length + mine.length < 2 ? choose(near.filter((p) => !p.old && p.street), { most: MOST_NEARBY, have: [] }) : [], ...(instead ? { instead } : {}) };
   return failed ? out : kept.set(key, out);
 }

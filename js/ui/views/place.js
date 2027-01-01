@@ -22,7 +22,7 @@ import { canSave } from './offline.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { t, placeName } from '../../i18n.js';
 import { answer, asSaid, FARTHEST } from '../../answers.js';
-import { photosFor } from '../../photos.js';
+import { photosFor, isCollage } from '../../photos.js';
 import { photoRow } from '../photorow.js';
 import { liveAt } from '../../live/at.js';
 import { askHours } from '../hoursform.js';
@@ -192,13 +192,13 @@ export default function placeView(ctx, params) {
   async function loadPhotos(d) {
     const turn = ++asked, mine = d?.photo || null, { info = null } = d || {};
     const more = place.isPin || place.isParking ? false : isAreaKind(place.kind) || place.kind === 'locality' || !!(info?.wikipedia || info?.wikidata);
-    shots.show(mine ? [mine] : [], { wait: more });
+    shots.show(mine && !(more && isCollage(mine.file)) ? [mine] : [], { wait: more }); // (a collage only when nothing better comes)
     around.show([]);
     const found = photosFor(place, info, { have: mine, signal: ctl.signal }).catch(() => ({ of: [], near: [] }));
     const live = liveAt(ctx, place, { signal: ctl.signal }).catch(() => null);
-    const [{ of, near }, cam] = await Promise.all([found, live]);
+    const [{ of, near, instead }, cam] = await Promise.all([found, live]);
     if (ctl.signal.aborted || turn !== asked) return;
-    const all = mine && !of.some((p) => p === mine || p.file === mine.file) ? [mine, ...of] : of;
+    const all = mine && !instead && !of.some((p) => p === mine || p.file === mine.file) ? [mine, ...of] : of;
     shots.show(all, { live: cam });
     around.show(near);
   }

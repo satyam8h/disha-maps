@@ -221,12 +221,12 @@ export function wikipediaSummary(title) {
 }
 
 /** A file as the APIs of Commons and Wikipedia describe it. */
-export function wikiFile(name, { by = '<a href="//commons.wikimedia.org/wiki/User:Asha">Asha Rao</a>', licence = 'CC BY-SA 4.0', folders = ['Buildings in Bengaluru'], w = 3000, h = 2000, mime = 'image/jpeg', lat, lon, index } = {}) {
+export function wikiFile(name, { by = '<a href="//commons.wikimedia.org/wiki/User:Asha">Asha Rao</a>', licence = 'CC BY-SA 4.0', folders = ['Buildings in Bengaluru'], w = 3000, h = 2000, mime = 'image/jpeg', lat, lon, index, about } = {}) {
   const f = encodeURIComponent(name.replace(/ /g, '_'));
   return {
     title: `File:${name}`, index, ...(lat ? { coordinates: [{ lat, lon }] } : {}),
     imageinfo: [{ mime, width: w, height: h, url: `https://upload.wikimedia.org/wikipedia/commons/a/a0/${f}`, thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/${f}/500px-${f}${/jpe?g$/i.test(name) ? '' : '.jpg'}?utm_source=x`, descriptionurl: `https://commons.wikimedia.org/wiki/File:${f}`,
-      extmetadata: { Artist: { value: by }, LicenseShortName: { value: licence }, Categories: { value: ['Self-published work', ...folders].join('|') } } }],
+      extmetadata: { Artist: { value: by }, LicenseShortName: { value: licence }, Categories: { value: ['Self-published work', ...folders].join('|') }, ...(about ? { ImageDescription: { value: about } } : {}) } }],
   };
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toPhoto, names, choose, withoutPiles, seriesOf, captionOf, authorOf, photosFor } from '../js/photos.js';
+import { toPhoto, names, choose, withoutPiles, seriesOf, captionOf, authorOf, photosFor, isCollage } from '../js/photos.js';
 import { shows, liveAt } from '../js/live/at.js';
 import { fileIn } from '../js/places.js';
 import { wikiFile as file } from './ui/fixtures.mjs';
@@ -93,6 +93,29 @@ test("the picture that leads Wikipedia's article gets the name of who took it", 
   const have = { image: 'x', wikipedia: true, file: 'Golghar stairs.jpg' };
   const [r] = await asking((url, q) => (/wikidata/.test(url.host) ? entity(25.62, 85.139) : q.get('generator') === 'categorymembers' ? { query: { pages: three() } } : { items: [], query: { pages: [] } }), () => photosFor(place(), { wikidata: 'Q1' }, { have }));
   assert.equal(r.of[0].file, 'Golghar stairs.jpg'); assert.equal(r.of[0].author, 'Asha Rao'); assert.equal(r.of.length, 4);
+});
+
+test('a collage is not for a card, a winner of the contest that is judged with "Montage" is', () => {
+  for (const n of ['Allahabad Montage II Dec 2014.jpg', 'Collage of Patna.jpg']) { assert.ok(!ok(n), n); assert.ok(isCollage(n), n); }
+  assert.ok(!ok('City.jpg', { folders: ['Montages of Prayagraj'] }));
+  for (const about of ['Anticlockwise from top : Hajipur railway station, Old Gandak Bridge', 'Clockwise from top left: a fort, a park', 'From top left to right: a fort', 'A <b>montage</b> photograph of the city']) assert.ok(!ok('Hajipur major views.jpg', { about }), about);
+  assert.ok(ok('Sea Link.jpg', { folders: ['Images from WLM 2021 India under review by Montage tool'], about: 'The bridge, seen from the top of a tower' }));
+  assert.ok(!isCollage('Golghar 01.jpg')); assert.ok(!isCollage(''));
+});
+
+test('instead of the collage that leads an article a wide photo of something to see comes first', async () => {
+  const town = place({ name: 'Hajipur', kind: 'city' }), info = { wikidata: 'Q1' };
+  const shots = (...l) => (url, q) => (/wikidata/.test(url.host) ? entity(25.62, 85.139) : q.get('generator') === 'images' ? { query: { pages: l } } : /media-list/.test(url.pathname) ? { items: l.map((p) => ({ title: p.title })) } : { query: { pages: [] } });
+  const views = file('Major views.jpg', { about: 'Anticlockwise from top: a station, a bridge' }), shrine = file('Small temple.jpg', { w: 2000, h: 3000 }), bridge = file('Old bridge.jpg');
+  const lead = (name) => ({ image: 'x', wikipedia: true, file: name });
+  for (const name of ['Major views.jpg', 'Hajipur Montage.jpg']) {
+    const [r] = await asking(shots(views, shrine, bridge), () => photosFor({ ...town, id: name }, info, { have: lead(name) }));
+    assert.deepEqual(r.of.map((p) => p.file), ['Old bridge.jpg', 'Small temple.jpg']); assert.equal(r.instead, true);
+  }
+  const [alone] = await asking(shots(views), () => photosFor({ ...town, id: 'alone' }, info, { have: lead('Major views.jpg') }));
+  assert.equal(alone.of.length, 0); assert.ok(!alone.instead); // better than no photo at all
+  const [as] = await asking(shots(shrine, bridge), () => photosFor({ ...town, id: 'as' }, info, { have: lead('Small temple.jpg') }));
+  assert.deepEqual(as.of.map((p) => p.file), ['Small temple.jpg', 'Old bridge.jpg']); assert.ok(!as.instead);
 });
 
 test('no answer means no photos, never an error, and is not remembered', async () => {
