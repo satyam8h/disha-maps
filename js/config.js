@@ -39,6 +39,7 @@ export const CONFIG = {
   world: {
     satellite: { path: 'world/sat/{z}/{x}/{y}.webp', maxzoom: 2, attribution: 'World picture: NASA Blue Marble' },
     sea: { path: 'world/sea/{z}/{x}/{y}.pbf', maxzoom: 1, attribution: 'Natural Earth' },
+    borders: { path: 'world/borders.json', attribution: 'India border: OpenStreetMap, DataMeet, Natural Earth' },
   },
   terrain: {
     tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
@@ -99,9 +100,9 @@ export const CONFIG = {
 
   // "Is this place here?" (js/answers.js). `send`: the server that collects the answers, tools/answers/worker.js.
   // `all`: what enough people agree on, a small file that is made from them every 3 hours.
-  // "Add a missing place" (tools/places/worker.js): `send` takes what people add, `all` is what was let through. The live
-  // app has it once both are set up for it; everywhere else the test server is used.
-  added: globalThis.location?.hostname === 'satyam8h.github.io' ? null : { send: 'https://disha-places-test.sellerscalpel.workers.dev', all: 'https://disha-places-test.sellerscalpel.workers.dev/added', every: 60e3 },
+  // "Add a missing place" (tools/places/worker.js): `send` takes what people add, `all` is what was let through: for the live
+  // app a file that disha-live-data (added/) writes every 3 hours. Everywhere else the test server is used.
+  added: globalThis.location?.hostname === 'satyam8h.github.io' ? { send: 'https://disha-places.sellerscalpel.workers.dev', all: 'https://satyam8h.github.io/disha-live-data/added.json' } : { send: 'https://disha-places-test.sellerscalpel.workers.dev', all: 'https://disha-places-test.sellerscalpel.workers.dev/added', every: 60e3 },
   answers: { send: 'https://disha-answers.sellerscalpel.workers.dev/answer', all: 'https://satyam8h.github.io/disha-live-data/answers.json' },
 
   // Railway crossings, tolls and speed breakers on the way (js/roadalerts.js), from the same weekly build.
@@ -128,8 +129,11 @@ export const CONFIG = {
     hlsjs: ['https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js', 'https://unpkg.com/hls.js@1/dist/hls.min.js'],
     report: 'https://github.com/satyam8h/disha-live-data/issues/new',
     // Which Indian streams are on air now. Asking YouTube needs a key, so a small relay does it: see
-    // tools/onair/worker.js. Asked only while that list is on screen, at most every 3 minutes.
+    // tools/onair/worker.js. Asked only while a Live screen is open, at most every 3 minutes.
     onair: { url: 'https://disha-onair.sellerscalpel.workers.dev/onair', refreshMs: 3 * 60 * 1000 },
+    // The map shows a stream only while it is live. Kinds of camera listed here stay on the map even
+    // when they are off air: ['temple'] keeps the temples.
+    alwaysShow: [],
   },
 
   // Politeness: minimum gap between requests to the same service, in milliseconds.

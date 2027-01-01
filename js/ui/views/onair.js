@@ -1,15 +1,16 @@
-// Disha Live: the Indian streams that are on air at this moment, then those that start soon, then
-// the rest with their usual hours. If Disha can't find out what is live, it says so and lists them
-// all: nothing is called live on a guess.
+// Disha Live: the Indian streams that are on air at this moment, and only those. If Disha can't find
+// out what is live, it lists those that were live when it last knew, and says so: nothing is called
+// live on a guess.
 
 import { h, ic } from '../dom.js';
 import { viewHead, emptyState, skeletonRows, section } from '../parts.js';
-import { sortStreams, onVideo } from '../../live/onair.js';
+import { sortStreams, INDIA } from '../../live/onair.js';
 import { agoText } from '../../live/data.js';
 import { hiddenIds } from '../../live/keep.js';
+import { CONFIG } from '../../config.js';
 import { fmtClock, dayLabel } from '../../format.js';
 import { on } from '../../storage.js';
-import { t, tn } from '../../i18n.js';
+import { t } from '../../i18n.js';
 
 const WEEK = 6 * 86400000; // a stream older than this is simply "live now": a weekday would be unclear
 
@@ -20,8 +21,9 @@ function whenText(ms, now = new Date()) {
   return d.toDateString() === now.toDateString() ? clock : `${clock}, ${t(dayLabel(d, now))}`;
 }
 
-function streamRow({ rec, st }, onClick) {
-  const line = st.s === 'live' ? (st.since && Date.now() - st.since < WEEK ? t('Live since {time}', { time: whenText(st.since) }) : t('Live now'))
+function streamRow({ rec, st }, onClick, now) {
+  const line = st.s === 'live' && !now ? t('Was live when last checked')
+    : st.s === 'live' ? (st.since && Date.now() - st.since < WEEK ? t('Live since {time}', { time: whenText(st.since) }) : t('Live now'))
     : st.s === 'soon' ? t('Planned for {time}', { time: whenText(st.next) })
     : rec.hours ? t('Usual hours: {hours}', { hours: rec.hours }) : t('Live stream on YouTube');
   return h('button', { type: 'button', class: `item cam-row air-row ${st.s}`, onClick, dataset: { id: rec.id } },
@@ -30,7 +32,7 @@ function streamRow({ rec, st }, onClick) {
       h('div', { class: 'item-title' }, rec.name),
       h('div', { class: 'item-sub' }, line),
       rec.region ? h('div', { class: 'item-sub air-place' }, rec.region) : null),
-    st.s === 'live' ? h('span', { class: 'air-live' }, t('LIVE')) : null);
+    st.s === 'live' && now ? h('span', { class: 'air-live' }, t('LIVE')) : null);
 }
 
 export default function onAirView(ctx) {
@@ -44,8 +46,7 @@ export default function onAirView(ctx) {
   const unsubs = [];
   let recs = null, broken = false, disposed = false, timer = 0, loading = false;
 
-  const open = ({ rec, st }) => live.open(st.s === 'live' ? onVideo(rec, st.v) : rec);
-  const list = (title, rows) => (rows.length ? section(title, h('div', { class: 'list' }, ...rows.map((r) => streamRow(r, () => open(r))))) : null);
+  const list = (title, rows, now = true) => (rows.length ? section(title, h('div', { class: 'list' }, ...rows.map((r) => streamRow(r, () => live.open(r.rec), now)))) : null);
 
   function render() {
     if (disposed) return;
@@ -65,20 +66,23 @@ export default function onAirView(ctx) {
     }
     const hidden = hiddenIds();
     const all = recs.filter((r) => !hidden.has(r.id));
-    const s = sortStreams(all, answer);
+    const s = sortStreams(all, answer || air.last);
+    s.live = s.live.filter(({ rec }) => air.liveVideo(rec.id));
+    // kinds of camera that always show (none, as Disha comes) are listed even when off air
+    const kept = [...s.soon, ...s.off, ...s.unknown].filter(({ rec }) => CONFIG.live.alwaysShow.includes(rec.cat));
     if (!answer) {
-      sub.textContent = tn(all.length, '{n} stream', '{n} streams');
+      sub.textContent = '';
       body.replaceChildren(
-        h('div', { class: 'notice air-note' }, ic('warn', { size: 18 }), h('span', null, t('Disha couldn’t find out what is live right now. Here are all the streams with their usual hours.'))),
-        list(t('All streams'), s.unknown) || '');
+        h('div', { class: 'notice air-note' }, ic('warn', { size: 18 }), h('span', null, s.live.length
+          ? t('Disha couldn’t find out what is live right now. These were live {ago}.', { ago: agoText(Math.max(0, (Date.now() - air.last.at) / 1000)) })
+          : t('Disha couldn’t find out what is live right now. Try again in a while.'))),
+        list(t('Live when last checked'), s.live, false) || '', list(t('Off air now'), kept, false) || '');
       return;
     }
     sub.textContent = t('{live} of {all} live · checked {ago}', { live: s.live.length, all: all.length, ago: agoText(Math.max(0, (Date.now() - answer.at) / 1000)) });
     const parts = [
       s.live.length ? list(t('Live now'), s.live) : h('div', { class: 'live-hint air-none' }, t('None of the Indian streams is live at this moment. Many start again early in the morning.')),
-      list(t('Coming up'), s.soon),
-      list(t('Off air now'), s.off),
-      list(t('Not checked'), s.unknown),
+      list(t('Off air now'), kept),
     ];
     body.replaceChildren(...parts.filter(Boolean));
   }
@@ -92,6 +96,7 @@ export default function onAirView(ctx) {
       air.check({ asked }),
     ]);
     loading = false;
+    live.refresh(); // the map shows the same streams as this list
     if (got) { recs = got; broken = false; } else if (!recs) broken = true;
     render();
   }
@@ -114,5 +119,3 @@ export default function onAirView(ctx) {
     dispose() { disposed = true; clearInterval(timer); for (const u of unsubs.splice(0)) u(); },
   };
 }
-
-const INDIA = [68, 6, 98, 37.5]; // west, south, east, north

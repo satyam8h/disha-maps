@@ -83,7 +83,11 @@ test('a report is sent', async () => {
   assert.deepEqual([sent[0][0], sent[0][1].why, getJSON('addedbad', {})], ['/report', 'home', {}]);
 });
 
-test('the live app has nothing of this until its server is set up', () => assert.ok('added' in CONFIG));
+test('only the live app uses the real server', async () => {
+  assert.match(CONFIG.added.send, /disha-places-test/);
+  globalThis.location = { hostname: 'satyam8h.github.io' };
+  try { const live = (await import('../js/config.js?live')).CONFIG.added; assert.ok(!/test/.test(live.send + live.all), live.send); } finally { delete globalThis.location; }
+});
 
 test('is it there already?', () => {
   const at = (name, kind, m = 0, spot = 0) => ({ id: name, name, kind, lat: C.lat + m / 111320, lon: C.lon, spot });

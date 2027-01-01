@@ -17,7 +17,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'h1a28f53bb7';
+const VERSION = 'ha4505bbb43';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
@@ -25,13 +25,13 @@ const TILES = 'disha-tiles-1'; // the normal map
 const LOOK = 'disha-look-1'; // its style, description, letters and icons
 const EXTRA = 'disha-extra-1'; // heights and railway lines
 const MOST = { [TILES]: 700, [LOOK]: 300, [EXTRA]: 300 }; // files; the ones not used for longest go first
-// The world picture and sea shape from world/. Raise the number when the files change.
+// The world picture, sea shape and borders from world/. Raise the number when the files change.
 const WORLD = 'disha-world-1';
 // The planet of the globe view, from globe/. Raise the number when the files change.
 const GLOBE = 'disha-globe-1';
 const range = (n) => [...Array(n).keys()];
-const WORLD_FILES = [['sat', 2, 'webp'], ['sea', 1, 'pbf']].flatMap(([dir, maxzoom, ext]) => range(maxzoom + 1).flatMap((z) => range(2 ** z)
-  .flatMap((x) => range(2 ** z).map((y) => `world/${dir}/${z}/${x}/${y}.${ext}`))));
+const WORLD_FILES = ['world/borders.json', ...[['sat', 2, 'webp'], ['sea', 1, 'pbf']].flatMap(([dir, maxzoom, ext]) => range(maxzoom + 1).flatMap((z) => range(2 ** z)
+  .flatMap((x) => range(2 ** z).map((y) => `world/${dir}/${z}/${x}/${y}.${ext}`))))];
 
 // Keep in step with the real files: tests/pwa.test.js fails if this list goes stale.
 const APP_FILES = [
