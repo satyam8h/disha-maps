@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { buildStyle, changeLayers, restHidden, labelAnchor, SEA_MAXZOOM } from '../js/mapstyle.js';
 import { CONFIG } from '../js/config.js';
 import { poiImages, OMT_CLASS_TO_KIND, KINDS } from '../js/kinds.js';
@@ -200,4 +201,31 @@ test('on the globe names are quieter from far away, and as on the flat map close
     }
     assert.deepEqual(globe['highway-name-major']?.paint, flat['highway-name-major']?.paint, 'streets are left alone');
   }
+});
+
+test("India's border is ours, and the tiles' lines through Kashmir, Aksai Chin and Arunachal are left out", () => {
+  const layers = (o) => byId(buildStyle(base(), o)), m = layers({});
+  // below zoom 5 the tiles do not say whose border a line is, so none of theirs may show
+  for (const id of ['boundary_2', 'boundary_disputed']) assert.equal(m[id].minzoom, 5, id);
+  const land = JSON.stringify(m.boundary_2.filter);
+  for (const pair of ['["IND","CHN"]', '["PAK","CHN"]']) assert.ok(land.includes(pair), pair);
+  assert.ok(land.includes('["has","adm0_l"]'), 'nor the line of a far-away tile that stands in for a near one');
+  assert.ok(JSON.stringify(m.boundary_disputed.filter).includes('"within"'));
+  assert.equal(m['disha-border'].source, 'disha-borders');
+  assert.equal(m['disha-border'].paint['line-color'], m.boundary_2.paint['line-color']);
+  assert.ok(!('source-layer' in m['disha-border']));
+  for (const name of ['Azad Kashmir', 'Gilgit-Baltistan']) assert.ok(JSON.stringify(m.label_state.filter).includes(name), name);
+  assert.equal(layers({ basemap: 'satellite' })['disha-border'].layout.visibility, 'none', 'like the other borders');
+});
+
+test('the border file has all of India: Aksai Chin, Gilgit, Shaksgam and Arunachal Pradesh are inside', () => {
+  const { features } = JSON.parse(fs.readFileSync(new URL('../world/borders.json', import.meta.url)));
+  const [jk, sikkim, arunachal] = features.find((f) => f.properties.k === 'in').geometry.coordinates;
+  // a line north from a spot inside crosses the border an odd number of times
+  const crossings = (line, [x, y]) => line.slice(1).filter(([x2, y2], i) => { const [x1, y1] = line[i]; return (x1 > x) !== (x2 > x) && y1 + (x - x1) / (x2 - x1) * (y2 - y1) > y; }).length;
+  const inside = { 'Aksai Chin': [79.5, 35.2], Gilgit: [74.3, 35.9], Skardu: [75.6, 35.3], Muzaffarabad: [73.6, 34.4], Shaksgam: [76.6, 36.1], Leh: [77.6, 34.2] };
+  for (const [name, spot] of Object.entries(inside)) assert.equal(crossings(jk, spot) % 2, 1, name);
+  for (const [name, spot] of Object.entries({ Hotan: [79.9, 37.1], Kashgar: [76, 39.5] })) assert.equal(crossings(jk, spot), 0, name);
+  for (const [name, spot] of Object.entries({ Tawang: [91.95, 27.6], Anini: [95.9, 28.8], Walong: [97.0, 28.13] })) assert.equal(crossings(arunachal, spot) % 2, 1, name);
+  assert.equal(crossings(sikkim, [88.5, 27.5]) % 2, 1, 'Sikkim');
 });

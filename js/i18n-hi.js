@@ -735,6 +735,7 @@ export default {
   "Closed · Opens {time} {day}": "बंद · खुलेगा {day} {time}",
   "Map data © ": "नक्शा डेटा © ",
   " · Tiles ": " · टाइल ",
+  " · India’s border ": " · भारत की सीमा ",
   " · Search ": " · खोज ",
   " · Routing ": " · रूटिंग ",
   ") · Satellite © Esri, Maxar, NASA · Rendering ": ") · सैटेलाइट © Esri, Maxar, NASA · रेंडरिंग ",
