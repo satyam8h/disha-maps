@@ -28,7 +28,7 @@ const note = {};
 
 // ---- a copy of the app, served as on its site, in a folder ----
 const app = fs.mkdtempSync(path.join(os.tmpdir(), 'app-'));
-for (const f of ['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'icons', 'world', 'globe', 'offline']) fs.cpSync(path.join(ROOT, f), path.join(app, f), { recursive: true });
+for (const f of ['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'icons', 'world', 'globe', 'offline', 'fonts', 'land']) fs.cpSync(path.join(ROOT, f), path.join(app, f), { recursive: true });
 const change = (file, from, to) => { const p = path.join(app, file), s = fs.readFileSync(p, 'utf8'); assert.equal(s.split(from).length, 2, `${file}: ${from}`); fs.writeFileSync(p, s.replace(from, () => to)); };
 change('js/pwa.js', "location.protocol === 'https:'", 'true'); // the worker also on this test address, which is not https
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
@@ -134,7 +134,9 @@ try {
   note.trip = { expectedMB: trip.mb, networkMB: +((used['tiles.openfreemap.org'] - before) / 1e6).toFixed(1), usedMB: +(trip.bytes / 1e6).toFixed(1), tiles: trip.count };
   say('Jaipur to Ajmer', note.trip);
   const full = await stores(page);
-  assert.equal(full[jaipur.store], jaipur.count + 2, 'its tiles, the names in them, and our own places');
+  const ground = await page.evaluate(async (n) => (await (await caches.open(n)).keys()).filter((r) => r.url.includes('/land/')).length, jaipur.store);
+  assert.ok(ground > 10, `the ground under it: ${ground}`);
+  assert.equal(full[jaipur.store], jaipur.count + 2 + ground, 'its tiles, the names in them, our own places, and the ground');
   assert.ok(full[trip.store] > trip.count, 'its tiles, its route and the crossings on the way');
   note.stores = full;
   await phone.context.close();
@@ -144,7 +146,10 @@ try {
   phone = await openPhone();
   page = phone.page;
   await page.waitForFunction(async () => (await caches.keys()).includes('disha-shell-hnextversion'), null, { timeout: 60000 });
-  await page.waitForTimeout(6000);
+  const t0 = Date.now();
+  await page.waitForFunction(async () => (await caches.keys()).filter((n) => n.startsWith('disha-shell-')).length === 1, null, { timeout: 60000, polling: 500 }); // the old one goes once the new one is complete
+  say('the old version is gone after', `${Date.now() - t0} ms`);
+  await page.waitForTimeout(2000);
   const kept = await stores(page);
   assert.deepEqual([kept[jaipur.store], kept[trip.store], kept['area-look']], [full[jaipur.store], full[trip.store], full['area-look']]);
   assert.equal(Object.keys(kept).filter((n) => n.startsWith('disha-shell-')).length, 1);
