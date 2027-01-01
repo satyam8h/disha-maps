@@ -18,7 +18,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'h4bf7e6ea98';
+const VERSION = 'hf8d3174f3f';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE

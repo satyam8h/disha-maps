@@ -171,7 +171,7 @@ export async function initApp() {
   const attrib = $('#attrib');
   attrib.innerHTML = '';
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
-  attrib.append(link('https://openfreemap.org', 'OpenFreeMap'), ' ', link('https://openmaptiles.org/', '© OpenMapTiles'), ' Data from ', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'), ' · © ESA WorldCover');
+  attrib.append(link('https://openfreemap.org', 'OpenFreeMap'), ' ', link('https://openmaptiles.org/', '© OpenMapTiles'), ' Data from ', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap')); // (the others, such as ESA WorldCover for the ground, are named in Settings: one line here)
   const refreshAttrib = () => {
     const earth = !!map.planet?.seen; // the pictures of the globe view are named while they are shown
     attrib.querySelectorAll('.extra').forEach((n) => n.remove());
