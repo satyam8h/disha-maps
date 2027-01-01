@@ -2,7 +2,7 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../js/config.js';
-import { addPlace, addedBy, addedRows, askMine, takeBack, reportPlace, send, forgetAdded, canAdd } from '../js/added.js';
+import { addPlace, addedBy, addedRows, askMine, becomeHelper, isHelper, takeBack, reportPlace, send, forgetAdded, canAdd } from '../js/added.js';
 import { findTwins, alike } from '../js/twins.js';
 import { addedIn, findPlace, findNames, moreOf, forgetMorePlaces, isMoreId } from '../js/moreplaces.js';
 import { getJSON, clearAll } from '../js/storage.js';
@@ -76,6 +76,17 @@ test('what others added: kept, mixed in, and nonsense in the file is left out', 
   assert.deepEqual((await addedRows()).map((r) => r[0]), [ID(1)]);
   forgetAdded(); globalThis.fetch = async () => { throw new TypeError('offline'); };
   assert.deepEqual((await addedRows()).map((r) => r[3].name), ['Good Shop']);
+});
+
+test('a trusted helper: its places are for everyone at once, until it is not trusted any more', async () => {
+  answer = () => ({ status: 403 }); assert.deepEqual([await becomeHelper('X'), isHelper()], ['code', false]);
+  answer = () => null; assert.equal(await becomeHelper('X'), 'net');
+  answer = (path) => ({ body: path === '/add' ? { ok: true, state: 'live' } : { ok: true } });
+  assert.deepEqual([await becomeHelper('ABCDE12345'), isHelper()], ['ok', true]);
+  const id = addPlace({ ...shop, hours: 'Mo-Sa 09:00-20:00' }); await settle();
+  assert.deepEqual([addedBy(id).state, sent.at(-1)[1].hours, (await addedRows())[0][3].opening_hours], ['live', 'Mo-Sa 09:00-20:00', 'Mo-Sa 09:00-20:00']);
+  answer = () => ({ body: { v: 1, p: { [id]: 'live' }, helper: false } }); await askMine();
+  assert.equal(isHelper(), false);
 });
 
 test('a report is sent', async () => {

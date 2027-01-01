@@ -22,7 +22,7 @@ import { canSave } from './offline.js';
 import { GROUP_COLORS } from '../../kinds.js';
 import { t, placeName } from '../../i18n.js';
 import { answer, asSaid, FARTHEST } from '../../answers.js';
-import { addedBy, askMine, canAdd, reportPlace, takeBack } from '../../added.js';
+import { addedBy, askMine, canAdd, isHelper, reportPlace, takeBack } from '../../added.js';
 import { areaAt, areaOf, areaBox, isAreaKind, mayBeArea } from '../../areas.js';
 
 const REACH_MINUTES = { drive: [10, 20, 30], moto: [10, 20, 30], bike: [10, 20, 30], walk: [5, 10, 15] };
@@ -271,10 +271,11 @@ export default function placeView(ctx, params) {
       toast(t('Removed'));
     });
     if (mine) {
-      if (mine.state === 'live') return box('check', t('Everyone can see it'), t('You added this place. Thank you!'), ' ok', back);
+      const correct = act(t('Correct it'), () => ctx.router.open('add', { id: mine.id, lat: mine.lat, lon: mine.lon }));
+      if (mine.state === 'live') return box('check', t('Everyone can see it'), t('You added this place. Thank you!'), ' ok', ...(isHelper() ? [correct] : []), back);
       if (mine.state === 'no') return box('info', t('Only on your phone'), t('This place was not added for everyone.'), '', back);
       return box('clock', t('Waiting for a check'), mine.state === 'here' ? t('It will be sent when there is internet. Until then only you see it.') : t('Only you see it now. After the check everyone can.'), '',
-        act(t('Correct it'), () => ctx.router.open('add', { id: mine.id, lat: mine.lat, lon: mine.lon })), back);
+        correct, back);
     }
     const tell = (why) => {
       const { id } = place;

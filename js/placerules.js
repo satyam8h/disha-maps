@@ -68,3 +68,36 @@ export function nameTrouble(text) {
   if (HOME.test(name)) return 'home';
   return '';
 }
+
+// Opening hours, as OpenStreetMap writes them, but only the simple ones that the form makes: "24/7", "Mo-Sa 09:00-20:00"
+export const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const HOURS = /^((?:Mo|Tu|We|Th|Fr|Sa|Su)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?(?:,(?:Mo|Tu|We|Th|Fr|Sa|Su)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?){0,3}) ((?:[01]\d|2[0-3]):[0-5]\d)-((?:[01]\d|2[0-3]):[0-5]\d)$/;
+/** { all: true } or { days: [7 x true | false], from, to } -> text, '' for nothing that makes sense */
+export function hoursText(h) {
+  if (h?.all) return '24/7';
+  if (!h?.from || !h.to || h.from === h.to || !h.days?.some(Boolean)) return '';
+  const parts = [];
+  for (let i = 0; i < 7; i++) {
+    if (!h.days[i]) continue;
+    let j = i;
+    while (j < 6 && h.days[j + 1]) j++;
+    parts.push(j === i ? DAYS[i] : `${DAYS[i]}-${DAYS[j]}`);
+    i = j;
+  }
+  return `${parts.join(',')} ${h.from}-${h.to}`;
+}
+/** The other way round, or null for what the form does not know. */
+export function readHours(text) {
+  if (text === '24/7') return { all: true };
+  const m = HOURS.exec(String(text || ''));
+  if (!m || m[2] === m[3]) return null;
+  const days = DAYS.map(() => false);
+  for (const part of m[1].split(',')) {
+    const [a, b = a] = part.split('-').map((d) => DAYS.indexOf(d));
+    if (b < a) return null;
+    for (let i = a; i <= b; i++) days[i] = true;
+  }
+  return { days, from: m[2], to: m[3] };
+}
+/** A code for a trusted helper as it is typed or said -> as it is kept, or '' */
+export const readCode = (text) => { const c = String(text || '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'); return /^[0-9A-HJKMNP-TV-Z]{10}$/.test(c) ? c : ''; };

@@ -177,6 +177,7 @@ try {
       await page.locator('#panel .route').first().waitFor({ timeout: 6000 });
       assert.equal(await view(page), 'directions');
       assert.ok(state.requests.some((r) => /valhalla1\.openstreetmap\.de\/route/.test(r)));
+      await page.locator('#panel .route').nth(1).waitFor({ timeout: 4000 }).catch(() => {}); // (the second one can come a moment later)
       assert.ok((await page.locator('#panel .route').count()) >= 2, 'alternate route missing');
       const t = await text(page, '#panel-scroll');
       assert.ok(t.includes('Your location') && t.includes('Cubbon Park'));
@@ -2817,6 +2818,33 @@ try {
         assert.ok(!(await onMap()).some(([n]) => n === 'Shanti Tea Stall'));
       });
     }
+    await step(`${lang}: a code makes it a trusted phone, and opening hours go along and are on the card`, async () => {
+      await page.evaluate(() => window.__disha.router.open('settings'));
+      await page.locator('#helper-row').click();
+      await page.fill('#modal input', 'abc');
+      await page.locator('#modal .btn.primary').click();
+      await page.locator('.toast', { hasText: say('This code is wrong, too old or was used already.') }).waitFor({ timeout: 3000 });
+      await page.locator('#helper-row').click();
+      await page.fill('#modal input', 'abcde-12345');
+      await page.locator('#modal .btn.primary').click();
+      await page.locator('#helper-row', { hasText: say('On: the places you add need no check') }).waitFor({ timeout: 3000 });
+      assert.equal(state.sent.find(([p]) => p === '/helper')[1].code, 'ABCDE12345');
+      state.helper = true; state.placesSay = { ok: true, state: 'live' };
+      await page.evaluate((p) => window.__disha.router.open('add', { lat: p.lat, lon: p.lon }), c);
+      await page.fill('#add-name', 'Quazar Library');
+      await page.locator('.addkinds button').first().click();
+      await page.locator('.add-hours .segmented button', { hasText: say('Set times') }).click();
+      await page.locator('.add-days button').nth(5).click();
+      await page.evaluate(() => window.__disha.panel.setSnap('full'));
+      await page.locator('.add-hours').scrollIntoViewIfNeeded();
+      await shot(page, `add-hours${hindi ? '-hi' : ''}`);
+      await page.click('#add-go');
+      await page.locator('#added', { hasText: say('Everyone can see it') }).waitFor({ timeout: 8000 });
+      assert.equal(state.sent.filter(([p]) => p === '/add').at(-1)[1].hours, 'Mo-Fr 09:00-20:00');
+      await page.locator('#panel .hours-table').waitFor({ state: 'attached', timeout: 3000 });
+      await page.locator('#added button', { hasText: say('Correct it') }).click();
+      assert.equal(await page.locator('.add-days button[aria-pressed="true"]').count(), 5); // as it was
+    });
     await step(`${lang}: no errors`, async () => { assert.deepEqual(errors, []); });
     await context.close();
   }

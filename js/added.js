@@ -8,13 +8,13 @@
 import { CONFIG } from './config.js';
 import { getJSON as fetchJSON } from './net.js';
 import { getJSON, setJSON, emit } from './storage.js';
-import { addKind, ADD_ID, cleanName, nameTrouble, inIndia } from './placerules.js';
+import { addKind, ADD_ID, cleanName, nameTrouble, inIndia, readHours } from './placerules.js';
 
 const HOUR = 3600 * 1000;
 export const canAdd = (lat, lon) => !!CONFIG.added && inIndia(lat, lon);
 
 // ---- this phone ----
-// one: { id, name, kind, lat, lon, at, state }   state: 'here' (not sent yet) | 'waiting' | 'live' | 'no'
+// one: { id, name, kind, lat, lon, hours, at, state }   state: 'here' (not sent yet) | 'waiting' | 'live' | 'no'
 
 const load = () => { const d = getJSON('added', []); return Array.isArray(d) ? d.filter((p) => ADD_ID.test(p?.id) && addKind(p.kind) && Number.isFinite(p.lat) && Number.isFinite(p.lon)) : []; };
 const store = (list) => { setJSON('added', list); emit('added'); };
@@ -22,12 +22,13 @@ export const addedBy = (id) => (id?.[0] === 'u' && load().find((p) => p.id === i
 const change = (id, patch) => store(load().map((p) => (p.id === id ? { ...p, ...patch } : p)));
 const random = (bytes) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-const rowOf = (p) => [p.id, p.lat, p.lon, { name: p.name, ...addKind(p.kind).tags }, 0, 'u'];
+export const tagsOf = (p) => ({ name: p.name, ...addKind(p.kind).tags, ...(readHours(p.hours) ? { opening_hours: p.hours } : {}) });
+const rowOf = (p) => [p.id, p.lat, p.lon, tagsOf(p), 0, 'u'];
 
 /** Adds a place, or corrects one of this phone that nobody looked at yet. -> its id */
-export function addPlace({ id, name, kind, lat, lon }) {
+export function addPlace({ id, name, kind, lat, lon, hours = '' }) {
   const old = id && addedBy(id);
-  const place = { id: old ? id : `u${random(12)}`, name: cleanName(name), kind, lat: +lat.toFixed(5), lon: +lon.toFixed(5), at: old?.at || Date.now(), state: 'here' };
+  const place = { id: old ? id : `u${random(12)}`, name: cleanName(name), kind, lat: +lat.toFixed(5), lon: +lon.toFixed(5), ...(hours ? { hours } : {}), at: old?.at || Date.now(), state: 'here' };
   store([place, ...load().filter((p) => p.id !== place.id)]);
   send();
   return place.id;
@@ -74,10 +75,10 @@ export async function send() {
       setJSON('addedbad', rest);
     }
     for (const p of load().filter((x) => x.state === 'here').reverse()) {
-      const { id, name, kind, lat, lon } = p, res = await post('/add', { id, name, kind, lat, lon });
+      const { id, name, kind, lat, lon, hours } = p, res = await post('/add', { id, name, kind, lat, lon, ...(hours ? { hours } : {}) }), said = res.ok ? await res.json().catch(() => ({})) : null;
       const now = addedBy(id);
       if (!now || JSON.stringify(now) !== JSON.stringify(p)) { again = true; continue; } // it was changed in the meantime
-      if (res.ok) change(id, { state: 'waiting' });
+      if (res.ok) change(id, { state: said.state === 'live' ? 'live' : 'waiting' });
       else if (res.status === 409) change(id, { state: (await res.json().catch(() => ({}))).state || 'no' });
       else if (res.status === 400 || res.status === 403) change(id, { state: 'no' });
       else return; // too many today, or it is not there: another time
@@ -88,16 +89,28 @@ export async function send() {
   }
 }
 
+/** Is this phone trusted? Then what it adds needs no check. */
+export const isHelper = () => getJSON('addhelper', false) === true;
+/** Uses a code of the reviewer. -> 'ok' | 'code' (wrong, used or too old) | 'many' | 'net' */
+export async function becomeHelper(code) {
+  try {
+    const res = await post('/helper', { code });
+    if (res.ok) { setJSON('addhelper', true); emit('added'); return 'ok'; }
+    return res.status === 429 ? 'many' : res.status < 500 ? 'code' : 'net';
+  } catch { return 'net'; }
+}
+
 let asked = 0;
 /** What became of the places of this phone that somebody still has to look at. */
 export async function askMine() {
   const open = load().filter((p) => p.state === 'waiting' || p.state === 'live');
-  if (!CONFIG.added || !open.length || Date.now() - asked < (CONFIG.added.every || HOUR)) return;
+  if (!CONFIG.added || (!open.length && !isHelper()) || Date.now() - asked < (CONFIG.added.every || HOUR)) return;
   asked = Date.now();
   try {
     const res = await post('/mine', {});
     const d = res.ok ? await res.json() : null;
     if (d?.v !== 1 || !d.p) return;
+    if (isHelper() && d.helper === false) { setJSON('addhelper', false); emit('added'); }
     const changed = load().map((p) => (['waiting', 'live', 'no'].includes(d.p[p.id]) && p.state !== 'here' ? { ...p, state: d.p[p.id] } : p));
     if (JSON.stringify(changed) !== JSON.stringify(load())) store(changed);
   } catch { /* another time */ }
@@ -106,7 +119,7 @@ export async function askMine() {
 // ---- everyone ----
 
 let all = null, got = 0, wait = null;
-const proper = (r) => Array.isArray(r) && ADD_ID.test(r[0]) && inIndia(r[1], r[2]) && typeof r[3]?.name === 'string' && !nameTrouble(r[3].name) && Object.values(r[3]).every((v) => typeof v === 'string');
+const proper = (r) => Array.isArray(r) && ADD_ID.test(r[0]) && inIndia(r[1], r[2]) && typeof r[3]?.name === 'string' && !nameTrouble(r[3].name) && Object.values(r[3]).every((v) => typeof v === 'string') && (!r[3].opening_hours || !!readHours(r[3].opening_hours));
 async function refresh() {
   got = Date.now();
   try {

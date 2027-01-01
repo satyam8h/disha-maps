@@ -1,6 +1,6 @@
 // Settings: appearance, map details, navigation, your data, and about.
 
-import { h, ic, button, toast, confirmDialog, openModal, closeModal } from '../dom.js';
+import { h, ic, button, toast, confirmDialog, promptDialog, openModal, closeModal } from '../dom.js';
 import { getSettings, setSetting, exportGeoJSON, importGeoJSON, clearAll, getSavedPlaces, getRoadChoices, updateRoadChoice, removeRoadChoice } from '../../storage.js';
 import { viewHead, switchRow, segmented, section } from '../parts.js';
 import { t, tn, formatLocale } from '../../i18n.js';
@@ -8,6 +8,9 @@ import { MODES } from '../../routing.js';
 import { readChoice } from '../../roadchoice.js';
 import { togglePerfOverlay } from '../../perf.js';
 import { canSave, summary } from './offline.js';
+import { CONFIG } from '../../config.js';
+import { isHelper, becomeHelper } from '../../added.js';
+import { readCode } from '../../placerules.js';
 
 // Seven quick taps on the credits line switch the hidden frame-rate meter on or off.
 function makeDevTap() {
@@ -157,6 +160,14 @@ export default function settingsView(ctx) {
         }
         toast(tn(n, 'Exported {n} saved place', 'Exported {n} saved places'));
       } }, ic('download', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Export saved places')), h('div', { class: 's-sub' }, t('A GeoJSON file you can keep or open in other map tools')))),
+      CONFIG.added ? h('button', { type: 'button', class: 'setting', id: 'helper-row', onClick: async () => {
+        if (isHelper()) { toast(t('The places you add are shown to everyone without a check. Thank you!'), { ms: 5000 }); return; }
+        const typed = await promptDialog({ title: t('Trusted helper'), label: t('The code you got from Disha'), placeholder: 'ABCDE-12345', confirmLabel: t('Use the code') });
+        if (!typed) return;
+        const how = readCode(typed) ? await becomeHelper(readCode(typed)) : 'code';
+        toast({ ok: t('You are a trusted helper now. Thank you!'), code: t('This code is wrong, too old or was used already.'), many: t('Too many tries today. Try again tomorrow.'), net: t('That did not work. Check your internet connection and try again.') }[how], { ms: 6000 });
+        if (how === 'ok') ctx.router.refresh();
+      } }, ic('shield', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Trusted helper')), h('div', { class: 's-sub' }, isHelper() ? t('On: the places you add need no check') : t('Got a code from Disha? Enter it here')))) : null,
       h('button', { type: 'button', class: 'setting', onClick: () => fileInput.click() }, ic('upload', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Import saved places')), h('div', { class: 's-sub' }, t('From a Disha export or any GeoJSON points file')))),
       fileInput,
       h('button', { type: 'button', class: 'setting', onClick: async () => {

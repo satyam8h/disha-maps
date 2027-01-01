@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import worker, { forget } from '../tools/places/worker.js';
-import { nameTrouble, cleanName, ADD_KINDS } from '../js/placerules.js';
+import { nameTrouble, cleanName, ADD_KINDS, hoursText, readHours, readCode } from '../js/placerules.js';
 import { kindFromTags } from '../js/kinds.js';
 
 const SITE = 'https://satyam8h.github.io', DAY = 24 * 3600 * 1000, T = Date.UTC(2027, 0, 4, 6);
@@ -116,6 +116,66 @@ test('nonsense and other sites are refused', async () => {
   assert.equal(await act(77, 'yes'), 404);
   assert.equal((await call('/')).status, 404);
   assert.equal((await worker.fetch(new Request('https://x.dev/check'), {})).status, 200);
+});
+
+test('a trusted helper: a code works once, its places need no check, and trust can be taken back', async () => {
+  const invite = async (label) => (await (await boss('invite', { label })).json()).code, use = async (who, code, opts) => (await app('/helper', { v: 1, me: me(who), code }, opts)).status;
+  assert.equal((await boss('invite', { label: ' ' })).status, 400);
+  assert.equal((await call('/review/invite', { body: { label: 'x' } })).status, 401);
+  const code = await invite('Ravi, Sonepur');
+  assert.match(code, /^[0-9A-Z]{5}-[0-9A-Z]{5}$/);
+  assert.ok(!JSON.stringify(env.DB.raw.prepare('SELECT * FROM invites').all()).includes(code.slice(0, 5)));
+  await add(1);
+  assert.equal(await use(1, 'AAAAA-AAAAA'), 403);
+  assert.equal(await use(1, code, { now: T + 8 * DAY }), 403);
+  assert.equal(await use(1, code.toLowerCase().replace('-', ' ')), 200);
+  assert.equal(await use(2, code), 403);
+  assert.deepEqual(await (await add(2)).json(), { ok: true, state: 'live' });
+  assert.deepEqual([(await added()).map((p) => p[0]), await mine()], [[ID(2)], { [ID(1)]: 'waiting', [ID(2)]: 'live' }]);
+  assert.equal((await add(2, { name: 'Better Name' })).status, 200);
+  assert.equal((await added())[0][3].name, 'Better Name');
+  assert.equal((await add(3, { name: 'call 9876543210' })).status, 400); // the rules are for everyone
+  const { helpers: [h], live: [l] } = await list();
+  assert.deepEqual([h.label, h.n, l.helper], ['Ravi, Sonepur', 1, 'Ravi, Sonepur']);
+  assert.equal((await boss('distrust', { id: h.id })).status, 200);
+  assert.deepEqual([(await (await add(4)).json()).state, (await add(2, { name: 'Too Late' })).status, (await added()).length, (await list()).helpers], ['waiting', 409, 1, []]);
+  const other = await invite('Sita'), { invites: [i] } = await list();
+  await boss('distrust', { id: i.id });
+  assert.equal(await use(3, other), 403);
+});
+
+test('a helper that is thrown out is no helper, and codes cannot be guessed all day', async () => {
+  const { code } = await (await boss('invite', { label: 'A' })).json();
+  await app('/helper', { v: 1, me: me(1), code }); await add(1); await act(1, 'block');
+  assert.deepEqual([(await list()).helpers, (await add(2)).status, await added()], [[], 403, []]);
+  let n = 0;
+  while ((await app('/helper', { v: 1, me: me(7), code: 'AAAAA-AAAAA' }, { ip: '10.0.0.7' })).status === 403) n++;
+  assert.equal(n, 20);
+});
+
+test('opening hours go along, and the reviewer can leave them out', async () => {
+  await add(1, { hours: 'Mo-Sa 09:00-20:00' }); await add(2, { hours: '24/7' });
+  for (const hours of ['always', 'Mo-Sa 9-20', 7, 'Mo 09:00-09:00']) assert.equal((await add(3, { hours })).status, 400);
+  await act(1, 'yes'); await act(2, 'yes', { noHours: true });
+  assert.deepEqual((await added()).map((p) => p[3].opening_hours), ['Mo-Sa 09:00-20:00', undefined]);
+});
+
+test('a database from before gets what is new, and keeps what it has', async () => {
+  const raw = new DatabaseSync(':memory:'); env.DB.raw.close?.(); forget(); env = { DB: d1(), SITES: SITE };
+  env.DB.raw.exec("CREATE TABLE places (id TEXT PRIMARY KEY, who TEXT, name TEXT, kind TEXT, lat REAL, lon REAL, state TEXT, at INTEGER, decided INTEGER) WITHOUT ROWID; INSERT INTO places VALUES ('u1', 'w', 'Old', 'shop', 25, 85, 'live', 1, 1)");
+  raw.close();
+  assert.match(await (await call('/check')).text(), /^Working. 1 places so far, 1/);
+  assert.equal((await add(5, { hours: '24/7' })).status, 200);
+});
+
+test('hours and codes are read and written the same way', () => {
+  const week = (s) => [...s].map((c) => c === '1');
+  for (const [h, text] of [[{ all: true }, '24/7'], [{ days: week('1111110'), from: '09:00', to: '20:00' }, 'Mo-Sa 09:00-20:00'], [{ days: week('1010011'), from: '18:00', to: '02:00' }, 'Mo,We,Sa-Su 18:00-02:00'], [{ days: week('1111111'), from: '06:00', to: '22:30' }, 'Mo-Su 06:00-22:30']]) {
+    assert.equal(hoursText(h), text); assert.deepEqual(readHours(text), h);
+  }
+  for (const h of [null, { days: week('0000000'), from: '09:00', to: '20:00' }, { days: week('1000000'), from: '', to: '20:00' }, { days: week('1000000'), from: '09:00', to: '09:00' }]) assert.equal(hoursText(h), '');
+  for (const s of ['', 'Sa-Mo 09:00-10:00', 'Mo 25:00-26:00', 'Mo-Sa 09:00-20:00; Su off', null]) assert.equal(readHours(s), null);
+  assert.deepEqual([readCode(' abcde-1o3i5 '), readCode('ABC'), readCode('ABCDE-1234U')], ['ABCDE10315', '', '']);
 });
 
 test('names', () => {

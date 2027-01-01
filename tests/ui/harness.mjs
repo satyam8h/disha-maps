@@ -147,7 +147,7 @@ async function installMocks(context, state) {
       if (fail('places')) return json({}, 503);
       const q = JSON.parse(req.postData());
       (state.sent ||= []).push([url.pathname, q]);
-      return url.pathname === '/mine' ? json({ v: 1, p: state.mine || {} }) : json(state.placesSay || { ok: true }, state.placesSay?.status || 200);
+      return url.pathname === '/mine' ? json({ v: 1, p: state.mine || {}, helper: !!state.helper }) : json(state.placesSay || { ok: true }, state.placesSay?.status || 200);
     }
     if (/overpass/.test(host)) {
       if (fail('overpass')) return json({ error: 'busy' }, 429);
