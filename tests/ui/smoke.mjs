@@ -2715,6 +2715,113 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · add a missing place');
+  for (const hindi of [false, true]) {
+    const state = newState(), say = (en) => (hindi ? HI[en] : en), lang = hindi ? 'Hindi' : 'English', c = fx.CENTER;
+    const key = '0_128_51', cover = { west: 60, south: 5, step: 0.1, cols: 400, rows: 350, bits: Buffer.alloc(17500, 255).toString('base64') };
+    const old = [`o${'7'.repeat(32)}`, c.lat + 0.004, c.lon, { name: 'Sharma Medical Hall', amenity: 'pharmacy', phone: '+919999900000' }, 2, 'o'];
+    state.morePlaces = (p) => (p === 'index.json' ? { v: 2, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { all: key } } : p === `all/${key}.json` ? { p: [old] } : null);
+    const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
+    const press = (lat, lon) => page.evaluate(([a, b]) => { const m = window.__stub.maps[0]; m.fire('contextmenu', { lngLat: { lng: b, lat: a }, point: m.project([b, a]), originalEvent: {} }); }, [lat, lon]);
+    const tapMap = (lat, lon) => page.evaluate(([a, b]) => { const m = window.__stub.maps[0]; m.fire('click', { lngLat: { lng: b, lat: a }, point: m.project([b, a]), originalEvent: {} }); }, [lat, lon]);
+    const onMap = () => page.evaluate(() => (window.__disha.map.data['d-more']?.features || []).map((f) => [f.properties.name, f.properties.image]));
+    await step(`${lang}: from the start screen it asks to zoom in, and a press on the map offers it`, async () => {
+      await page.evaluate((p) => window.__stub.maps[0].jumpTo({ center: [p.lon, p.lat], zoom: 12 }), c);
+      await page.evaluate(() => window.__disha.panel.setSnap('full'));
+      await page.locator('#add-place').click();
+      await page.locator('.toast', { hasText: say('Zoom in to the street first. Then press and hold the exact spot.') }).waitFor({ timeout: 2000 });
+      await page.evaluate((p) => window.__stub.maps[0].jumpTo({ center: [p.lon, p.lat], zoom: 17 }), c);
+      await press(c.lat, c.lon);
+      await page.locator('#panel .pill', { hasText: say('Add a place here') }).click();
+      await page.locator('#add-name').waitFor({ timeout: 3000 });
+      await shot(page, `add-empty${hindi ? '-hi' : ''}`);
+    });
+    await step(`${lang}: what is missing or not allowed is said, and nothing is sent`, async () => {
+      await page.click('#add-go');
+      await page.locator('#add-problem', { hasText: say('Write the name as it is on the signboard.') }).waitFor({ timeout: 2000 });
+      await page.fill('#add-name', 'Sharma 98765 43210');
+      await page.click('#add-go');
+      await page.locator('#add-problem', { hasText: say('Please leave out phone numbers.') }).waitFor({ timeout: 2000 });
+      await page.fill('#add-name', 'Sharma Medical');
+      await page.click('#add-go');
+      await page.locator('#add-problem', { hasText: say('Choose what it is.') }).waitFor({ timeout: 2000 });
+      assert.equal(state.sent, undefined);
+    });
+    await step(`${lang}: a tap on the map moves the pin and keeps what was typed`, async () => {
+      await tapMap(c.lat + 0.0006, c.lon + 0.0003);
+      await settle(page, 300);
+      assert.equal(await page.inputValue('#add-name'), 'Sharma Medical');
+      assert.ok(Math.abs((await page.evaluate(() => window.__disha.router.cur.st.params.st.lat)) - c.lat - 0.0006) < 1e-6);
+    });
+    await step(`${lang}: one that is there already, only roughly, is offered, and "this one" puts it at the pin instead`, async () => {
+      await page.locator('.addkinds button', { hasText: say('Medical store') }).click();
+      await page.click('#add-go');
+      await page.locator('.twin', { hasText: 'Sharma Medical Hall' }).waitFor({ timeout: 6000 });
+      await shot(page, `add-twins${hindi ? '-hi' : ''}`);
+      assert.ok((await page.locator('.twin').textContent()).includes(say('approximate spot')));
+      if (!hindi) return; // (the other answer is tried in English)
+      await page.locator('.twin button').click();
+      await page.locator('.askhere', { hasText: say('You marked the right spot') }).waitFor({ timeout: 4000 });
+      assert.equal(state.sent, undefined);
+      assert.ok(Math.abs((await page.evaluate(() => window.__disha.state.place.lat)) - c.lat - 0.0006) < 1e-4);
+    });
+    if (!hindi) {
+      await step('a new one is on the map at once, is sent once, and its card says that it waits', async () => {
+        await page.click('#add-new');
+        await page.locator('#added', { hasText: 'Waiting for a check' }).waitFor({ timeout: 4000 });
+        await page.waitForFunction(() => (window.__disha.map.data['d-more']?.features || []).some((f) => f.properties.name === 'Sharma Medical'), null, { timeout: 4000 });
+        assert.deepEqual((await onMap()).find(([n]) => n === 'Sharma Medical'), ['Sharma Medical', 'poi-medical-pill']);
+        await page.locator('#added', { hasText: 'Only you see it now' }).waitFor({ timeout: 4000 });
+        await shot(page, 'add-waiting');
+        const add = state.sent.filter(([p]) => p === '/add');
+        assert.equal(add.length, 1);
+        assert.deepEqual(Object.keys(add[0][1]).sort(), ['id', 'kind', 'lat', 'lon', 'me', 'name', 'v']);
+      });
+      await step('it can be corrected, and is found in the search', async () => {
+        await page.locator('#added button', { hasText: 'Correct it' }).click();
+        assert.equal(await page.inputValue('#add-name'), 'Sharma Medical');
+        await page.fill('#add-name', 'Zenith Medical');
+        await page.click('#add-go');
+        await page.locator('.view-title', { hasText: 'Zenith Medical' }).waitFor({ timeout: 6000 });
+        await page.evaluate(() => window.__disha.router.home());
+        await page.click('#q'); await page.fill('#q', 'zenith');
+        await page.locator('#suggest .item', { hasText: 'Zenith Medical' }).click();
+        await page.locator('#added').waitFor({ timeout: 4000 });
+      });
+      await step('once it is let through the card says that everyone sees it, also after a restart; then it can be removed', async () => {
+        const id = state.sent.find(([p]) => p === '/add')[1].id;
+        state.mine = { [id]: 'live' };
+        await page.reload(); await waitBoot(page);
+        await page.waitForFunction(() => window.__disha?.openPlace);
+        await page.evaluate(() => window.__disha.openPlace(JSON.parse(localStorage.getItem('disha:recents'))[0]));
+        await page.locator('#added', { hasText: 'Everyone can see it' }).waitFor({ timeout: 6000 });
+        await page.locator('#added button', { hasText: 'Remove it' }).click();
+        await page.locator('#modal .btn.danger').click();
+        for (let i = 0; i < 30 && !state.sent.some(([, q]) => q.gone); i++) await page.waitForTimeout(100);
+        assert.ok(state.sent.some(([, q]) => q.gone && q.id === id));
+        assert.ok(!(await onMap()).some(([n]) => n === 'Zenith Medical'));
+      });
+      await step('one that somebody else added says so, and can be reported', async () => {
+        state.added = [[`u${'b'.repeat(24)}`, c.lat, c.lon, { name: 'Shanti Tea Stall', amenity: 'cafe' }]];
+        await page.reload(); await waitBoot(page);
+        await page.evaluate((p) => window.__stub.maps[0].jumpTo({ center: [p.lon, p.lat], zoom: 17 }), c);
+        await page.waitForFunction(() => (window.__disha.map.data['d-more']?.features || []).some((f) => f.properties.name === 'Shanti Tea Stall'), null, { timeout: 6000 });
+        await page.evaluate((p) => window.__disha.openPlace({ id: `u${'b'.repeat(24)}`, lat: p.lat, lon: p.lon, name: 'Shanti Tea Stall', kind: 'cafe', src: 'u' }), c);
+        await page.locator('#added', { hasText: 'Added by a Disha user' }).waitFor({ timeout: 4000 });
+        await shot(page, 'add-others');
+        await page.locator('#added button', { hasText: 'Report a problem' }).click();
+        await page.locator('#added button', { hasText: 'Closed or not there' }).click();
+        for (let i = 0; i < 30 && !state.sent.some(([p]) => p === '/report'); i++) await page.waitForTimeout(100);
+        assert.equal(state.sent.find(([p]) => p === '/report')[1].why, 'gone');
+        await settle(page, 500);
+        assert.ok(!(await onMap()).some(([n]) => n === 'Shanti Tea Stall'));
+      });
+    }
+    await step(`${lang}: no errors`, async () => { assert.deepEqual(errors, []); });
+    await context.close();
+  }
+
+  // ============================================================================================
   console.log('\nPhone · many photos on a card');
   for (const hindi of [false, true]) {
     const state = newState(), say = (en) => (hindi ? HI[en] : en), lang = hindi ? 'Hindi' : 'English', { lat, lon } = fx.CENTER;

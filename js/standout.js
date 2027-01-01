@@ -86,6 +86,8 @@ export function worth(el) {
   if (tags.website) n += 3;
   if (tags.phone) n += 2;
   if (el.spot !== 2) n += 6; // it is where it is drawn
+  if (el.src === 'u') n += 24; // somebody took the trouble to add it
+  if (el.mine) n += 100; // and wants to see it
   return n;
 }
 

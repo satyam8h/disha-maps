@@ -354,6 +354,20 @@ button.kv:hover { background: var(--surface-2); }
 .about { padding: 0 16px 10px; color: var(--text); font-size: 14.5px; line-height: 1.5; }
 .about .src { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
 
+/* "Add a missing place" */
+.add-form { padding: 4px 16px 0; }
+.add-l { display: block; font-weight: 650; font-size: 14px; margin: 10px 0 6px; }
+.add-problem { color: var(--danger); font-size: 14px; font-weight: 600; padding-top: 6px; }
+.add-problem:empty { display: none; }
+.addkinds { padding: 0 0 4px; margin: 0 -8px; }
+.addkinds button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.add-foot { padding: 8px 16px 18px; }
+.add-go { width: 100%; height: 48px; border-radius: 24px; }
+.add-note { margin: 10px 2px 0; font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.add-q { font-size: 17px; margin: 8px 0 4px; }
+.add-foot .list { margin: 0 -16px; }
+.twin .item-title, .twin .item-sub { white-space: normal; }
+.twin .btn { flex: none; }
 .askhere { display: flex; align-items: center; gap: 8px; margin: 8px 16px; padding: 10px 10px 10px 14px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 14.5px; }
 .askhere .ask-main { flex: 1; min-width: 0; }
 .askhere .pill { background: var(--surface); }

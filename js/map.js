@@ -902,6 +902,20 @@ export class MapView extends Emitter {
     } : EMPTY);
   }
 
+  /** What the map itself names around a spot, as Places. Only what is loaded, so only near what is on the screen. */
+  namedNear(lat, lon, metres) {
+    let features = [];
+    try { features = this.map.querySourceFeatures(CONFIG.streets.source, { sourceLayer: 'poi' }); } catch { /* not loaded yet */ }
+    const out = new Map();
+    for (const f of features) {
+      const at = f.geometry?.type === 'Point' ? f.geometry.coordinates : null;
+      if (!at || !(f.properties?.name || f.properties?.name_en) || haversine(lat, lon, at[1], at[0]) > metres) continue;
+      const p = this._placeOf(f);
+      out.set(p.id, p);
+    }
+    return [...out.values()];
+  }
+
   /** The tapped POI feature nearest to the tap, as a Place. */
   _poiPlace(features, point) {
     let best = null, bestD = Infinity;
@@ -915,6 +929,12 @@ export class MapView extends Emitter {
     if (!best) return null;
     const pr = best.properties || {};
     if (best.layer?.id === 'd-more') return this.more.find((p) => p.id === pr.id) || null;
+    return this._placeOf(best);
+  }
+
+  /** One of the map's own points, as a Place. */
+  _placeOf(best) {
+    const pr = best.properties || {};
     const [lon, lat] = best.geometry.coordinates;
     const kind = OMT_CLASS_TO_KIND[pr.class] || 'generic';
     const name = pr.name_en || pr['name:latin'] || pr.name || '';
