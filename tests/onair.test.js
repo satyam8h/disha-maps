@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OnAir, cleanAnswer, sortStreams, onVideo, OLD_MS } from '../js/live/onair.js';
+import { OnAir, cleanAnswer, sortStreams, onVideo, showsNow, OLD_MS, LAST_MS } from '../js/live/onair.js';
 import { cleanCamera } from '../js/live/catalog.js';
 import { CONFIG } from '../js/config.js';
 import relay, { stateOf, forget } from '../tools/onair/worker.js';
@@ -108,9 +108,9 @@ test('relay: its front page says whether the key is there, and never shows it', 
 // ---- the app ----
 
 const answer = (streams, at = NOW) => ({ at, streams });
-const app = (reply, clock = { now: NOW }) => {
+const app = (reply, clock = { now: NOW }, kept = { v: null }) => {
   const net = { asked: 0, reply };
-  const air = new OnAir({ url: 'https://relay.example/onair', every: 3 * MIN, now: () => clock.now, fetchFn: async () => { net.asked++; if (!net.reply) throw new TypeError('offline'); return net.reply === 503 ? new Response('{}', { status: 503 }) : Response.json(net.reply); } });
+  const air = new OnAir({ keep: { get: () => kept.v, set: (v) => { kept.v = JSON.parse(JSON.stringify(v)); } }, url: 'https://relay.example/onair', every: 3 * MIN, now: () => clock.now, fetchFn: async () => { net.asked++; if (!net.reply) throw new TypeError('offline'); return net.reply === 503 ? new Response('{}', { status: 503 }) : Response.json(net.reply); } });
   return { air, net, clock };
 };
 
@@ -163,4 +163,49 @@ test('order: live with the newest first, then soon, then off air; the live video
   const r = rec('x');
   assert.deepEqual(onVideo(r, 'onairvideo1').views[0].yt, { v: 'onairvideo1' });
   assert.deepEqual(r.views[0].yt, { c: CH }, 'the camera itself is not changed');
+});
+
+const LIVE = { s: 'live', v: 'onairvideo1', since: 1 };
+const yt = (id, cat = 'road') => cleanCamera({ id, name: id, lat: 20, lon: 77, cat, kind: 'live', views: [{ yt: { c: CH } }] });
+
+test('only a stream that is live shows; off, soon and not known do not; nothing is deleted', async () => {
+  const { air, net, clock } = app(answer({ a: LIVE, b: { s: 'off' }, c: { s: 'soon', next: NOW + MIN } }));
+  assert.equal(showsNow(yt('a'), air, []), false, 'before the first answer');
+  await air.check();
+  assert.deepEqual(['a', 'b', 'c', 'new'].map((id) => showsNow(yt(id), air, [])), [true, false, false, false]);
+  clock.now += 3 * MIN; net.reply = answer({ a: { s: 'off' }, b: LIVE }, clock.now); await air.check();
+  assert.deepEqual(['a', 'b'].map((id) => showsNow(yt(id), air, [])), [false, true], 'they swap by themselves');
+  assert.equal(showsNow(yt('a', 'temple'), air, ['temple']), true, 'a kind that always shows');
+});
+
+test('other cameras: a page to link to is not shown, nor one that failed; photos and streams are', () => {
+  const { air } = app(null);
+  const at = Date.now() / 1000 - 60;
+  const cam = (o) => cleanCamera({ id: 'x', name: 'x', lat: 20, lon: 77, kind: 'photo', ...o });
+  const img = [{ img: 'https://a.example/1.jpg' }];
+  assert.equal(showsNow(cam({ kind: 'page', page: 'https://a.example/' }), air, []), false);
+  assert.equal(showsNow(cam({ views: img }), air, []), true);
+  assert.equal(showsNow(cam({ views: img, check: { at, ok: true } }), air, []), true);
+  assert.equal(showsNow(cam({ views: img, check: { at, ok: false } }), air, []), false);
+});
+
+test('while the relay is down the last answer is the guide, also after a restart, but not for ever', async () => {
+  const kept = { v: null }, clock = { now: NOW };
+  await app(answer({ a: LIVE }), clock, kept).air.check();
+  clock.now += 40 * MIN;
+  const { air } = app(null, clock, kept);
+  assert.equal(await air.check(), null, 'nothing is called live now');
+  assert.equal(air.liveVideo('a'), 'onairvideo1');
+  clock.now = NOW + LAST_MS;
+  assert.equal(air.liveVideo('a'), null);
+  assert.equal(app(null, { now: NOW - MIN }, kept).air.last, null, 'an answer from the future');
+});
+
+test('a stream YouTube’s player finds ended is off until a newer answer says it is live', async () => {
+  const { air, net, clock } = app(answer({ a: LIVE }));
+  await air.check();
+  clock.now += MIN; air.notLive('a');
+  assert.equal(air.liveVideo('a'), null);
+  clock.now += 2 * MIN; net.reply = answer({ a: LIVE }, clock.now); await air.check();
+  assert.equal(air.liveVideo('a'), 'onairvideo1');
 });

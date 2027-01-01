@@ -12,10 +12,10 @@ import { CONFIG } from '../../config.js';
 import { t, tn } from '../../i18n.js';
 
 /** One camera as a list row. */
-export function cameraRow(rec, { onClick, distance, units } = {}) {
+export function cameraRow(rec, { onClick, distance, units, off = false } = {}) {
   const st = rec.views ? checkStatus(rec) : { tone: 'none' };
   const video = rec.views ? isVideo(rec) : rec.kind === 'live' || rec.kind === 'clip';
-  const sub = [rec.views ? kindLabel(rec) : kindWord(rec.kind), rec.region].filter(Boolean).join(' · ');
+  const sub = [off ? t('Off air now') : rec.views ? kindLabel(rec) : kindWord(rec.kind), rec.region].filter(Boolean).join(' · ');
   return h('button', { type: 'button', class: 'item cam-row', onClick, dataset: { id: rec.id } },
     h('span', { class: `badge cam-badge ${video ? 'vid' : 'pic'}${st.tone === 'bad' ? ' bad' : ''}` }, ic(video ? 'video' : 'camera', { size: 18 })),
     h('span', { class: 'item-main' }, h('div', { class: 'item-title' }, rec.name), h('div', { class: 'item-sub' }, sub)),
@@ -68,7 +68,7 @@ export default function liveView(ctx) {
   function savedSection() {
     const saved = savedCameras();
     if (!saved.length) return null;
-    return section(t('Saved cameras'), h('div', { class: 'list' }, ...saved.map((c) => cameraRow(c, { onClick: () => openSaved(c) }))));
+    return section(t('Saved cameras'), h('div', { class: 'list' }, ...saved.map((c) => cameraRow(c, { onClick: () => openSaved(c), off: !!live.onAir.last?.streams.has(c.id) && !live.onAir.liveVideo(c.id) }))));
   }
 
   function pickSection() {
@@ -84,6 +84,7 @@ export default function liveView(ctx) {
     const s = getSettings();
     const hidden = hiddenIds().size;
     return h('div', { class: 'live-foot' },
+      h('div', { class: 'notice' }, ic('live', { size: 18 }), h('span', null, t('Streams show here only while they are live. The rest come back by themselves when they start.'))),
       h('div', { class: 'notice' }, ic('info', { size: 18 }), h('span', null, t('A camera shows one moment and can be late or wrong. Never use it to decide that a road is safe or open.'))),
       switchRow({ icon: 'download', title: t('Use less data'), sub: t('Pictures refresh only when you ask, and video waits for a tap.'), checked: !!s.liveLowData, onChange: (v) => setSetting('liveLowData', v) }),
       hidden ? h('button', { type: 'button', class: 'setting', onClick: () => { unhideAll(); live.layer.redraw(); render(); } },

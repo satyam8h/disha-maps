@@ -1,7 +1,11 @@
 // Disha Live on the map: camera markers, grouped into numbered bubbles where they crowd.
 //
+// Only cameras worth a tap are shown: a stream that is off air is left out until it is live again
+// (showsNow in onair.js).
+//
 // Zoomed out (below DETAIL_ZOOM) the map shows one count per catalogue square, from index.json
-// alone. Zoomed in, it loads the squares on screen and shows the cameras, grouped on a screen grid
+// alone, except in India: there the streams come and go, so the (small) squares are loaded and
+// counted. Zoomed in, it loads the squares on screen and shows the cameras, grouped on a screen grid
 // so there are never more than a few dozen markers. Markers are plain DOM elements, the same on
 // the full map and the simple one. A tap on a camera opens it; a tap on a bubble zooms in, or
 // lists the cameras when they share one spot.
@@ -9,19 +13,23 @@
 import { h, ic } from '../ui/dom.js';
 import { cluster, shortCount, DETAIL_ZOOM, isVideo, kindLabel, checkStatus } from './data.js';
 import { hiddenIds } from './keep.js';
+import { showsNow, INDIA } from './onair.js';
 import { t } from '../i18n.js';
 
 const MAX_MARKERS = 80;
+const ASK_MS = 4000; // wait this long for a first word on what is live before drawing without it
 
 export class LiveLayer {
   /**
    * @param map       the MapView
    * @param catalog   a Catalog
+   * @param air       an OnAir: which streams are live
    * @param hooks     { open(rec), openMany(recs), state({ mode, ... }) }
    */
-  constructor(map, catalog, hooks = {}) {
+  constructor(map, catalog, air, hooks = {}) {
     this.map = map;
     this.catalog = catalog;
+    this.air = air;
     this.hooks = hooks;
     this.on = false;
     this.filter = 'all';      // all | video | photo
@@ -37,6 +45,7 @@ export class LiveLayer {
     if (this.on) return;
     this.on = true;
     this.unsub = this.map.on('moveend', () => this.update());
+    this.firstWord = this.air.last ? null : Promise.race([this.air.check(), new Promise((r) => setTimeout(r, ASK_MS))]);
     this.update();
   }
 
@@ -69,7 +78,7 @@ export class LiveLayer {
   redraw() { if (this.on) this.update(); }
 
   _matches(rec, hidden) {
-    if (hidden.has(rec.id)) return false;
+    if (hidden.has(rec.id) || !showsNow(rec, this.air)) return false;
     if (this.filter === 'video') return isVideo(rec);
     if (this.filter === 'photo') return !isVideo(rec);
     return true;
@@ -88,6 +97,7 @@ export class LiveLayer {
     try {
       if (!this.catalog.ready) this._state({ mode: 'loading' });
       index = await this.catalog.loadIndex();
+      await this.firstWord;
     } catch (e) {
       if (token === this.seq && this.on) { this._clear(); this._state({ mode: 'error', error: e }); }
       return;
@@ -95,8 +105,17 @@ export class LiveLayer {
     if (token !== this.seq || !this.on) return;
 
     if (v.zoom < DETAIL_ZOOM) {
+      const counted = await this.catalog.squaresIn(INDIA);
+      if (token !== this.seq || !this.on) return;
+      const hiddenHere = hiddenIds();
       const points = [];
       for (const [key, c] of Object.entries(index.cells)) {
+        if (counted.has(key)) {
+          const cams = counted.get(key).filter((r) => this._matches(r, hiddenHere));
+          const mid = (k) => cams.reduce((sum, r) => sum + r[k], 0) / cams.length;
+          if (cams.length) points.push({ lon: mid('lon'), lat: mid('lat'), n: cams.length, key, video: cams.some((r) => isVideo(r)) });
+          continue;
+        }
         const n = this.filter === 'video' ? c.v : this.filter === 'photo' ? c.n - c.v : c.n;
         if (n > 0) points.push({ lon: c.lon, lat: c.lat, n, key, video: c.v > 0 });
       }

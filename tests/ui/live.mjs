@@ -44,6 +44,13 @@ async function openCameraRow(page, name) {
   await settle(page, 400);
 }
 
+/** A camera that is off air is not on the map, but a link to it still opens it. */
+async function openLink(page, id, name) {
+  await page.evaluate((i) => window.dishaOpenLink(`?cam=${i}&ll=28.61,77.22`), id);
+  await page.locator('#panel .cam-view .view-title', { hasText: name }).waitFor({ timeout: 5000 });
+  await settle(page, 400);
+}
+
 const server = await serve();
 const browser = await launch();
 const base = server.url;
@@ -65,16 +72,16 @@ try {
       await page.locator('#map .mk-camgroup').first().waitFor({ timeout: 5000 });
       const counts = await page.$$eval('#map .mk-camgroup', (els) => els.map((e) => e.textContent));
       assert.ok(counts.length >= 1, 'no count bubbles');
-      assert.equal(counts.map(Number).reduce((a, b) => a + b, 0), 11);
-      assert.match(await text(page, '#panel .view-sub'), /11 cameras to see/);
-      assert.equal(state.requests.filter((r) => /tiles\//.test(r)).length, 0, 'no camera squares loaded at country zoom');
+      // 12 in the list; not counted: two streams that are off air, a broken photo camera, a page to link to
+      assert.equal(counts.map(Number).reduce((a, b) => a + b, 0), 8);
+      assert.match(await text(page, '#panel .view-sub'), /8 cameras to see/);
       await shot(page, 'live-01-overview');
     });
-    await step('zooming in loads only the square on screen and shows cameras, nearest first', async () => {
+    await step('zooming in shows the cameras, from squares it already has, nearest first', async () => {
       await jump(page, 77.5946, 12.9716, 13);
       await page.locator('#map .mk-cam').first().waitFor({ timeout: 5000 });
       const tiles = state.requests.filter((r) => /tiles\//.test(r));
-      assert.deepEqual(tiles.map((r) => r.split('/').pop()), ['64_25.json']);
+      assert.deepEqual(tiles.map((r) => r.split('/').pop()).sort(), ['64_25.json', '64_29.json'], 'each square once');
       assert.match(await text(page, '#panel .view-sub'), /cameras on the map/);
       const rows = await page.$$eval('#panel .cam-row .item-title', (els) => els.map((e) => e.textContent));
       assert.ok(rows.length >= 5, rows.join(', '));
@@ -93,10 +100,10 @@ try {
       await page.locator('#panel .live-filter button', { hasText: 'All' }).click();
       await settle(page, 400);
     });
-    await step('a camera that failed its last check is drawn greyed, not hidden', async () => {
+    await step('a camera that failed its last check is not shown', async () => {
       await jump(page, 77.64, 12.96, 14);
-      await page.locator('#map .mk-cam.bad').first().waitFor({ timeout: 5000 });
-      assert.equal(await page.locator('#map .mk-cam.bad').count(), 1);
+      await settle(page, 600);
+      assert.equal(await page.locator('#map .mk-cam.bad, #map .mk-cam[aria-label^="Old Airport Road"]').count(), 0);
     });
     await step('markers are drawn for the screen and around it, not for the whole square', async () => {
       // at zoom 16 on MG Road the far cameras (Hebbal, 2 km north; Silk Board, 6 km south) are not drawn
@@ -303,21 +310,21 @@ try {
     await step('report: hide a camera on this phone; it leaves the map and can be shown again', async () => {
       await page.goBack();
       await page.locator('#panel .live-view').waitFor();
-      await jump(page, 77.64, 12.96, 14);
-      await page.locator('#panel .cam-row', { hasText: 'Old Airport Road' }).waitFor({ timeout: 5000 });
-      await openCameraRow(page, 'Old Airport Road');
-      assert.match(await text(page, '#panel .cam-facts'), /Not working when checked 30 min ago/);
+      await jump(page, 77.623, 12.9175, 14);
+      await page.locator('#panel .cam-row', { hasText: 'Silk Board stream' }).waitFor({ timeout: 5000 });
+      await openCameraRow(page, 'Silk Board stream');
+      assert.match(await text(page, '#panel .cam-facts'), /Video was down when checked 20 min ago/);
       await page.locator('#panel .cam-acts .pill', { hasText: 'Report' }).click();
       await page.locator('#modal .modal-title', { hasText: 'Report this camera' }).waitFor();
       assert.match(await text(page, '#modal'), /Nothing about you is added/);
       await page.locator('#modal .btn', { hasText: 'Just hide it on this phone' }).click();
       await page.locator('#panel .live-view').waitFor();
       await settle(page, 500);
-      assert.equal(await page.locator('#map .mk-cam[aria-label^="Old Airport Road"]').count(), 0);
-      assert.ok(!(await text(page, '#panel .list')).includes('Old Airport Road'));
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Silk Board"]').count(), 0);
+      assert.ok(!(await text(page, '#panel .list')).includes('Silk Board stream'));
       await page.locator('#panel .setting', { hasText: 'Show 1 hidden camera again' }).click();
       await settle(page, 500);
-      assert.equal(await page.locator('#map .mk-cam[aria-label^="Old Airport Road"]').count(), 1);
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Silk Board"]').count(), 1);
     });
     await step('low-data mode: video waits for a tap', async () => {
       await jump(page, 77.5946, 12.9716, 13);
@@ -335,17 +342,20 @@ try {
     });
     await step('a channel: the video that is live now is found, though it is not the newest', async () => {
       await jump(page, 77.2295, 28.6129, 12);
-      await openCameraRow(page, 'Channel that is live');
+      // before Disha knows what is live (a shared link, no answer yet), the channel itself is looked through
+      await page.evaluate(() => { const a = window.__disha.liveCtl.onAir; window.__answer = a.answer; a.answer = null; window.dishaOpenLink('?cam=yt:fx-chlive&ll=28.62,77.21'); });
+      await page.locator('#panel .cam-view .view-title', { hasText: 'Channel that is live' }).waitFor({ timeout: 5000 });
       assert.match(await page.getAttribute('#panel iframe.cam-yt', 'src'), /embed\/videoseries\?list=UULVxxxxxxxxxxxxxxxxxxLive&/);
       await page.locator('#panel .cam-check.ok', { hasText: 'Live now' }).waitFor({ timeout: 5000 });
       assert.equal(await page.frameLocator('#panel iframe.cam-yt').locator('#v').textContent(), 'darshan');
       assert.equal(await page.locator('#panel .cam-note:not([hidden])').count(), 0);
       await shot(page, 'live-06-channel-live');
+      await page.evaluate(() => { window.__disha.liveCtl.onAir.answer = window.__answer; });
       await page.goBack();
       await page.locator('#panel .live-view').waitFor();
     });
     await step('a channel with nothing live plays the newest recording and says it is one', async () => {
-      await openCameraRow(page, 'Channel with recordings');
+      await openLink(page, 'yt:fx-chdone', 'Channel with recordings');
       await page.locator('#panel .cam-check.warn', { hasText: 'Not live right now. This is the latest recording.' }).waitFor({ timeout: 5000 });
       assert.equal(await page.frameLocator('#panel iframe.cam-yt').locator('#v').textContent(), 'last');
       assert.equal(await page.locator('#panel', { hasText: 'Live now' }).count(), 0);
@@ -354,7 +364,7 @@ try {
       await page.locator('#panel .live-view').waitFor();
     });
     await step('a stream YouTube will not play here offers YouTube itself', async () => {
-      await openCameraRow(page, 'Channel that will not play');
+      await openLink(page, 'yt:fx-chshut', 'Channel that will not play');
       await page.locator('#panel .cam-check.bad').waitFor({ timeout: 5000 });
       assert.equal(await page.getAttribute('#panel .cam-note a.linkbtn', 'href'), 'https://www.youtube.com/channel/UCxxxxxxxxxxxxxxxxxxShut/live');
       await page.goBack();
@@ -450,21 +460,21 @@ try {
   {
     const { page, errors, state, context } = await fresh(browser, base);
     const asked = () => state.requests.filter((r) => r.includes('disha-onair')).length;
-    await step('the relay is not asked until the on-air list is opened', async () => {
-      await openLive(page);
-      assert.match(await text(page, '#panel .air-entry'), /See which streams are live/);
+    await step('the relay is asked when Live opens, not before, and the panel says how many are live', async () => {
       assert.equal(asked(), 0);
+      await openLive(page);
+      await page.locator('#panel .air-entry', { hasText: '2 streams are live' }).waitFor({ timeout: 5000 });
+      assert.equal(asked(), 1);
       await shot(page, 'air-01-entry');
     });
-    await step('live streams come first, the newest one on top; then soon, then off air', async () => {
+    await step('only the streams that are live are listed, the newest one on top', async () => {
       await page.locator('#panel .air-entry').click();
       await page.locator('#panel .air-row.live').first().waitFor({ timeout: 5000 });
       assert.equal(await view(page), 'onair');
       assert.equal(asked(), 1);
       assert.match(await text(page, '#panel .view-sub'), /2 of 4 live · checked 1 min ago/);
-      assert.deepEqual(await page.$$eval('#panel .air-row .item-title', (els) => els.map((e) => e.textContent)), ['Channel that is live', 'Temple live darshan', 'Channel with recordings', 'Channel that will not play']);
-      assert.deepEqual(await page.$$eval('#panel .air-row', (els) => els.map((e) => !!e.querySelector('.air-live'))), [true, true, false, false]);
-      assert.match(await text(page, '#panel .air-row.soon'), /Planned for 11:59/);
+      assert.deepEqual(await page.$$eval('#panel .air-row .item-title', (els) => els.map((e) => e.textContent)), ['Channel that is live', 'Temple live darshan']);
+      assert.deepEqual(await page.$$eval('#panel .air-row', (els) => els.map((e) => !!e.querySelector('.air-live'))), [true, true]);
       assert.ok(!/MG Road|Hebbal/.test(await text(page, '#panel')), 'only the YouTube streams');
       assert.equal(await page.evaluate(() => document.getElementById('c-live').classList.contains('on')), true);
       await shot(page, 'air-02-list');
@@ -478,12 +488,45 @@ try {
       await page.locator('#panel .air-row.live').first().waitFor({ timeout: 5000 });
       assert.equal(asked(), 1);
     });
-    await step('a stream that is off air opens as before, by its channel', async () => {
-      await page.locator('#panel .air-row', { hasText: 'Channel with recordings' }).click();
-      await page.locator('#panel iframe.cam-yt').waitFor({ timeout: 5000 });
-      assert.match(await page.getAttribute('#panel iframe.cam-yt', 'src'), /videoseries\?list=UULV/);
+    await step('only live streams are on the map; one that starts comes back, one that stops goes, by itself', async () => {
       await page.goBack();
-      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+      await jump(page, 77.2150, 28.6150, 14);
+      const on = async (name) => await page.locator(`#map .mk-cam[aria-label^="${name}"]`).count();
+      await page.locator('#map .mk-cam[aria-label^="Channel that is live"]').waitFor({ timeout: 5000 });
+      assert.deepEqual([await on('Channel with recordings'), await on('Channel that will not play'), await on('Link only')], [0, 0, 0]);
+      await shot(page, 'air-05-map-before');
+      const next = (live) => { state.onAir = { at: Date.now(), streams: Object.fromEntries(['temple', 'chlive', 'chdone', 'chshut'].map((k) => [`yt:fx-${k}`, live.includes(k) ? { s: 'live', v: 'darshan-now', since: 1 } : { s: 'off' }])) }; };
+      const later = () => page.evaluate(async () => { const c = window.__disha.liveCtl; c.onAir.answer.at -= 4 * 60e3; await c.refresh(); });
+      next(['chdone']); await later();
+      await page.locator('#map .mk-cam[aria-label^="Channel with recordings"]').waitFor({ timeout: 5000 });
+      assert.equal(await on('Channel that is live'), 0);
+      await shot(page, 'air-06-map-after');
+      next(['temple', 'chlive']); await later();
+      await page.locator('#map .mk-cam[aria-label^="Channel that is live"]').waitFor({ timeout: 5000 });
+      assert.equal(await on('Channel with recordings'), 0);
+    });
+    await step('while the relay is down, the map keeps what was live last', async () => {
+      state.onAirDown = true;
+      await page.evaluate(async () => { const c = window.__disha.liveCtl; c.onAir.answer.at -= 20 * 60e3; await c.refresh(); });
+      await settle(page, 500);
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Channel that is live"]').count(), 1);
+      await page.evaluate(async () => { const c = window.__disha.liveCtl; c.onAir.answer.at -= 4 * 3600e3; await c.refresh(); });
+      await settle(page, 500);
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Channel that is live"]').count(), 0, 'not for ever');
+      state.onAirDown = false;
+      await page.evaluate(async () => { await window.__disha.liveCtl.onAir.check({ asked: true }); await window.__disha.liveCtl.refresh(); });
+      await settle(page, 400);
+    });
+    await step('a stream that is off air when opened, though it was live a moment ago, leaves the map', async () => {
+      state.onAir = { at: Date.now(), streams: { 'yt:fx-chdone': { s: 'live', v: 'recording-1', since: 1 }, 'yt:fx-chlive': { s: 'live', v: 'darshan-now', since: 1 } } };
+      await page.evaluate(async () => { const c = window.__disha.liveCtl; c.onAir.answer.at -= 4 * 60e3; await c.refresh(); c.onAir.notLive('yt:fx-chdone'); await c.refresh(); });
+      await settle(page, 400);
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Channel with recordings"]').count(), 0);
+      assert.equal(await page.locator('#map .mk-cam[aria-label^="Channel that is live"]').count(), 1);
+      state.onAir = null;
+      await page.evaluate(async () => { const c = window.__disha.liveCtl; c.onAir.answer.at -= 4 * 60e3; await c.refresh(); });
+      await settle(page, 400);
       await page.locator('#panel .live-view').waitFor();
       assert.match(await text(page, '#panel .air-entry'), /2 streams are live/);
     });
@@ -495,21 +538,20 @@ try {
       assert.equal(await view(page), 'explore');
       assert.equal(await markers(page, '.mk-cam, .mk-camgroup'), 0);
     });
-    await step('no console errors', async () => assert.deepEqual(errors, []));
+    await step('no console errors', async () => assert.deepEqual(errors.filter((e) => !/503/.test(e)), []));
     await context.close();
   }
   {
     const state = newState();
     state.onAirDown = true;
     const { page, errors, context } = await fresh(browser, base, { state });
-    await step('when the relay does not answer, nothing is called live and every stream is still listed', async () => {
+    await step('when the relay does not answer, nothing is called live and no stream is offered', async () => {
       await openLive(page);
       await page.locator('#panel .air-entry').click();
       await page.locator('#panel .air-note').waitFor({ timeout: 5000 });
       assert.match(await text(page, '#panel .air-note'), /couldn’t find out what is live/);
-      assert.equal(await page.locator('#panel .air-row').count(), 4);
+      assert.equal(await page.locator('#panel .air-row').count(), 0);
       assert.equal(await page.locator('#panel .air-live').count(), 0);
-      assert.match(await text(page, '#panel .air-row[data-id="yt:fx-temple"]'), /Usual hours: about 6 am to 9 pm/);
       await shot(page, 'air-03-no-relay');
     });
     await step('Check again asks at once, and the list fills in', async () => {
@@ -530,7 +572,7 @@ try {
       await page.locator('#panel .air-none').waitFor({ timeout: 5000 });
       assert.equal(await text(page, '#panel .view-title'), HI['On air now in India']);
       assert.equal(await text(page, '#panel .air-none'), HI['None of the Indian streams is live at this moment. Many start again early in the morning.']);
-      assert.equal(await page.locator('#panel .air-row.off').count(), 4);
+      assert.equal(await page.locator('#panel .air-row').count(), 0);
       await shot(page, 'air-04-none-hindi');
     });
     await step('no console errors', async () => assert.deepEqual(errors, []));
