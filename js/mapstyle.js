@@ -307,6 +307,45 @@ function appUrl(path) {
   return base.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + path;
 }
 
+/**
+ * India's border, as on the official map of the Survey of India, which Indian law asks of every map.
+ *
+ * The map tiles have borders where they are on the ground: through Kashmir along the Line of Control, without
+ * Aksai Chin, and dots around Arunachal Pradesh. So the lines they have there are left out, and Disha draws
+ * that part itself, from world/borders.json (made by tools/world/make-borders.py).
+ *
+ * From zoom 5 on a line in the tiles says which countries it is between, or what it is called. The tiles for
+ * further away say nothing, so below that all borders are ours. Such a tile can also stand in for a sharp one
+ * that is still loading (js/tiles.js): what says nothing is therefore not drawn close by either.
+ */
+const BORDERS_SAY = 5;
+const between = (a, b) => ['all', ['in', ['get', 'adm0_l'], ['literal', [a, b]]], ['in', ['get', 'adm0_r'], ['literal', [a, b]]]];
+/** All of the world but South Asia, where a border that is not agreed on is one of India's, and Bhutan's with China. */
+const ELSEWHERE = { type: 'MultiPolygon', coordinates: [
+  [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], [[60, 5], [60, 40], [100, 40], [100, 5], [60, 5]]],
+  [[[88.92, 27.05], [91.5, 27.05], [91.5, 28.5], [88.92, 28.5], [88.92, 27.05]]],
+] };
+/** Lines that the tiles call not agreed on, and that on the official map are borders of states of India. */
+const STATE_LINES = ['ArunachalPradesh', 'JammuKashmir-India', 'India/JammuandKashmirAdministrativeBoundary', 'JammuandKashmir', 'BorderGilgit-Baltistan-AJK'];
+/** Regions on the other side of the Line of Control: on the official map they are in Jammu and Kashmir and in Ladakh. */
+const NOT_ON_THE_MAP = ['Azad Kashmir', 'Gilgit-Baltistan'];
+
+function officialBorders(layers) {
+  const find = (id) => layers.find((l) => l.id === id);
+  const land = find('boundary_2'), open = find('boundary_disputed'), states = find('boundary_3'), names = find('label_state');
+  if (states?.filter) states.filter = ['any', states.filter, ['all', ['==', ['get', 'admin_level'], 4], ['==', ['get', 'disputed'], 1], ['in', ['coalesce', ['get', 'disputed_name'], ''], ['literal', STATE_LINES]]]];
+  if (names?.filter) names.filter = ['all', names.filter, ['!', ['in', ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ''], ['literal', NOT_ON_THE_MAP]]]];
+  if (!land || !open) return;
+  const own = (layer, more) => ({ ...JSON.parse(JSON.stringify(layer)), source: 'disha-borders', ...more });
+  const far = own(open, { id: 'disha-border-open', maxzoom: BORDERS_SAY, filter: ['==', ['get', 'k'], 'open'] });
+  const line = own(land, { id: 'disha-border', filter: ['any', ['==', ['get', 'k'], 'in'], ['all', ['==', ['get', 'k'], 'world'], ['<', ['zoom'], BORDERS_SAY]]] });
+  for (const l of [far, line]) delete l['source-layer']; // ours is not a tile with layers
+  land.minzoom = open.minzoom = BORDERS_SAY;
+  land.filter = ['all', land.filter ?? true, ['any', ['has', 'adm0_l'], ['has', 'adm0_r']], ['!', between('IND', 'CHN')], ['!', between('PAK', 'CHN')]];
+  open.filter = ['all', open.filter ?? true, ['within', ELSEWHERE]];
+  layers.splice(layers.indexOf(land) + 1, 0, far, line);
+}
+
 /** Everything is derived from the base style JSON, which is never modified. */
 export function buildStyle(base, options = {}) {
   const o = { theme: 'light', basemap: 'map', lang: 'both', buildings3d: true, hillshade: false, rail: false, traffic: false, globe: false, ...options };
@@ -323,7 +362,10 @@ export function buildStyle(base, options = {}) {
   style.sources['disha-rail'] = { type: 'raster', tiles: CONFIG.rail.tiles, tileSize: 256, maxzoom: CONFIG.rail.maxzoom, attribution: CONFIG.rail.attribution };
   style.sources['disha-traffic'] = { type: 'raster', tiles: [TRAFFIC_TILES], tileSize: 256, maxzoom: CONFIG.traffic.maxzoom, attribution: CONFIG.traffic.attribution };
 
+  style.sources['disha-borders'] = { type: 'geojson', data: appUrl(W.borders.path), maxzoom: 12, tolerance: 0.25, attribution: W.borders.attribution };
+
   for (const layer of style.layers) restyleLayer(layer, P, o, sat);
+  officialBorders(style.layers);
 
   const layers = style.layers;
   const indexOf = (id) => layers.findIndex((l) => l.id === id);

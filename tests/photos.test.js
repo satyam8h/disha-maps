@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toPhoto, names, choose, withoutPiles, seriesOf, captionOf, authorOf, photosFor } from '../js/photos.js';
-import { shows } from '../js/live/at.js';
+import { shows, liveAt } from '../js/live/at.js';
 import { fileIn } from '../js/places.js';
 import { wikiFile as file } from './ui/fixtures.mjs';
 
@@ -108,4 +108,14 @@ test("a stream belongs to the temple that has its name, and to the town it is in
   const cam = { name: 'Banke Bihari Temple', lat: 27.57976, lon: 77.69051 }, at = (name, kind, dLat = 0.001) => ({ name, kind, lat: cam.lat + dLat, lon: cam.lon });
   assert.ok(shows(cam, at('Shri Banke Bihari Mandir', 'worship'))); assert.ok(!shows(cam, at('Radha Vallabh Temple', 'worship'))); assert.ok(!shows(cam, at('Banke Bihari Temple', 'worship', 0.1)));
   assert.ok(shows(cam, at('Vrindavan', 'town', 0.01))); assert.ok(!shows(cam, at('Mathura', 'village', 0.1)));
+});
+
+test('a stream is on the card only while it is live, and nobody is asked about a place without one', async () => {
+  const cam = { id: 'yt:b', kind: 'live', name: 'Banke Bihari Temple', lat: 27.57976, lon: 77.69051, views: [{ yt: { c: 'UC' } }] };
+  const catalog = { loadIndex: async () => {}, hasCell: () => true, tile: async () => [cam, { ...cam, id: 'p', kind: 'page', views: [] }] };
+  let asked = 0; const air = (v) => ({ check: async () => { asked++; }, liveVideo: () => v });
+  const at = { name: 'Banke Bihari Temple', kind: 'worship', lat: cam.lat, lon: cam.lon };
+  const on = await liveAt({}, at, { catalog, air: air('abcdefghijk') }); assert.equal(on.id, 'yt:b'); assert.equal(on.views[0].yt.v, 'abcdefghijk');
+  assert.equal(await liveAt({}, at, { catalog, air: air(null) }), null); assert.equal(asked, 2);
+  assert.equal(await liveAt({}, { ...at, name: 'Ravi Store' }, { catalog, air: air('abcdefghijk') }), null); assert.equal(asked, 2);
 });

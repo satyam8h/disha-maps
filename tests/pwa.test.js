@@ -49,7 +49,7 @@ test('the world files in the list are exactly the ones in world/, and match the 
     assert.equal(zooms.length, [...Array(maxzoom + 1).keys()].reduce((n, z) => n + 4 ** z, 0), 'no tile missing');
   }
   const bytes = real.reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0);
-  assert.ok(bytes < 400 * 1024, `the world is ${Math.round(bytes / 1024)} KB; every phone downloads all of it`);
+  assert.ok(bytes < 700 * 1024, `the world is ${Math.round(bytes / 1024)} KB; every phone downloads all of it`);
 });
 
 test('an app update keeps the saved world', () => {

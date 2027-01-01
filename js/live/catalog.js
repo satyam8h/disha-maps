@@ -101,6 +101,13 @@ export class Catalog {
     return ok.flat();
   }
 
+  /** The cameras of each square in a box, by square; a square that could not be loaded is left out. */
+  async squaresIn([w, s, e, n]) {
+    const keys = Object.entries(this.index.cells).filter(([, c]) => c.lon >= w && c.lon <= e && c.lat >= s && c.lat <= n).map(([k]) => k);
+    const got = await Promise.allSettled(keys.map((k) => this.tile(k)));
+    return new Map(keys.map((k, i) => [k, got[i].value]).filter(([, cams]) => cams));
+  }
+
   /**
    * Every YouTube stream of one country. `box` [west, south, east, north] says which squares to look
    * in. Rejects if none of them could be loaded.

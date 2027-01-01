@@ -127,6 +127,10 @@ const RULES = {
   ...Object.fromEntries(['rail', 'transit'].flatMap((c) => [['road', onGround], ['bridge', ['==', ['get', 'brunnel'], 'bridge']]].map(([where, there]) => [
     `${where}_${c === 'rail' ? 'major' : 'transit'}_rail`, () => ({ filter: ['all', isClass(c), there], layout: {}, paint: width(14, 0.4, 15, 0.75, 20, 2) }),
   ]))),
+  boundary_3: () => ({ minzoom: 5, filter: ['all', ['>=', ['get', 'admin_level'], 3], ['<=', ['get', 'admin_level'], 6], ['!=', ['get', 'disputed'], 1]] }),
+  boundary_2: () => ({ filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1], ['!=', ['get', 'disputed'], 1]] }),
+  boundary_disputed: () => ({ filter: ['all', ['!=', ['get', 'maritime'], 1], ['==', ['get', 'disputed'], 1]], paint: { 'line-dasharray': [1, 2] } }),
+  label_state: () => ({ minzoom: 5, maxzoom: 8, filter: ['==', ['get', 'class'], 'state'] }),
   ...Object.fromEntries(['pitch', 'track', 'cemetery', 'hospital', 'school'].map((c) => [`landuse_${c}`, () => ({ filter: isClass(c), paint: { 'fill-color': c === 'hospital' ? '#fde' : '#dec' } })])),
 };
 

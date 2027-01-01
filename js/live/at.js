@@ -1,8 +1,10 @@
 // The live camera of a place on a card, if Disha Live has one: a temple's own stream on the temple's card, and
-// on a town's card the stream that is in it. Only streams count, not links to pages with a picture.
+// on a town's card the stream that is in it. Like the map it shows one only while it is live, and the relay that
+// knows is asked only when the place has a stream at all.
 
 import { Catalog } from './catalog.js';
 import { cellKey } from './data.js';
+import { OnAir, onVideo } from './onair.js';
 import { haversine } from '../geo.js';
 
 const WITHIN = { city: 8000, town: 4000, village: 2000, suburb: 1500, locality: 1500 };
@@ -18,12 +20,17 @@ export function shows(cam, place) {
 }
 
 let own = null;
-export async function liveAt(ctx, place, { signal } = {}) {
+export async function liveAt(ctx, place, { signal, catalog = null, air = null } = {}) {
   if (!Number.isFinite(place?.lat) || place.isPin || place.isParking || globalThis.navigator?.onLine === false) return null;
-  const catalog = ctx.liveCtl?.catalog || (own ||= new Catalog());
+  const mine = () => (own ||= { catalog: new Catalog(), onAir: new OnAir() });
+  catalog ||= ctx.liveCtl?.catalog || mine().catalog;
   await catalog.loadIndex();
   const key = cellKey(place.lon, place.lat);
   if (signal?.aborted || !catalog.hasCell(key)) return null;
-  const cams = (await catalog.tile(key)).filter((c) => c.kind === 'live' && c.views.length && shows(c, place));
-  return cams.sort((a, b) => haversine(place.lat, place.lon, a.lat, a.lon) - haversine(place.lat, place.lon, b.lat, b.lon))[0] || null;
+  const cams = (await catalog.tile(key)).filter((c) => c.kind === 'live' && c.views[0]?.yt && shows(c, place));
+  if (!cams.length) return null;
+  air ||= ctx.liveCtl?.onAir || mine().onAir;
+  await air.check();
+  const on = cams.filter((c) => air.liveVideo(c.id)).sort((a, b) => haversine(place.lat, place.lon, a.lat, a.lon) - haversine(place.lat, place.lon, b.lat, b.lon))[0];
+  return on ? onVideo(on, air.liveVideo(on.id)) : null;
 }
