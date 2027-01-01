@@ -1641,7 +1641,7 @@ try {
 
     // English that is data and not interface: names from the fixtures, the services' own names and
     // units. Any other Latin word on screen in Hindi is a sentence that was never translated.
-    const DATA = /\b(?:OpenStreetMap contributors|ESA WorldCover|Copernicus Sentinel|CC BY|ODbL|Google, Microsoft, VIDA|GeoNames|DataMeet|Natural Earth|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|TomTom|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b4P3 [2-9CFJKLMPT]{4} [2-9CFJKLMPT]{3}\b|\b\d+(?:st|nd|rd|th)\b/gi;
+    const DATA = /\b(?:OpenStreetMap contributors|ESA WorldCover|Copernicus Sentinel|CC BY|PMGSY|GODL-India|ODbL|Google, Microsoft, VIDA|GeoNames|DataMeet|Natural Earth|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|TomTom|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b4P3 [2-9CFJKLMPT]{4} [2-9CFJKLMPT]{3}\b|\b\d+(?:st|nd|rd|th)\b/gi;
     const leftovers = (page, { skip = '' } = {}) => page.evaluate(([dataSrc, skipSel]) => {
       const data = new RegExp(dataSrc, 'gi');
       const out = new Set();
@@ -2120,7 +2120,9 @@ try {
       const stores = await page.evaluate(async () => Object.fromEntries(await Promise.all((await caches.keys()).map(async (n) => [n, (await (await caches.open(n)).keys()).length]))));
       const ground = await page.evaluate(async (n) => (await (await caches.open(n)).keys()).filter((r) => r.url.includes('/land/')).length, m.store);
       assert.ok(ground > 10, `the ground under it, from the whole world to zoom 10: ${ground}`);
-      assert.equal(stores[m.store], m.count + 1 + ground, 'its tiles, and their names');
+      const village = await page.evaluate(async (n) => (await (await caches.open(n)).keys()).filter((r) => r.url.includes('/roads/')).length, m.store);
+      assert.ok(village > 0, 'the village roads too');
+      assert.equal(stores[m.store], m.count + 1 + ground + village, 'its tiles, and their names');
       assert.ok(stores['area-look'] > 10, JSON.stringify(stores));
       await settle(page, 300);
       assert.match(await row('Jaipur').innerText(), /6 MB · saved/);

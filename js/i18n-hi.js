@@ -737,6 +737,8 @@ export default {
   " · Tiles ": " · टाइल ",
   " · India’s border ": " · भारत की सीमा ",
   " · Ground ": " · ज़मीन ",
+  " · Village roads ": " · गाँव की सड़कें ",
+  "PMGSY, Ministry of Rural Development, 2022": "PMGSY, ग्रामीण विकास मंत्रालय, 2022",
   " · Houses ": " · घर ",
   " · City sizes ": " · शहरों की आबादी ",
   " · Search ": " · खोज ",

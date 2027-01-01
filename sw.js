@@ -18,21 +18,21 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'h7d7cd0fd98';
+const VERSION = 'hc762a5cc15';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
 const TILES = 'disha-tiles-1'; // the normal map
 const LOOK = 'disha-look-1'; // its style, description, letters and icons
 const EXTRA = 'disha-extra-1'; // heights and railway lines
-const LAND = 'disha-land-1'; // the ground close by, from land/. Raise the number when the tiles change
+const LAND = 'disha-land-1'; // the ground close by, from land/, and the village roads, from roads/. Raise the number when the tiles change
 const MOST = { [TILES]: 700, [LOOK]: 300, [EXTRA]: 300, [LAND]: 500 }; // files; the ones not used for longest go first
 // The world picture, sea shape, borders and names from world/, the letters, and the ground from far away. Raise the number when the files change.
 const WORLD = 'disha-world-1';
 // The planet of the globe view, from globe/. Raise the number when the files change.
 const GLOBE = 'disha-globe-1';
 const range = (n) => [...Array(n).keys()];
-const WORLD_FILES = [...['borders', 'cities', 'lands', 'regions', 'seas', 'states'].map((n) => `world/${n}.json`), 'land/index.json', ...['latin-m', 'latin-s', 'latin-b', 'dev-m'].map((n) => `fonts/anek/${n}.woff2`),
+const WORLD_FILES = [...['borders', 'cities', 'lands', 'regions', 'seas', 'states'].map((n) => `world/${n}.json`), 'land/index.json', 'roads/index.json', ...['latin-m', 'latin-s', 'latin-b', 'dev-m'].map((n) => `fonts/anek/${n}.woff2`),
   ...[['world/sat', 2, 'webp'], ['world/sea', 1, 'pbf'], ['land', 2, 'pbf']].flatMap(([dir, maxzoom, ext]) => range(maxzoom + 1).flatMap((z) => range(2 ** z)
   .flatMap((x) => range(2 ** z).map((y) => `${dir}/${z}/${x}/${y}.${ext}`))))];
 
@@ -41,7 +41,7 @@ const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'js/main.js', 'js/app.js', 'js/pwa.js', 'js/updates.js', 'js/config.js', 'js/net.js', 'js/geo.js', 'js/format.js', 'js/olc.js', 'js/digipin.js',
-  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/looks.js', 'js/letters.js', 'js/land.js', 'js/houses.js', 'js/planet.js', 'js/tiles.js', 'js/traffic.js', 'js/livetimes.js', 'js/roadalerts.js', 'js/offline.js', 'js/phoneplaces.js', 'js/tilenames.js', 'js/onphone.js', 'js/phoneroutes.js', 'js/roadworker.js', 'js/roadnet.js', 'js/roadrules.js', 'js/roadfind.js', 'js/roadsteps.js', 'js/mainroads.js', 'js/mainfile.js', 'js/savedtrip.js', 'js/connection.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
+  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/looks.js', 'js/letters.js', 'js/land.js', 'js/village.js', 'js/houses.js', 'js/planet.js', 'js/tiles.js', 'js/traffic.js', 'js/livetimes.js', 'js/roadalerts.js', 'js/offline.js', 'js/phoneplaces.js', 'js/tilenames.js', 'js/onphone.js', 'js/phoneroutes.js', 'js/roadworker.js', 'js/roadnet.js', 'js/roadrules.js', 'js/roadfind.js', 'js/roadsteps.js', 'js/mainroads.js', 'js/mainfile.js', 'js/savedtrip.js', 'js/connection.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
   'js/search.js', 'js/areas.js', 'js/nearby.js', 'js/ownplaces.js', 'js/moreplaces.js', 'js/standout.js', 'js/added.js', 'js/placerules.js', 'js/twins.js', 'js/farnames.js', 'js/answers.js', 'js/fold.js', 'js/scripts.js', 'js/squares.js', 'js/places.js', 'js/photos.js', 'js/parking.js', 'js/weather.js', 'js/startview.js',
   'js/perf.js', 'js/voicesearch.js', 'js/trip.js', 'js/i18n.js', 'js/i18n-hi.js', 'js/instructions.js', 'js/routing.js', 'js/routelock.js', 'js/roadchoice.js', 'js/roadtip.js', 'js/plainmap.js', 'js/navigation.js',
   'js/ui/dom.js', 'js/ui/icons.js', 'js/ui/sheet.js', 'js/ui/router.js', 'js/ui/parts.js', 'js/ui/sunbar.js', 'js/ui/dialogs.js',
@@ -312,7 +312,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin) {
     if (url.pathname.endsWith('/sw.js')) return;
-    event.respondWith(/\/(world|fonts)\//.test(url.pathname) ? cacheFirst(request, WORLD) : url.pathname.includes('/land/') ? landFile(event) : url.pathname.includes('/globe/') ? cacheFirst(request, GLOBE) : appFile(request));
+    event.respondWith(/\/(world|fonts)\//.test(url.pathname) ? cacheFirst(request, WORLD) : /\/(land|roads)\//.test(url.pathname) ? landFile(event) : url.pathname.includes('/globe/') ? cacheFirst(request, GLOBE) : appFile(request));
   } else if (LIB_HOSTS.has(url.hostname)) {
     event.respondWith(cacheFirst(request, MAPFILES));
   } else if (TILE_HOSTS.has(url.hostname)) {

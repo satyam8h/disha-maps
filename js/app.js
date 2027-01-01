@@ -31,7 +31,8 @@ import { haversine, sliceLine } from './geo.js';
 import { differences } from './roadchoice.js';
 import { LiveTimes } from './livetimes.js';
 import { landFor } from './land.js';
-import { landAt, letterFiles } from './mapstyle.js';
+import { villageFor } from './village.js';
+import { landAt, villageAt, letterFiles } from './mapstyle.js';
 import { OfflineMaps } from './offline.js';
 import { PhonePlaces, keepPlaces } from './phoneplaces.js';
 import { PhoneRoutes } from './phoneroutes.js';
@@ -96,7 +97,7 @@ export async function initApp() {
     loc: new Locator(),
     liveTimes: new LiveTimes(),
     net: new Connection(),
-    offline: new OfflineMaps({ also: keepPlaces, land: (tiles) => landFor(tiles, landAt()), letters: letterFiles() }),
+    offline: new OfflineMaps({ also: keepPlaces, land: async (tiles) => (await Promise.all([landFor(tiles, landAt()), villageFor(tiles, villageAt()).catch(() => [])])).flat(), letters: letterFiles() }),
     state: { place: null },
     dir: null,
     navActive: false,

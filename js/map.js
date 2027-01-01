@@ -8,10 +8,11 @@
 
 import { CONFIG } from './config.js';
 import { getJSON } from './net.js';
-import { buildStyle, changeLayers, restHidden, labelAnchor, lettersFrom, paletteFor, badgeColor, landAt, QUIET_LABELS, FALLBACK_STYLE } from './mapstyle.js';
+import { buildStyle, changeLayers, restHidden, labelAnchor, lettersFrom, paletteFor, badgeColor, landAt, villageAt, QUIET_LABELS, FALLBACK_STYLE } from './mapstyle.js';
 import { ink, poiInk, picture } from './looks.js';
 import { Land, LAND_SCHEME, NO_LAND } from './land.js';
 import { Houses, HOUSES_SCHEME } from './houses.js';
+import { VillageRoads, VILLAGE_SCHEME } from './village.js';
 import { KINDS, OMT_CLASS_TO_KIND, kindInfo, labelFor, poiImages } from './kinds.js';
 import { makeBadge, makeRouteArrow, icon } from './ui/icons.js';
 import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, snapToRoute, pointAlong, sliceLine, fitCamera, decodePolyline, clamp } from './geo.js';
@@ -187,6 +188,7 @@ export class MapView extends Emitter {
         this.ml.addProtocol?.(TRAFFIC_SCHEME, this.traffic.load);
         this.ml.addProtocol?.(LAND_SCHEME, new Land(landAt()).load);
         this.ml.addProtocol?.(HOUSES_SCHEME, new Houses(CONFIG.houses.url).load);
+        this.ml.addProtocol?.(VILLAGE_SCHEME, new VillageRoads(villageAt()).load);
         map = new this.ml.Map(options);
       } catch (e) { console.warn(e); map = await this._plain(options); }
     }
@@ -294,8 +296,8 @@ export class MapView extends Emitter {
         return;
       }
       if (e.sourceId === 'disha-land' && status === NO_LAND) { lookAgain(this.map, 'disha-land'); return; }
-      // Houses are an extra too.
-      if (e.sourceId === 'disha-houses') { if (!known && status !== 404) { this.failing.add(key); this._retrySoon(); } return; }
+      // Houses are an extra too, and village roads.
+      if (e.sourceId === 'disha-houses' || e.sourceId === 'disha-roads') { if (!known && status !== 404) { this.failing.add(key); this._retrySoon(); } return; }
       // A close satellite photo that does not exist. The refusal looks just like a lost connection to a
       // web page, so ask once more, and then leave it: a coarser photo is in its place.
       if (e.sourceId === 'disha-imagery' && e.tile.tileID.canonical.z > CONFIG.imagery.everywhere) {

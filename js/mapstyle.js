@@ -16,6 +16,7 @@ import { CONFIG } from './config.js';
 import { TRAFFIC_TILES } from './traffic.js';
 import { LAND_SCHEME } from './land.js';
 import { HOUSES_SCHEME } from './houses.js';
+import { VILLAGE_SCHEME } from './village.js';
 import { LETTERS_OF, NAMED_STATES } from './letters.js';
 import { LOOKS, ink, poiFill, poiInk } from './looks.js';
 import { OMT_CLASS_TO_KIND, poiImages } from './kinds.js';
@@ -107,6 +108,8 @@ function appUrl(path) {
 export const letterFiles = () => [...new Set(Object.values(letters()).flat().map((f) => f.url))];
 /** Where the land tiles are. */
 export const landAt = () => ({ ...CONFIG.land, path: appUrl(CONFIG.land.path) });
+/** And those of the village roads. */
+export const villageAt = () => ({ ...CONFIG.village, path: appUrl(CONFIG.village.path) });
 
 /** One family of letters for every script of India. A file is loaded when its letters are first on the screen. */
 function letters() {
@@ -333,10 +336,19 @@ function roadLayers(P, o, sat) {
     { id: 'road_path', ...T, minzoom: 14, filter: all(isClass('path', 'pedestrian', 'track'), open), layout: { ...drawn, 'line-join': 'round' }, paint: { 'line-color': ink(R.path), 'line-width': curved(1.3, 14, 0.7, 16, 1.3, 19, 3.5), 'line-dasharray': [1.6, 1.3], 'line-opacity': zoomed(14, 0, 15.5, 0.9) } },
   ];
   const rail = { source: MAP, 'source-layer': 'transportation', type: 'line' };
+  // Village roads from the government's survey: a little finer than a small road of the map, because nobody has
+  // looked at each of them. k = 2 is a track without a surface.
+  const V = { source: 'disha-roads', 'source-layer': 'roads', type: 'line', minzoom: 11.6, layout: { ...drawn, ...round } }, track = ['==', ['get', 'k'], 2];
+  const wide = [12, 0.55, 13, 1, 14, 1.6, 15, 2.7, 16, 4.6, 18, 12.5, 20, 30];
+  const both = (by) => byKind(['case', track, 'track', 'road'], { road: wide.map((v, i) => (i % 2 ? +(v + by).toFixed(2) : v)), track: wide.map((v, i) => (i % 2 ? +(v * 0.62 + by).toFixed(2) : v)) }, [12, 20], 1.35);
+  const village = {
+    edge: { id: 'village_edge', ...V, minzoom: 13, paint: { 'line-color': ink(R.smallEdge), 'line-width': both(1), 'line-opacity': zoomed(13, 0, 14, 0.8) } },
+    top: { id: 'village', ...V, paint: { 'line-color': ink(R.small), 'line-width': both(0), 'line-opacity': zoomed(11.6, 0, 12.5, 0.9) /* early: where these are, the map has little else */ } },
+  };
   return {
     before,
     after: [
-      edge('road_edge', ground, {}), top('road', ground),
+      village.edge, edge('road_edge', ground, {}), village.top, top('road', ground), // (so that they open into each other where they meet)
       { id: 'rail', ...rail, minzoom: 9, filter: all(isClass('rail', 'transit'), open), layout: { ...drawn, 'line-join': 'round' }, paint: { 'line-color': ink(P.rail), 'line-width': curved(1.3, 9, 0.5, 12, 0.9, 15, 1.5, 19, 4), 'line-opacity': zoomed(9, 0, 11, 0.7) } },
       { id: 'rail_ties', ...rail, minzoom: 14, filter: all(isClass('rail'), open), layout: { ...drawn, 'line-join': 'round' }, paint: { 'line-color': ink(P.rail), 'line-width': curved(1.3, 14, 2.4, 17, 5, 19, 9), 'line-dasharray': [0.25, 4], 'line-opacity': zoomed(14, 0, 15, 0.7) } },
       edge('bridge_edge', bridge, { 'line-cap': 'butt' }), top('bridge', bridge),
@@ -396,6 +408,7 @@ export function buildStyle(base, options = {}) {
       [MAP]: JSON.parse(JSON.stringify(base.sources[MAP])),
       'disha-land': { type: 'vector', tiles: [`${LAND_SCHEME}://{z}/{x}/{y}`], maxzoom: CONFIG.land.maxzoom, attribution: CONFIG.land.attribution },
       'disha-houses': { type: 'vector', tiles: [`${HOUSES_SCHEME}://{z}/{x}/{y}`], minzoom: CONFIG.houses.zoom, maxzoom: CONFIG.houses.zoom, attribution: CONFIG.houses.attribution },
+      'disha-roads': { type: 'vector', tiles: [`${VILLAGE_SCHEME}://{z}/{x}/{y}`], minzoom: CONFIG.village.zoom, maxzoom: CONFIG.village.zoom, attribution: CONFIG.village.attribution },
       // the world from the app itself, there before anything has been downloaded
       'disha-sea': { type: 'vector', tiles: [appUrl(W.sea.path)], maxzoom: W.sea.maxzoom, attribution: W.sea.attribution },
       'disha-world': { type: 'raster', tiles: [appUrl(W.satellite.path)], tileSize: 512, maxzoom: W.satellite.maxzoom, attribution: W.satellite.attribution },

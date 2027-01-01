@@ -52,6 +52,8 @@ export const CONFIG = {
     zoom: 15,
     attribution: 'Buildings: Google, Microsoft, VIDA',
   },
+  // Roads between villages that the map tiles do not have (js/village.js, made by tools/roads).
+  village: { path: 'roads/', zoom: 11, attribution: 'Village roads: PMGSY, Ministry of Rural Development, Government of India' },
   terrain: {
     tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
     encoding: 'terrarium',

@@ -41,7 +41,7 @@ test('the world files in the list are exactly the ones in world/, and match the 
   const src = swSource.match(/const range = [\s\S]*?const WORLD_FILES = [\s\S]*?;\n/)[0];
   const listed = [...vm.runInNewContext(`${src}; WORLD_FILES`)].sort();
   const real = walk(path.join(root, 'world')).filter((f) => !f.endsWith('.md')).sort();
-  const ground = ['land/index.json', ...walk(path.join(root, 'land')).filter((f) => /^land\/[0-2]\//.test(f))], letters = ['latin-m', 'latin-s', 'latin-b', 'dev-m'].map((n) => `fonts/anek/${n}.woff2`);
+  const ground = ['land/index.json', 'roads/index.json', ...walk(path.join(root, 'land')).filter((f) => /^land\/[0-2]\//.test(f))], letters = ['latin-m', 'latin-s', 'latin-b', 'dev-m'].map((n) => `fonts/anek/${n}.woff2`);
   assert.deepEqual(listed, [...real, ...ground, ...letters].sort(), 'and the ground from far away, and the letters that every map needs');
   const { CONFIG } = await import('../js/config.js');
   for (const { path: p, maxzoom } of [CONFIG.world.satellite, CONFIG.world.sea]) {
