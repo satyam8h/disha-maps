@@ -23,7 +23,7 @@ import { asSaid, askOthers, originOf } from './answers.js';
 import { keys, readyFor } from './fold.js';
 
 const HOUR = 3600 * 1000;
-const files = new Cache(60, HOUR);
+const files = new Cache(150, HOUR); // (a wide view of a big city is 40 files)
 let index = null; // { at, wait: a promise of the index or null }
 
 const OSM = { n: 'node', w: 'way', r: 'relation' };
