@@ -2673,12 +2673,19 @@ try {
     state.morePlaces = (p) => ({ 'index.json': { v: 2, grid: { base: 2, levels: 6 }, all: { base: 2, levels: 9 }, cover, leaves: { banks: key, all: key } }, [`banks/${key}.json`]: { p: [bank], m: {} }, [`all/${key}.json`]: { p: [bank], m } })[p];
     state.ownPlaces = (p) => (p === 'index.json' ? { v: 1, grid: { base: 2, levels: 6 }, cover, leaves: {} } : null);
     const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
-    const credit = () => page.evaluate(() => { const a = document.querySelector('.hero .credit'); return a && [a.textContent, a.href || '', a.target, document.querySelector('.hero img').getAttribute('src')]; });
+    // the small photo has no text on it: who took it is under the photo on the whole screen
+    const credit = async () => {
+      assert.equal(await page.locator('.hero').first().innerText(), '');
+      await page.locator('.hero .p-open').first().click(); await page.locator('.viewer .v-by').waitFor({ timeout: 3000 });
+      const said = await page.evaluate(() => { const a = document.querySelector('.v-by'); return [a.textContent, a.href || '', a.target, document.querySelector('.hero img').getAttribute('src')]; });
+      await page.locator('.viewer .v-btn[title]').click(); await page.locator('.viewer').waitFor({ state: 'detached', timeout: 3000 });
+      return said;
+    };
     const go = async (name) => { const x = fx.PLACES.find((q) => q.name.startsWith(name)); await page.evaluate((v) => window.__disha.openPlace(v), { osmType: x.type, osmId: x.id, name: x.name, lat: x.lat, lon: x.lon, key: x.key, value: x.value, ...(x.value === 'atm' ? { kind: 'atm', label: 'ATM' } : {}) }); await page.locator('#panel-scroll', { hasText: x.name }).waitFor({ timeout: 5000 }); };
     await step(`${lang}: a bank shows its hours, whose list they are from, and the closed Saturdays`, async () => {
       await page.evaluate(() => import('/js/kinds.js').then((k) => window.__disha.openCategory(k.categoryById('banks'))));
       await page.locator('#panel .item', { hasText: 'ICICI Bank' }).click();
-      await page.locator('.hero .credit').waitFor({ timeout: 5000 });
+      await page.locator('.hero img').waitFor({ timeout: 5000 });
       const row = page.locator('button.kv', { has: page.locator('.kv-sub') }).first(); await row.click();
       const said = await row.textContent();
       for (const w of [say('Closed on the 2nd and 4th Saturday of the month'), say('As listed by {name}').replace('{name}', 'ICICI Bank')]) assert.ok(said.includes(w), `${w} is not in ${said}`);
@@ -2691,14 +2698,14 @@ try {
       assert.equal(src, 'https://commons.wikimedia.org/wiki/Special:FilePath/Bank_%22A%22_%26_B.jpg?width=500');
     });
     await step(`${lang}: a place of OpenStreetMap gets a photo too; its own hours stay its own`, async () => {
-      await go('Bengaluru City Junction'); await page.locator('.hero .credit').waitFor({ timeout: 5000 });
+      await go('Bengaluru City Junction'); await page.locator('.hero img').waitFor({ timeout: 5000 });
       assert.equal((await credit())[0], 'रवि · CC BY-SA 4.0');
-      await go('Cubbon Park'); await page.locator('.hero .credit', { hasText: 'Asha Rao' }).waitFor({ timeout: 5000 }); // rather than Wikipedia's, whose author we do not know
+      await go('Cubbon Park'); await page.locator('.hero img[src*="Cubbon_Park.jpg"]').waitFor({ timeout: 5000 }); assert.equal((await credit())[0], 'Asha Rao · CC BY-SA 4.0'); // rather than Wikipedia's, whose author we do not know
       await go('Third Wave Coffee'); await settle(page, 700);
       assert.ok(!(await text(page, '#panel-scroll')).includes('ICICI')); assert.equal(await page.locator('.hero').count(), 0);
     });
     await step(`${lang}: Wikipedia's photo leads to its article; a photo that does not load leaves no gap`, async () => {
-      await go('Lalbagh'); await page.locator('.hero .credit').waitFor({ timeout: 5000 });
+      await go('Lalbagh'); await page.locator('.hero img').waitFor({ timeout: 5000 });
       assert.match((await credit())[1], /en\.wikipedia\.org\/wiki\//);
       await page.context().route(/Special:FilePath|Special%3AFilePath/, (r) => r.abort());
       const asked = page.waitForRequest(/Gone\.jpg/); await go('Truffles'); await asked; await settle(page, 700);
@@ -2706,7 +2713,7 @@ try {
     });
     await step(`${lang}: they are there even when the server of OpenStreetMap does not answer, and the card says that it did not`, async () => {
       await page.context().unroute(/Special:FilePath|Special%3AFilePath/); state.fail.overpass = 99;
-      await go('State Bank ATM'); await page.locator('.hero .credit', { hasText: 'Asha Rao' }).waitFor({ timeout: 8000 });
+      await go('State Bank ATM'); await page.locator('.hero img[src*="ATM.jpg"]').waitFor({ timeout: 8000 });
       assert.ok((await text(page, '#panel-scroll')).includes(say('As listed by {name}').replace('{name}', 'SBI')));
       assert.ok((await text(page, '#panel-scroll')).includes(say("Couldn't load more details."))); assert.match(await page.locator('#panel .view-sub').first().textContent(), new RegExp(`^${say('ATM')}`));
       await shot(page, `hours-down${hindi ? '-hi' : ''}`);
@@ -2894,7 +2901,7 @@ try {
       await go('Cubbon Park');
       await page.waitForFunction((s) => document.querySelectorAll(s).length === 6, row, { timeout: 6000 }); // Wikipedia's own first, four photos, a video
       const said = await text(page, '.photos:not(.near)');
-      assert.ok(said.includes('Asha Rao · CC BY-SA 4.0')); assert.ok(said.includes(say('Video')));
+      assert.ok(!said.includes('Asha Rao'), 'a small photo has a name on it'); assert.ok(said.includes(say('Video')));
       assert.equal(await page.locator('.photos.near').isVisible(), false);
       assert.ok(await page.evaluate(() => { const r = document.querySelector('.photos .p-row'); return r.scrollWidth > r.clientWidth + 400 && document.documentElement.scrollWidth <= innerWidth; }), 'the row does not scroll by itself');
       await shot(page, `photos-row${hindi ? '-hi' : ''}`);
@@ -2905,6 +2912,7 @@ try {
       const count = (n) => say('Photo {n} of {total}').replace('{n}', n).replace('{total}', 6);
       await page.waitForFunction((w) => document.querySelector('.v-top').textContent.includes(w), count(2));
       assert.match(await page.locator('.v-foot').textContent(), /Cubbon Park gate/);
+      assert.equal(await page.locator('.v-foot .v-by').textContent(), 'Asha Rao · CC BY-SA 4.0');
       assert.equal(await page.locator('.v-foot a').getAttribute('href'), 'https://commons.wikimedia.org/wiki/File:Cubbon_Park_gate.jpg');
       await page.evaluate(() => { const r = document.querySelector('.v-row'); r.scrollLeft = r.clientWidth * 2; });
       await page.waitForFunction((w) => document.querySelector('.v-top').textContent.includes(w), count(3));
@@ -2925,7 +2933,7 @@ try {
     });
     await step(`${lang}: without an answer the card is as it was`, async () => {
       state.wiki = () => ({ error: { code: 'broken' } });
-      await go('Lalbagh'); await page.locator('.photos .hero .credit').waitFor({ timeout: 5000 }); await settle(page, 900);
+      await go('Lalbagh'); await page.locator('.photos .hero img').waitFor({ timeout: 5000 }); await settle(page, 900);
       assert.equal(await page.locator('.photos .hero').count(), 1); assert.ok((await text(page, '#panel-scroll')).includes('well-known green space'));
     });
     assert.deepEqual(errors, []);

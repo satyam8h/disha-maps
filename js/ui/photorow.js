@@ -1,5 +1,6 @@
 // A row of photos to swipe through on a card, and the same photos on the whole screen after a tap.
-// Whoever took a photo is named on it, with the licence and the way to the original: their licences ask for that.
+// Whoever took a photo is named under it on the whole screen, one tap from the row, with the licence and the way to
+// the original: their licences ask for that. The small photos in the row carry no text, so the row stays calm.
 
 import { h, ic } from './dom.js';
 import { t } from '../i18n.js';
@@ -25,13 +26,11 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
   }
 
   function tileOf(photo) {
-    const by = byLine(photo);
     const tile = h('div', { class: 'hero' });
     tile.style.setProperty('--r', String(Math.min(1.8, Math.max(0.65, photo.ratio || 1.5))));
     const img = h('img', { src: small(photo), alt: photo.title || name(), loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onError: () => gone(photo, tile) });
     tile.append(
-      h('button', { type: 'button', class: 'p-open', 'aria-label': t('Photo: {name}', { name: photo.title || name() }), onClick: () => open(photo) }, img),
-      h(photo.page ? 'a' : 'span', { class: 'credit', ...(photo.page ? { ...outside(photo.page), 'aria-label': t('Photo: {name}', { name: by }) } : {}) }, by));
+      h('button', { type: 'button', class: 'p-open', 'aria-label': t('Photo: {name}', { name: photo.title || name() }), onClick: () => open(photo) }, img));
     if (photo.video) tile.append(h('span', { class: 'p-play' }, ic('play', { size: 28 })), h('span', { class: 'p-tag' }, t('Video')));
     return tile;
   }
@@ -84,7 +83,7 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
       count.textContent = shots.length > 1 ? t('Photo {n} of {total}', { n: i + 1, total: shots.length }) : '';
       prev.hidden = i === 0; next.hidden = i === shots.length - 1;
       const p = shots[i];
-      foot.replaceChildren(h('b', { dir: 'auto' }, p.title || name()), h('span', null, byLine(p)), ...(p.page ? [' · ', h('a', outside(p.page), t('See the original'))] : []));
+      foot.replaceChildren(h('b', { dir: 'auto' }, p.title || name()), p.page ? h('a', { class: 'v-by', ...outside(p.page), 'aria-label': `${byLine(p)}. ${t('See the original')}` }, byLine(p)) : h('span', { class: 'v-by' }, byLine(p)));
     };
     const go = (i) => ones[i]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     strip.addEventListener('scroll', () => see(Math.round(Math.abs(strip.scrollLeft) / (strip.clientWidth || 1))), { passive: true });
