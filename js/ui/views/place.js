@@ -272,7 +272,7 @@ export default function placeView(ctx, params) {
     });
     if (mine) {
       const correct = act(t('Correct it'), () => ctx.router.open('add', { id: mine.id, lat: mine.lat, lon: mine.lon }));
-      if (mine.state === 'live') return box('check', t('Everyone can see it'), t('You added this place. Thank you!'), ' ok', ...(isHelper() ? [correct] : []), back);
+      if (mine.state === 'live') return box('check', t('Everyone can see it'), t('You added this place. Thank you! It can take a few hours to reach every phone.'), ' ok', ...(isHelper() ? [correct] : []), back);
       if (mine.state === 'no') return box('info', t('Only on your phone'), t('This place was not added for everyone.'), '', back);
       return box('clock', t('Waiting for a check'), mine.state === 'here' ? t('It will be sent when there is internet. Until then only you see it.') : t('Only you see it now. After the check everyone can.'), '',
         correct, back);

@@ -1161,7 +1161,7 @@ export default {
   "It goes from your map, and from everyone’s map if it was shown there.": "यह आपके मैप से हट जाएगी, और अगर सबको दिख रही थी तो सबके मैप से भी।",
   "Removed": "हटा दिया",
   "Everyone can see it": "सबको दिख रही है",
-  "You added this place. Thank you!": "यह जगह आपने जोड़ी है। धन्यवाद!",
+  "You added this place. Thank you! It can take a few hours to reach every phone.": "यह जगह आपने जोड़ी है। धन्यवाद! हर फ़ोन तक पहुँचने में कुछ घंटे लग सकते हैं।",
   "Only on your phone": "सिर्फ़ आपके फ़ोन पर",
   "This place was not added for everyone.": "यह जगह सबके लिए नहीं जोड़ी गई।",
   "Waiting for a check": "जाँच का इंतज़ार",
