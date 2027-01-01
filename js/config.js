@@ -14,7 +14,7 @@ export const CONFIG = {
   maplibreOld: '5.24.0',
 
   // The look of the map, from js/looks.js: 'dharti' (earth), 'sawan' (the rains) or 'kaagaz' (paper).
-  look: 'dharti',
+  look: 'sawan',
   // Vector basemap. OpenFreeMap serves OpenMapTiles-schema tiles with no key or sign-up. Its "Liberty"
   // style says where they are, and its letters and icons. What is drawn is all our own: js/mapstyle.js.
   style: 'https://tiles.openfreemap.org/styles/liberty',
