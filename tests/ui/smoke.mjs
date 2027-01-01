@@ -2597,13 +2597,15 @@ try {
     const { page, errors, context } = await fresh(browser, base, { state, ...(hindi ? { locale: 'hi-IN' } : {}) });
     const lang = hindi ? 'Hindi' : 'English';
     const onMap = () => page.evaluate(() => (window.__disha.map.data['d-more']?.features || []).map((f) => [f.properties.name, f.properties.image]));
-    await step(`${lang}: they are on the map from street zoom only, and an approximate one looks different`, async () => {
-      await page.evaluate((c) => window.__stub.maps[0].jumpTo({ center: [c.lon, c.lat], zoom: 14 }), fx.CENTER);
+    await step(`${lang}: they are on the map, but not from far away, and an approximate one looks different`, async () => {
+      await page.evaluate((c) => window.__stub.maps[0].jumpTo({ center: [c.lon, c.lat], zoom: 12.5 }), fx.CENTER);
       await settle(page, 500);
       assert.deepEqual(await onMap(), []);
+      await page.evaluate((c) => window.__stub.maps[0].jumpTo({ center: [c.lon, c.lat], zoom: 14 }), fx.CENTER);
+      await page.waitForFunction(() => window.__disha.map.data['d-more']?.features.length === 2, null, { timeout: 5000 });
       await page.evaluate((c) => window.__stub.maps[0].jumpTo({ center: [c.lon, c.lat], zoom: 16.5 }), fx.CENTER);
       await page.waitForFunction(() => window.__disha.map.data['d-more']?.features.length === 2, null, { timeout: 5000 });
-      assert.deepEqual(await onMap(), [['Litera Valley School', 'about-edu-school'], ['Panchayat Bhawan', 'poi-service-landmark']]);
+      assert.deepEqual((await onMap()).sort(), [['Litera Valley School', 'about-edu-school'], ['Panchayat Bhawan', 'poi-service-landmark']]);
     });
     await step(`${lang}: "More" in Explore nearby opens the other kinds, and the list says which spot is approximate`, async () => {
       await page.evaluate(() => window.__disha.panel.setSnap('full'));
