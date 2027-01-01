@@ -1,12 +1,18 @@
 // Disha Live: which of the Indian streams are on air at this moment. A small relay (tools/onair)
-// asks YouTube, because that needs a key; Disha asks the relay only while that list is open.
+// asks YouTube, because that needs a key; Disha asks the relay only while a Live screen is open.
 //
-// An answer is used for a few minutes. After that the app says nothing about what is live until it
-// has a new one: an old "live" is worse than none.
+// The map shows only the streams that are live. While the relay can't be reached it goes by the last
+// answer, for a few hours at most, so the cameras don't all vanish because of one failed try. The
+// app never says "live now" from an answer older than a few minutes.
 
 import { CONFIG } from '../config.js';
+import { getJSON, setJSON } from '../storage.js';
+import { feedOf, looksBroken } from './data.js';
 
-export const OLD_MS = 15 * 60 * 1000; // an answer older than this is not used
+export const OLD_MS = 15 * 60 * 1000;       // an answer older than this is not called "now"
+export const LAST_MS = 3 * 3600 * 1000;     // the map goes by the last answer no longer than this
+export const INDIA = [68, 6, 98, 37.5];     // where the streams are: west, south, east, north
+const KEPT = 'live:onair';
 
 const isVideo = (v) => typeof v === 'string' && /^[\w-]{11}$/.test(v);
 
@@ -23,18 +29,34 @@ export function cleanAnswer(j) {
 }
 
 export class OnAir {
-  constructor({ url = CONFIG.live.onair.url, every = CONFIG.live.onair.refreshMs, fetchFn, now = () => Date.now() } = {}) {
+  constructor({ url = CONFIG.live.onair.url, every = CONFIG.live.onair.refreshMs, fetchFn, now = () => Date.now(), keep = { get: () => getJSON(KEPT, null), set: (v) => setJSON(KEPT, v) } } = {}) {
     this.url = url;
     this.every = every;
     this.fetch = fetchFn || ((...a) => fetch(...a));
     this.now = now;
-    this.answer = null;
+    this.keep = keep;
+    this.answer = cleanAnswer(keep.get()); // the last one this phone got, perhaps long ago
+    if (this.answer && this.answer.at > now()) this.answer = null; // the phone's clock was changed
+    this.ended = new Map(); // id -> when YouTube's own player said the stream is not live
     this.failedAt = -Infinity; // when a try last failed
     this.asking = null;
   }
 
   /** The answer, while it is recent enough to go by. */
   get current() { return this.answer && this.now() - this.answer.at < OLD_MS ? this.answer : null; }
+  /** The last answer, also when it is too old to say "live now" but still a fair guide to what to show. */
+  get last() { return this.answer && this.now() - this.answer.at < LAST_MS ? this.answer : null; }
+
+  /** The video a stream is live with, as far as Disha knows; null when it is not live or not known to be. */
+  liveVideo(id) {
+    const a = this.last;
+    const st = a?.streams.get(id);
+    return st?.s === 'live' && !(this.ended.get(id) >= a.at) ? st.v : null;
+  }
+
+  /** YouTube's player found the stream not live: it is off until the relay says otherwise. */
+  notLive(id) { this.ended.set(id, this.now()); }
+
   get due() { return this.now() - Math.max(this.answer ? this.answer.at : -Infinity, this.failedAt) >= this.every; }
 
   /**
@@ -55,11 +77,24 @@ export class OnAir {
         const behind = this.now() - got.at;
         if (behind < 0 || behind > OLD_MS) got.at = this.now();
         this.answer = got;
+        this.keep.set({ at: got.at, streams: Object.fromEntries(got.streams) });
       } catch { this.failedAt = this.now(); } finally { clearTimeout(timer); this.asking = null; }
     })();
     await this.asking;
     return this.current;
   }
+}
+
+/**
+ * Is this camera worth a tap now? A YouTube stream only while it is live; a camera that Disha can only
+ * link to, never, since nothing says whether it is on; a photo, clip or road stream unless Disha's
+ * last check found it broken. `always` lists the kinds of camera (rec.cat) to show whatever they do.
+ */
+export function showsNow(rec, air, always = CONFIG.live.alwaysShow) {
+  if (always.includes(rec.cat)) return true;
+  const f = feedOf(rec.views?.[0]);
+  if (!f) return false;
+  return f === 'yt' ? !!air.liveVideo(rec.id) : !looksBroken(rec);
 }
 
 /**

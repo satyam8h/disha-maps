@@ -9,7 +9,9 @@ import { LiveLayer } from './layer.js';
 import liveView from '../ui/views/live.js';
 import cameraView from '../ui/views/camera.js';
 import onAirView from '../ui/views/onair.js';
-import { OnAir } from './onair.js';
+import { OnAir, onVideo } from './onair.js';
+
+const LOOK_MS = 30 * 1000; // how often to see whether it is time to ask what is live
 
 export { liveView, cameraView, onAirView };
 
@@ -20,6 +22,7 @@ export function setupLive(ctx) {
   const ctl = {
     catalog,
     onAir: new OnAir(),
+    timer: 0,
     layer: null,
     pick: null, // cameras sharing one spot, listed in the Live panel
     listen(fn) {
@@ -28,6 +31,8 @@ export function setupLive(ctx) {
       return () => listeners.delete(fn);
     },
     open(rec) {
+      const v = rec.views[0]?.yt && ctl.onAir.liveVideo(rec.id);
+      if (v) rec = onVideo(rec, v); // straight to the video that is live
       ctx.router.open('camera', { rec }, { replace: ctx.router.viewName === 'camera' });
     },
     openMany(recs) {
@@ -38,7 +43,22 @@ export function setupLive(ctx) {
       else ctx.router.open('live', {}, { replace: true });
     },
   };
-  ctl.layer = new LiveLayer(ctx.map, catalog, {
+  // While a Live screen is open: ask what is live when it is time, and redraw only if that changed.
+  const liveNow = () => [...(ctl.onAir.last?.streams.keys() || [])].filter((id) => ctl.onAir.liveVideo(id)).sort().join();
+  let drawn = liveNow();
+  ctl.refresh = async () => {
+    if (document.visibilityState === 'visible') await ctl.onAir.check();
+    const now = liveNow();
+    if (now === drawn) return;
+    drawn = now;
+    ctl.layer.redraw();
+  };
+  ctl.watch = (on) => {
+    if (on === !!ctl.timer) return;
+    if (on) { ctl.timer = setInterval(ctl.refresh, LOOK_MS); ctl.refresh(); document.addEventListener('visibilitychange', ctl.refresh); }
+    else { clearInterval(ctl.timer); ctl.timer = 0; document.removeEventListener('visibilitychange', ctl.refresh); }
+  };
+  ctl.layer = new LiveLayer(ctx.map, catalog, ctl.onAir, {
     open: (rec) => ctl.open(rec),
     openMany: (recs) => ctl.openMany(recs),
     state: (s) => { for (const fn of listeners) { try { fn(s); } catch (e) { console.error(e); } } },
@@ -54,9 +74,10 @@ export const LIVE_VIEWS = new Set(['live', 'camera', 'onair']);
 export function onView(ctx, name) {
   const ctl = ctx.liveCtl;
   if (!ctl) return;
-  if (LIVE_VIEWS.has(name) && !ctx.navActive) ctl.layer.enable();
+  if (LIVE_VIEWS.has(name) && !ctx.navActive) { ctl.layer.enable(); ctl.watch(true); }
   else {
     ctl.layer.disable();
+    ctl.watch(false);
     ctl.pick = null;
   }
 }

@@ -9,6 +9,7 @@ import { getSettings, pinId } from '../../storage.js';
 import { kindLabel, checkStatus, youtubeStatus, cadenceText, lookingText, isVideo, nearest, cameraLink, DETAIL_ZOOM } from '../../live/data.js';
 import { isSaved, toggleSaved, hideCamera } from '../../live/keep.js';
 import { createPlayer } from '../../live/player.js';
+import { showsNow } from '../../live/onair.js';
 import { cameraRow } from './live.js';
 import { CONFIG } from '../../config.js';
 import { t } from '../../i18n.js';
@@ -38,6 +39,8 @@ export default function cameraView(ctx, params) {
 
   // What YouTube's player says about the stream on screen replaces what the last check said.
   function showStatus(s) {
+    // the stream ended since Disha last asked: take it off the map too
+    if ((s === 'recording' || s === 'scheduled') && live.onAir.liveVideo(rec.id)) { live.onAir.notLive(rec.id); live.refresh(); }
     const st = youtubeStatus(s);
     const line = el.querySelector('.cam-check');
     if (st && line) { line.className = `cam-check ${st.tone}`; line.replaceChildren(h('i', { class: 'cam-dot' }), st.text); }
@@ -126,9 +129,9 @@ export default function cameraView(ctx, params) {
   }
 
   function nearby() {
-    const list = nearest(live.catalog.loaded(), rec.lat, rec.lon, 6, rec.id).filter((x) => x.d < 50000);
+    const list = nearest(live.catalog.loaded().filter((r) => showsNow(r, live.onAir)), rec.lat, rec.lon, 6, rec.id).filter((x) => x.d < 50000);
     if (!list.length) return null;
-    return section(t('Nearby cameras'), h('div', { class: 'list' }, ...list.map(({ r, d }) => cameraRow(r, { distance: d, units, onClick: () => ctx.router.open('camera', { rec: r }, { replace: true }) }))));
+    return section(t('Nearby cameras'), h('div', { class: 'list' }, ...list.map(({ r, d }) => cameraRow(r, { distance: d, units, onClick: () => live.open(r) }))));
   }
 
   function render() {

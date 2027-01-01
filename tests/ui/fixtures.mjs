@@ -274,6 +274,7 @@ export function liveCameras() {
       { id: 'yt:fx-chlive', src: 'fx', name: 'Channel that is live', lat: 28.6200, lon: 77.2100, cc: 'IN', cat: 'temple', kind: 'live', by: 'Temple Trust', page: 'https://temple.example/live', views: [{ yt: { c: 'UCxxxxxxxxxxxxxxxxxxLive' } }] },
       { id: 'yt:fx-chdone', src: 'fx', name: 'Channel with recordings', lat: 28.6300, lon: 77.2200, cc: 'IN', cat: 'temple', kind: 'live', by: 'Temple Trust', views: [{ yt: { c: 'UCxxxxxxxxxxxxxxxxxxDone' } }] },
       { id: 'yt:fx-chshut', src: 'fx', name: 'Channel that will not play', lat: 28.6000, lon: 77.2200, cc: 'IN', cat: 'temple', kind: 'live', by: 'Temple Trust', views: [{ yt: { c: 'UCxxxxxxxxxxxxxxxxxxShut' } }] },
+      { id: 'fx:page', src: 'fx', name: 'Link only', lat: 28.6100, lon: 77.2000, cc: 'IN', cat: 'city', kind: 'page', page: 'https://owner.example/cam', views: [] },
     ],
   };
 }
