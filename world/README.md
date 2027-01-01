@@ -11,9 +11,11 @@ They are drawn only while something is missing (`drawInGaps()` in `js/tiles.js`)
 | `sea/` | Sea and big lakes, zoom 0 and 1, 5 vector tiles | Under the normal map, zoomed out past zoom 7 | Natural Earth 1:50m |
 | `borders.json` | India's border as the official map has it, and the world's for far away | Normal map; the world's out to zoom 5 | Natural Earth 1:10m; OpenStreetMap through DataMeet (ODbL) |
 
-| `cities.json` | 1,550 cities and towns of India and around it, with their own script and how important they are | Zoom 3 to 9 | Disha's own list; GeoNames (CC BY 4.0) |
-| `regions.json`, `states.json` | Names of states, and lines between them for far away | Names to zoom 9, lines to zoom 5 | Written for Disha; OpenStreetMap through DataMeet (ODbL) |
-| `seas.json`, `lands.json` | Names of seas, mountains, rivers' plains and deserts, along curves | Each at its own zooms | Written for Disha |
+| `places.json` | 1,550 cities and towns of India and around it, with their own script and how important they are (`p`), and the states (`from`: the zoom they come at) | Zoom 3 to 9 | Disha's own list; GeoNames (CC BY 4.0) |
+| `states.json` | Lines between states, for far away | To zoom 5 | OpenStreetMap through DataMeet (ODbL) |
+| `curves.json` | Names of seas, mountains, plains and deserts, along curves | Each at its own zooms | Written for Disha |
+
+`places.json` and `curves.json` are put together from the files in `tools/land/names/`: one file is one set of tiles less to load at every zoom.
 
 The sources of the two maps are in the public domain. NASA is credited next to Esri in the satellite view. The
 picture is not NASA's original: it is recoloured to blend with the sharp pictures on top (teal seas,

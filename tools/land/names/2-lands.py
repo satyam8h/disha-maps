@@ -88,4 +88,4 @@ def longer(c,f):
     a,b=c[0],c[min(6,len(c)-1)];d=math.dist(a,b) or 1;u=((a[0]-b[0])/d,(a[1]-b[1])/d);return [[round(a[0]+u[0]*L*k/4,4),round(a[1]+u[1]*L*k/4,4)] for k in range(4,0,-1)]
   return end(c)+c+end(c[::-1])[::-1]
 F=[{'type':'Feature','properties':{'en':e,'hi':h,'from':a,'to':b,'gap':g},'geometry':{'type':'LineString','coordinates':longer(smooth(p),.6)}} for e,h,a,b,g,p in N]
-s=json.dumps({'type':'FeatureCollection','features':F},ensure_ascii=False,separators=(',',':'));open('../../../world/lands.json','w').write(s);print(len(F),'names',len(s)//1024,'KB')
+s=json.dumps({'type':'FeatureCollection','features':F},ensure_ascii=False,separators=(',',':'));open('lands.json','w').write(s);print(len(F),'names',len(s)//1024,'KB')

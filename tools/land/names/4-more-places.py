@@ -20,7 +20,7 @@ for p,a,b in pts('place',8,(60,0,100,38)):
 cell={}
 for (n,a,b),v in O.items(): cell.setdefault((int(a*5),int(b*5)),[]).append((n,)+v)
 print(len(O),'towns in the map data')
-mine={f['properties']['en']:f for f in json.load(open('../../../world/cities.json'))['features'] if not f['properties'].get('auto')}
+mine={f['properties']['en']:f for f in json.load(open('cities.json'))['features'] if not f['properties'].get('auto')}
 out=[];used=set()
 M=[(k,f['geometry']['coordinates']) for k,f in mine.items()]
 def own(p,x,y):
@@ -61,6 +61,6 @@ for r in rows:
   used.add(n);out.append((x,y,pop,n,own(p,x,y),pr,bool(best)))
 print(len(out),'more towns;',n0,'parts of cities left out; without a match in the map data:',sum(not o[6] for o in out),[o[3] for o in out if not o[6]][:30])
 F=list(mine.values())+[{'type':'Feature','properties':{'en':n,**({'own':w} if w else {}),'p':pr,'cap':0,'auto':1,'r':i},'geometry':{'type':'Point','coordinates':[round(x,4),round(y,4)]}} for i,(x,y,pop,n,w,pr,_) in enumerate(out)]
-s=json.dumps({'type':'FeatureCollection','features':F},ensure_ascii=False,separators=(',',':'));open('../../../world/cities.json','w').write(s);print(len(F),'in all',len(s.encode())//1024,'KB')
+s=json.dumps({'type':'FeatureCollection','features':F},ensure_ascii=False,separators=(',',':'));open('cities.json','w').write(s);print(len(F),'in all',len(s.encode())//1024,'KB')
 import collections;print(collections.Counter(f['properties']['p'] for f in F))
 print([ (o[3],o[4],o[5]) for o in out if 83.5<o[0]<88 and 24.3<o[1]<27.4][:45])

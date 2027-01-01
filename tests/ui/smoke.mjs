@@ -2869,7 +2869,7 @@ try {
       await page.click('#hours-save');
       await page.locator('#panel .kv', { hasText: say('You added this. Others see it after a check.') }).waitFor({ timeout: 4000 });
       await page.locator('#panel .kv', { hasText: say('Correct the opening hours') }).waitFor({ timeout: 2000 });
-      await page.locator('#panel .kv', { hasText: say('Correct the opening hours') }).scrollIntoViewIfNeeded();
+      for (let i = 0; i < 5; i++) { try { await page.locator('#panel .kv', { hasText: say('Correct the opening hours') }).scrollIntoViewIfNeeded(); break; } catch (e) { if (i === 4) throw e; } } // (the card is drawn anew when more about the place arrives)
       await shot(page, `hours-card${hindi ? '-hi' : ''}`);
       for (let i = 0; i < 30 && !state.sent.some(([p]) => p === '/hours'); i++) await page.waitForTimeout(100);
       const { me, ...q } = state.sent.find(([p]) => p === '/hours')[1];

@@ -18,7 +18,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'h7d7cd0fd98';
+const VERSION = 'hfcb61b5a88';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
@@ -32,7 +32,7 @@ const WORLD = 'disha-world-1';
 // The planet of the globe view, from globe/. Raise the number when the files change.
 const GLOBE = 'disha-globe-1';
 const range = (n) => [...Array(n).keys()];
-const WORLD_FILES = [...['borders', 'cities', 'lands', 'regions', 'seas', 'states'].map((n) => `world/${n}.json`), 'land/index.json', ...['latin-m', 'latin-s', 'latin-b', 'dev-m'].map((n) => `fonts/anek/${n}.woff2`),
+const WORLD_FILES = [...['borders', 'curves', 'places', 'states'].map((n) => `world/${n}.json`), 'land/index.json', ...['latin-m', 'latin-s', 'latin-b', 'dev-m'].map((n) => `fonts/anek/${n}.woff2`),
   ...[['world/sat', 2, 'webp'], ['world/sea', 1, 'pbf'], ['land', 2, 'pbf']].flatMap(([dir, maxzoom, ext]) => range(maxzoom + 1).flatMap((z) => range(2 ** z)
   .flatMap((x) => range(2 ** z).map((y) => `${dir}/${z}/${x}/${y}.${ext}`))))];
 

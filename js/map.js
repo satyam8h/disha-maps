@@ -21,7 +21,7 @@ import { t, placeName } from './i18n.js';
 import { areaView } from './areas.js';
 import { bare } from './moreplaces.js';
 import { shortName } from './standout.js';
-import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed, lookAgain } from './tiles.js';
+import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed, lookAgain, prepareOnce } from './tiles.js';
 import { comparable } from './livetimes.js';
 import { TrafficFeed, TrafficClock, TRAFFIC_SCHEME } from './traffic.js';
 import { loadPerf, savePerf, pixelRatioFor, isSlow, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
@@ -34,7 +34,7 @@ const DAWN_WAIT_MS = 2500; // the dark before it lasts no longer than this, what
 const FLIGHT_MS = 1400; // a far flight takes at least this long: time to load where it is going
 const FROZEN_MS = 1500; // the longest the old look stays while the new one is prepared
 const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus', 'd-more'];
-const LABEL_LAYERS = ['label_city', 'label_city_far', 'label_town', 'label_village', 'label_suburb', 'label_other', 'label_state', 'label_country', 'airport', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `label_city_own_${n}`), ...[0, 1, 2, 3].map((n) => `label_state_own_${n}`)];
+const LABEL_LAYERS = ['label_city', 'label_city_far', 'label_town', 'label_village', 'label_suburb', 'label_other', 'label_state', 'label_country', 'airport', ...[2, 3, 5, 6, 8].map((n) => `label_city_own_${n}`), ...[0, 1].map((n) => `label_state_own_${n}`)];
 const LABEL_KIND = { town: 'town', village: 'village', suburb: 'suburb', other: 'village', state: 'state', country: 'country', city: 'city' };
 const kindOfLabel = (id) => LABEL_KIND[/^label_([a-z]+)/.exec(id)?.[1]] || (id === 'airport' ? 'airport' : 'locality');
 // Which of those names an area can have on the map. (A district goes by the name of its town.)
@@ -274,11 +274,11 @@ export class MapView extends Emitter {
     window.addEventListener('disha-fps', () => { this.perf = loadPerf(); this.overlay.set(this.perf.fps); });
   }
 
-  // From the first slow step on, what is only there for beauty is left out: the soft edges of borders and the shade
-  // of houses. The 3D buildings too, unless the person turned them on themselves after that.
+  // From the first slow step on, what is only there for beauty is left out: the shade of
+  // houses. The 3D buildings too, unless the person turned them on themselves after that.
   _applyPerfLayers() {
     if (this.perf.level < 1) return;
-    for (const id of this._existing(['disha-border-glow', 'boundary_2_glow', 'houses-shade', 'building-shade', ...(this.buildingsForced ? [] : ['building-3d'])])) this.map.setLayoutProperty(id, 'visibility', 'none');
+    for (const id of this._existing(['houses-shade', 'building-shade', ...(this.buildingsForced ? [] : ['building-3d'])])) this.map.setLayoutProperty(id, 'visibility', 'none');
   }
 
   _onError(e) {
@@ -351,6 +351,7 @@ export class MapView extends Emitter {
       keepCoarse(this.map, base, [0]);
       drawInGaps(this.map, base, over);
     }
+    for (const id of ['disha-land', 'disha-sea', 'disha-houses', 'disha-borders', 'disha-states']) prepareOnce(this.map, id);
     keepCoarse(this.map, 'disha-land', CONFIG.land.coarse);
     this._applyPerfLayers();
     this.standing = null;
@@ -384,13 +385,13 @@ export class MapView extends Emitter {
     if (own) this.map.addImage(id, own.data, own.options);
   }
 
-  /** Buildings rise when the map is tilted. */
+  /** Buildings stand up when the map is tilted. Until then they are not even prepared: that would take time at every zoom. */
   _standUp() {
     const tilted = this.map.getPitch() >= TILTED;
     if (tilted === this.standing || !this.styleReady || this.plain || !this.map.getLayer('building-3d')) return;
     this.standing = tilted;
-    this.map.setPaintProperty('building-3d', 'fill-extrusion-opacity-transition', { duration: 250, delay: 0 }, { validate: false });
-    this.map.setPaintProperty('building-3d', 'fill-extrusion-opacity', tilted ? 0.92 : 0, { validate: false });
+    const shown = this.look.layers.find((l) => l.id === 'building-3d')?.layout.visibility === 'visible' && (this.perf.level < 1 || this.buildingsForced);
+    this.map.setLayoutProperty('building-3d', 'visibility', shown && tilted ? 'visible' : 'none');
   }
 
   _before() {
