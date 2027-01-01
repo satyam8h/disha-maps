@@ -206,6 +206,7 @@ export async function initApp() {
   ctx.router.register('live', (c, p) => liveMod.liveView(c, p));
   ctx.router.register('camera', (c, p) => liveMod.cameraView(c, p));
   ctx.router.register('onair', (c, p) => liveMod.onAirView(c, p));
+  ctx.router.register('addcam', (c, p) => liveMod.addCamView(c, p));
   ctx.openLive = async () => {
     if (ctx.navActive) { toast(t('Camera views are off while you navigate.')); return; }
     try { await ensureLive(); } catch (e) { console.warn(e); toast(t('Couldn’t open live cameras. Check your connection.')); return; }

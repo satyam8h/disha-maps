@@ -624,6 +624,19 @@ textarea.field { height: auto; min-height: 64px; padding: 10px 12px; font: inher
 .air-row .air-place { color: var(--text-3); }
 .icon-btn.busy .ico { animation: spin 0.9s linear infinite; }
 .live-foot { margin-top: 6px; }
+.addcam { padding-bottom: 20px; }
+.addcam > .check, .addcam > .hint, .addcam > .btn { margin: 12px 16px 0; }
+.addcam > .btn { width: calc(100% - 32px); justify-content: center; }
+.addcam > .check { align-items: flex-start; }
+.addcam > .check input { flex: none; margin-top: 2px; }
+.addcam .sec .hint { margin-top: 6px; }
+.addcam .hint { font-size: 13px; color: var(--text-2); line-height: 1.4; }
+.addcam-spot { width: 100%; justify-content: center; }
+.addcam-spot.on .ico { color: var(--accent); }
+.addcam-steps { padding-left: 20px; display: grid; gap: 10px; }
+.addcam-done { padding: 12px 16px 4px; text-align: center; display: grid; gap: 12px; justify-items: center; }
+.addcam-done > .ico { color: var(--accent); }
+.addcam-code { font-size: 24px; font-weight: 750; letter-spacing: 1px; padding: 12px 20px; border-radius: 12px; background: var(--surface-2); user-select: all; }
 .live-foot .notice .ico { color: var(--text-3); }
 .cam-badge.vid { background: #fbe3ec; color: #c2255c; }
 .cam-badge.pic { background: #e3ecfd; color: #2f6fed; }

@@ -128,6 +128,8 @@ export const CONFIG = {
     // Which Indian streams are on air now. Asking YouTube needs a key, so a small relay does it: see
     // tools/onair/worker.js. Asked only while a Live screen is open, at most every 3 minutes.
     onair: { url: 'https://disha-onair.sellerscalpel.workers.dev/onair', refreshMs: 3 * 60 * 1000 },
+    // "Add your camera" (js/live/addcam.js): the server that collects them, tools/cameras/worker.js.
+    add: 'https://disha-cameras.sellerscalpel.workers.dev/add',
     // The map shows a stream only while it is live. Kinds of camera listed here stay on the map even
     // when they are off air: ['temple'] keeps the temples.
     alwaysShow: [],

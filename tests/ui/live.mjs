@@ -578,6 +578,50 @@ try {
     await step('no console errors', async () => assert.deepEqual(errors, []));
     await context.close();
   }
+  // ============================================================================================
+  console.log('\nLive · add your camera');
+  for (const lang of ['en', 'hi']) {
+    const { page, errors, state, context } = await fresh(browser, base, { init: `localStorage.setItem('disha:settings', JSON.stringify({ uiLang: '${lang}' }))` });
+    const w = (s) => (lang === 'hi' ? HI[s] : s);
+    const toastSays = (s) => page.locator('#toasts', { hasText: w(s) }).waitFor({ timeout: 4000 });
+    await step(`${lang}: the form says what is missing, and keeps what is filled in while a spot is picked`, async () => {
+      await openLive(page);
+      await page.locator('#panel .addcam-entry').click();
+      await page.locator('#panel .addcam-send').click();
+      await toastSays('That is not a YouTube link. Copy the link of your channel or of the live stream.');
+      await page.locator('#panel .addcam input.field').nth(0).fill('https://youtube.com/@myroad');
+      await page.locator('#panel .addcam input.field').nth(1).fill('Station Road, Gaya');
+      await page.locator('#panel .addcam .segmented button').nth(1).click();
+      await shot(page, `add-01-form-${lang}`);
+      await page.locator('#panel .addcam-spot').click();
+      await page.locator('.map-banner').waitFor();
+      await settle(page, 600);
+      await page.touchscreen.tap(150, 250);
+      await page.locator('#panel .addcam-spot.on').waitFor({ timeout: 5000 });
+      assert.equal(await page.locator('#panel .addcam input.field').nth(1).inputValue(), 'Station Road, Gaya');
+      await page.locator('#panel .addcam-send').click();
+      await toastSays('Only the owner can add a camera.');
+      assert.equal(state.added, undefined, 'nothing was sent');
+    });
+    await step(`${lang}: without a connection it is kept; then it is sent, and the code is shown`, async () => {
+      await page.locator('#panel .addcam .check input').check();
+      await shot(page, `add-02-full-${lang}`);
+      state.fail.cameras = 1;
+      await page.locator('#panel .addcam-send').click();
+      await toastSays('Couldn’t send it. Check your connection and try again.');
+      state.fail.cameras = 0;
+      await page.locator('#panel .addcam-send').click();
+      await page.locator('#panel .addcam-code', { hasText: 'DISHA-1A2B3C' }).waitFor({ timeout: 5000 });
+      const { lat, lon, ...sent } = state.added[0];
+      assert.deepEqual(sent, { v: 1, yt: 'h:@myroad', name: 'Station Road, Gaya', shows: 'market', owner: true });
+      assert.ok(Number.isFinite(lat) && Number.isFinite(lon));
+      await shot(page, `add-03-code-${lang}`);
+      await page.goBack();
+      await page.locator('#panel .live-view').waitFor();
+    });
+    await step('no console errors', async () => assert.deepEqual(errors.filter((e) => !/503/.test(e)), []));
+    await context.close();
+  }
 } finally {
   await browser.close();
   server.close();

@@ -17,7 +17,7 @@
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'haa859720f0';
+const VERSION = 'hb67d454146';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
@@ -45,8 +45,8 @@ const APP_FILES = [
   'js/ui/voice.js', 'js/ui/search-ui.js', 'js/ui/nav.js', 'js/ui/weather.js', 'js/ui/morelayer.js',
   'js/ui/views/explore.js', 'js/ui/views/results.js', 'js/ui/views/place.js', 'js/ui/views/directions.js', 'js/ui/views/tip.js', 'js/ui/views/mark.js',
   'js/ui/views/saved.js', 'js/ui/views/offline.js', 'js/ui/views/settings.js', 'js/ui/views/layers.js',
-  'js/live/data.js', 'js/live/keep.js', 'js/live/catalog.js', 'js/live/layer.js', 'js/live/player.js', 'js/live/youtube.js', 'js/live/onair.js', 'js/live/index.js',
-  'js/ui/views/live.js', 'js/ui/views/camera.js', 'js/ui/views/onair.js',
+  'js/live/data.js', 'js/live/keep.js', 'js/live/catalog.js', 'js/live/layer.js', 'js/live/player.js', 'js/live/youtube.js', 'js/live/onair.js', 'js/live/addcam.js', 'js/live/index.js',
+  'js/ui/views/live.js', 'js/ui/views/camera.js', 'js/ui/views/onair.js', 'js/ui/views/addcam.js',
 ];
 
 // The old version for phones that cannot run this one (see index.html) is saved when it is asked for.

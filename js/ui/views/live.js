@@ -86,6 +86,8 @@ export default function liveView(ctx) {
     return h('div', { class: 'live-foot' },
       h('div', { class: 'notice' }, ic('live', { size: 18 }), h('span', null, t('Streams show here only while they are live. The rest come back by themselves when they start.'))),
       h('div', { class: 'notice' }, ic('info', { size: 18 }), h('span', null, t('A camera shows one moment and can be late or wrong. Never use it to decide that a road is safe or open.'))),
+      h('button', { type: 'button', class: 'setting addcam-entry', onClick: () => ctx.router.open('addcam', {}) },
+        ic('plus', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('Add your camera')), h('div', { class: 's-sub' }, t('Show your road, market or view to everyone'))), ic('chev-right', { size: 20 })),
       switchRow({ icon: 'download', title: t('Use less data'), sub: t('Pictures refresh only when you ask, and video waits for a tap.'), checked: !!s.liveLowData, onChange: (v) => setSetting('liveLowData', v) }),
       hidden ? h('button', { type: 'button', class: 'setting', onClick: () => { unhideAll(); live.layer.redraw(); render(); } },
         ic('eye', { size: 22 }), h('span', { class: 's-main' }, h('div', { class: 's-title' }, tn(hidden, 'Show {n} hidden camera again', 'Show {n} hidden cameras again')))) : null,

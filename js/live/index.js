@@ -9,11 +9,12 @@ import { LiveLayer } from './layer.js';
 import liveView from '../ui/views/live.js';
 import cameraView from '../ui/views/camera.js';
 import onAirView from '../ui/views/onair.js';
+import addCamView from '../ui/views/addcam.js';
 import { OnAir, onVideo } from './onair.js';
 
 const LOOK_MS = 30 * 1000; // how often to see whether it is time to ask what is live
 
-export { liveView, cameraView, onAirView };
+export { liveView, cameraView, onAirView, addCamView };
 
 export function setupLive(ctx) {
   if (ctx.liveCtl) return ctx.liveCtl;
