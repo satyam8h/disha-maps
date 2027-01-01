@@ -173,7 +173,7 @@ function world({ version = V1, answer = () => undefined, ...rest } = {}) {
     } finally { w.now--; }
   };
   w.open = () => new OfflineMaps({ caches: w.caches, fetch: w.fetch, wait: async (ms, signal) => { w.waits.push(ms); if (signal?.aborted) throw signal.reason; }, locks: null, line: () => w.line, points: async () => ['https://alerts.test/index.json', 'https://alerts.test/7_2.json'], dense: true });
-  w.tiles = () => w.asked.filter((u) => /\.pbf$/.test(u) && !/fonts/.test(u));
+  w.tiles = () => w.asked.filter((u) => /planet.*\.pbf$/.test(u));
   return w;
 }
 const TOWN = { kind: 'city', key: 'city:Town', name: 'Town', box: [75.70, 26.88, 75.79, 26.95], mb: 3 };
@@ -183,6 +183,7 @@ const quiet = async (fn) => { const { warn } = console; console.warn = () => {};
 
 test('a map is saved whole: tiles by their place, the style, icons and letters; at most 4 requests at a time', async () => {
   const w = world(), maps = w.open(), told = [];
+  Object.assign(maps.env, { letters: ['https://disha.test/fonts/anek/latin-m.woff2'], land: async (tiles) => { assert.equal(tiles.length, count); return ['https://disha.test/land/3/5/3.pbf']; } });
   maps.on('saved', (m) => told.push(m.name));
   const id = await maps.save(TOWN);
   assert.equal(maps.find(id).count, count);
@@ -195,7 +196,7 @@ test('a map is saved whole: tiles by their place, the style, icons and letters; 
   assert.ok(w.most <= 4 && w.most > 1, `${w.most} at once`);
   assert.equal(w.tiles().length, count);
   const store = w.caches.stores[m.store];
-  assert.equal(store.size, count);
+  assert.equal(store.size, count + 1);
   const [z, x, y] = boxTiles(TOWN.box).at(-1);
   const tile = store.get(`${PLANET}/${z}/${x}/${y}.pbf`);
   assert.equal(tile.headers.get('x-disha-map'), V1);
@@ -204,7 +205,8 @@ test('a map is saved whole: tiles by their place, the style, icons and letters; 
   const look = [...w.caches.stores['area-look'].keys()];
   assert.ok(look.includes(STYLE) && look.includes(PLANET));
   assert.ok(look.includes('https://tiles.openfreemap.org/sprites/ofm_f384/ofm@2x.png'));
-  assert.ok(look.includes('https://tiles.openfreemap.org/fonts/Noto%20Sans%20Bold/0-255.pbf'), look.join(' '));
+  assert.ok(look.includes('https://disha.test/fonts/anek/latin-m.woff2'), look.join(' '));
+  assert.ok(store.has('https://disha.test/land/3/5/3.pbf'), 'the ground under it');
   assert.ok(m.store.startsWith('area-') && !m.store.startsWith('disha-'), 'an app update must not take it for one of its own old stores');
   // and it is in the list that outlives this page
   assert.deepEqual(getJSON('offline').map((q) => [q.id, q.name, q.store]), [[id, 'Town', m.store]]);

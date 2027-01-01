@@ -10,35 +10,38 @@
 //   new version of the map data: see mapTile().
 // - Maps that someone saved for use without internet (js/offline.js) are in stores of their own, named
 //   "area-…". They are read here for what is nowhere else, never written, and never tidied away.
-// - The small picture of the world in world/ is saved for good, and app updates keep it.
+// - The small picture of the world in world/, the map's letters in fonts/ and the coarsest ground in land/ are saved
+//   for good, and app updates keep them. Closer ground is kept like the map tiles.
 // - The pictures of the globe view in globe/ are saved when the globe is first switched on.
 // - A map tile the map no longer wants (it moved on) stops downloading: see mapTile().
 // - Satellite pictures are left to the browser. Esri allows only its normal, temporary caching.
 // - Search, routing, place details and everything else always go to the network. Nothing like
 //   that is ever stored.
 
-const VERSION = 'hbab53be8c1';
+const VERSION = 'head4d1d353';
 const SHELL = `disha-shell-${VERSION}`;
 // Everything below has a name of its own instead of VERSION, so an app update keeps it.
 const MAPFILES = 'disha-map-6.23.1'; // the map library: change it together with MAPLIBRE
 const TILES = 'disha-tiles-1'; // the normal map
 const LOOK = 'disha-look-1'; // its style, description, letters and icons
 const EXTRA = 'disha-extra-1'; // heights and railway lines
-const MOST = { [TILES]: 700, [LOOK]: 300, [EXTRA]: 300 }; // files; the ones not used for longest go first
-// The world picture, sea shape and borders from world/. Raise the number when the files change.
+const LAND = 'disha-land-1'; // the ground close by, from land/. Raise the number when the tiles change
+const MOST = { [TILES]: 700, [LOOK]: 300, [EXTRA]: 300, [LAND]: 500 }; // files; the ones not used for longest go first
+// The world picture, sea shape, borders and names from world/, the letters, and the ground from far away. Raise the number when the files change.
 const WORLD = 'disha-world-1';
 // The planet of the globe view, from globe/. Raise the number when the files change.
 const GLOBE = 'disha-globe-1';
 const range = (n) => [...Array(n).keys()];
-const WORLD_FILES = ['world/borders.json', ...[['sat', 2, 'webp'], ['sea', 1, 'pbf']].flatMap(([dir, maxzoom, ext]) => range(maxzoom + 1).flatMap((z) => range(2 ** z)
-  .flatMap((x) => range(2 ** z).map((y) => `world/${dir}/${z}/${x}/${y}.${ext}`))))];
+const WORLD_FILES = [...['borders', 'cities', 'lands', 'regions', 'seas', 'states'].map((n) => `world/${n}.json`), 'land/index.json', ...['latin-m', 'latin-s', 'latin-b', 'dev-m'].map((n) => `fonts/anek/${n}.woff2`),
+  ...[['world/sat', 2, 'webp'], ['world/sea', 1, 'pbf'], ['land', 2, 'pbf']].flatMap(([dir, maxzoom, ext]) => range(maxzoom + 1).flatMap((z) => range(2 ** z)
+  .flatMap((x) => range(2 ** z).map((y) => `${dir}/${z}/${x}/${y}.${ext}`))))];
 
 // Keep in step with the real files: tests/pwa.test.js fails if this list goes stale.
 const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'js/main.js', 'js/app.js', 'js/pwa.js', 'js/updates.js', 'js/config.js', 'js/net.js', 'js/geo.js', 'js/format.js', 'js/olc.js', 'js/digipin.js',
-  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/planet.js', 'js/tiles.js', 'js/traffic.js', 'js/livetimes.js', 'js/roadalerts.js', 'js/offline.js', 'js/phoneplaces.js', 'js/tilenames.js', 'js/onphone.js', 'js/phoneroutes.js', 'js/roadworker.js', 'js/roadnet.js', 'js/roadrules.js', 'js/roadfind.js', 'js/roadsteps.js', 'js/mainroads.js', 'js/mainfile.js', 'js/savedtrip.js', 'js/connection.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
+  'js/openinghours.js', 'js/kinds.js', 'js/mapstyle.js', 'js/looks.js', 'js/letters.js', 'js/land.js', 'js/houses.js', 'js/planet.js', 'js/tiles.js', 'js/traffic.js', 'js/livetimes.js', 'js/roadalerts.js', 'js/offline.js', 'js/phoneplaces.js', 'js/tilenames.js', 'js/onphone.js', 'js/phoneroutes.js', 'js/roadworker.js', 'js/roadnet.js', 'js/roadrules.js', 'js/roadfind.js', 'js/roadsteps.js', 'js/mainroads.js', 'js/mainfile.js', 'js/savedtrip.js', 'js/connection.js', 'js/map.js', 'js/geoloc.js', 'js/storage.js',
   'js/search.js', 'js/areas.js', 'js/nearby.js', 'js/ownplaces.js', 'js/moreplaces.js', 'js/standout.js', 'js/added.js', 'js/placerules.js', 'js/twins.js', 'js/farnames.js', 'js/answers.js', 'js/fold.js', 'js/scripts.js', 'js/squares.js', 'js/places.js', 'js/photos.js', 'js/parking.js', 'js/weather.js', 'js/startview.js',
   'js/perf.js', 'js/voicesearch.js', 'js/trip.js', 'js/i18n.js', 'js/i18n-hi.js', 'js/instructions.js', 'js/routing.js', 'js/routelock.js', 'js/roadchoice.js', 'js/roadtip.js', 'js/plainmap.js', 'js/navigation.js',
   'js/ui/dom.js', 'js/ui/icons.js', 'js/ui/sheet.js', 'js/ui/router.js', 'js/ui/parts.js', 'js/ui/sunbar.js', 'js/ui/dialogs.js',
@@ -92,7 +95,7 @@ async function library(address) {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = new Set([SHELL, MAPFILES, TILES, LOOK, EXTRA, WORLD, GLOBE]);
+    const keep = new Set([SHELL, MAPFILES, TILES, LOOK, EXTRA, LAND, WORLD, GLOBE]);
     for (const name of await caches.keys()) if (name.startsWith('disha-') && !keep.has(name)) await caches.delete(name);
     await self.clients.claim();
   })());
@@ -105,6 +108,7 @@ self.addEventListener('activate', (event) => {
 const MAP_VERSION = 'x-disha-map';
 function homeOf(address) {
   const url = new URL(address);
+  if (url.origin === self.location.origin) return { store: LAND, key: url.href };
   if (url.hostname !== 'tiles.openfreemap.org') return { store: EXTRA, key: url.href };
   const [, version, place] = url.pathname.match(/^\/planet\/([^/]+)\/(\d+\/\d+\/\d+\.pbf)$/) || [];
   return place ? { store: TILES, key: `${url.origin}/planet/${place}`, version } : { store: LOOK, key: url.href };
@@ -146,7 +150,7 @@ async function save({ store, key, version }, body, from) {
 async function tidy(share = 1) {
   const recent = new Set(used);
   used.clear();
-  for (const store of [TILES, LOOK, EXTRA]) {
+  for (const store of [TILES, LOOK, EXTRA, LAND]) {
     const cache = await caches.open(store);
     const keys = await cache.keys();
     const most = MOST[store] * share;
@@ -180,6 +184,9 @@ async function appFile(request) {
   if (hit) return hit;
   return fetch(request);
 }
+
+// The ground: the coarse squares are saved for good, the others like map tiles.
+async function landFile(event) { return (await (await caches.open(WORLD)).match(event.request)) || savedOnce(event); }
 
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
@@ -305,7 +312,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin) {
     if (url.pathname.endsWith('/sw.js')) return;
-    event.respondWith(url.pathname.includes('/world/') ? cacheFirst(request, WORLD) : url.pathname.includes('/globe/') ? cacheFirst(request, GLOBE) : appFile(request));
+    event.respondWith(/\/(world|fonts)\//.test(url.pathname) ? cacheFirst(request, WORLD) : url.pathname.includes('/land/') ? landFile(event) : url.pathname.includes('/globe/') ? cacheFirst(request, GLOBE) : appFile(request));
   } else if (LIB_HOSTS.has(url.hostname)) {
     event.respondWith(cacheFirst(request, MAPFILES));
   } else if (TILE_HOSTS.has(url.hostname)) {

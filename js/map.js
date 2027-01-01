@@ -8,8 +8,11 @@
 
 import { CONFIG } from './config.js';
 import { getJSON } from './net.js';
-import { buildStyle, changeLayers, restHidden, labelAnchor, QUIET_LABELS, FALLBACK_STYLE } from './mapstyle.js';
-import { GROUP_COLORS, KINDS, OMT_CLASS_TO_KIND, kindInfo, labelFor, poiImages } from './kinds.js';
+import { buildStyle, changeLayers, restHidden, labelAnchor, lettersFrom, paletteFor, badgeColor, landAt, QUIET_LABELS, FALLBACK_STYLE } from './mapstyle.js';
+import { ink, poiInk, picture } from './looks.js';
+import { Land, LAND_SCHEME, NO_LAND } from './land.js';
+import { Houses, HOUSES_SCHEME } from './houses.js';
+import { KINDS, OMT_CLASS_TO_KIND, kindInfo, labelFor, poiImages } from './kinds.js';
 import { makeBadge, makeRouteArrow, icon } from './ui/icons.js';
 import { circlePolygon, bboxOf, padBBox, haversine, metersPerPixel, niceLength, snapToRoute, pointAlong, sliceLine, fitCamera, decodePolyline, clamp } from './geo.js';
 import { Emitter, h, ic, haptic, frameThrottle } from './ui/dom.js';
@@ -18,7 +21,7 @@ import { t, placeName } from './i18n.js';
 import { areaView } from './areas.js';
 import { bare } from './moreplaces.js';
 import { shortName } from './standout.js';
-import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed } from './tiles.js';
+import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed, lookAgain } from './tiles.js';
 import { comparable } from './livetimes.js';
 import { TrafficFeed, TrafficClock, TRAFFIC_SCHEME } from './traffic.js';
 import { loadPerf, savePerf, pixelRatioFor, isSlow, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
@@ -31,10 +34,13 @@ const DAWN_WAIT_MS = 2500; // the dark before it lasts no longer than this, what
 const FLIGHT_MS = 1400; // a far flight takes at least this long: time to load where it is going
 const FROZEN_MS = 1500; // the longest the old look stays while the new one is prepared
 const POI_LAYERS = ['disha-poi-major', 'disha-poi', 'disha-poi-bus', 'd-more'];
-const LABEL_LAYERS = ['label_city_capital', 'label_city', 'label_town', 'label_village', 'label_other', 'label_state', 'label_country_1', 'label_country_2', 'label_country_3', 'airport'];
-const LABEL_KIND = { label_city_capital: 'city', label_city: 'city', label_town: 'town', label_village: 'village', label_other: 'suburb', label_state: 'state', label_country_1: 'country', label_country_2: 'country', label_country_3: 'country', airport: 'airport' };
+const LABEL_LAYERS = ['label_city', 'label_city_far', 'label_town', 'label_village', 'label_suburb', 'label_other', 'label_state', 'label_country', 'airport', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `label_city_own_${n}`), ...[0, 1, 2, 3].map((n) => `label_state_own_${n}`)];
+const LABEL_KIND = { town: 'town', village: 'village', suburb: 'suburb', other: 'village', state: 'state', country: 'country', city: 'city' };
+const kindOfLabel = (id) => LABEL_KIND[/^label_([a-z]+)/.exec(id)?.[1]] || (id === 'airport' ? 'airport' : 'locality');
 // Which of those names an area can have on the map. (A district goes by the name of its town.)
-const AREA_LABELS = { country: /^label_country/, state: /^label_state$/, district: /^label_(city|town)/, city: /^label_(city|town)/, town: /^label_(city|town|village)/ };
+const AREA_LABELS = { country: /^label_country/, state: /^label_state/, district: /^label_(city|town)/, city: /^label_(city|town)/, town: /^label_(city|town|village)/ };
+const TILTED = 12; // from this tilt on (in degrees) buildings stand up; from straight above they are flat, like the rest of the map
+const POI_GROUPS = [...new Set(poiImages().map((i) => i.group))].filter((g) => g !== 'generic');
 const ISO_COLORS = ['#12b886', '#fab005', '#fd7e14', '#e03131', '#9c36b5'];
 
 function routePalette(theme, satellite) {
@@ -50,11 +56,14 @@ function areaColors(theme, satellite) {
   return { line: '#d93025', casing: 'rgba(255,255,255,0.75)', fill: '#d93025', wash: 0.05, name: '#b3261e', halo: '#ffffff' };
 }
 
-/** What a name on the map says, as setLang() in mapstyle.js has it written there. */
+/** The names of something on the map. Our own files (world/cities.json...) call them en and own, the tiles otherwise. */
+const namesOf = (p) => (p?.en ? { name: p.own || p.en, name_en: p.en, 'name:latin': p.en, ...(p.own ? { 'name:nonlatin': p.own } : {}) } : p || {});
+
+/** What a name on the map says, as mapstyle.js has it written there. */
 function writtenName(p, lang) {
   if (lang === 'local') return p.name || p['name:latin'] || '';
-  if (lang === 'en') return p.name_en || p['name:latin'] || p.name || '';
-  return [p['name:latin'] || p.name_en || p.name, p['name:nonlatin']].filter(Boolean).join('\n');
+  const english = p.name_en || p['name:latin'] || p.name || '';
+  return lang === 'en' ? english : [english, p['name:nonlatin']].filter((n, i) => n && (!i || n !== english)).join('\n');
 }
 
 /** Is there nothing to draw in this overlay? */
@@ -152,6 +161,8 @@ export class MapView extends Emitter {
       attributionControl: false,
       fadeDuration: 120,
       localIdeographFontFamily: "'Noto Sans','Noto Sans Devanagari',sans-serif",
+      // letters that our own fonts do not have
+      transformRequest: (url, type) => (type === 'Glyphs' ? { url: lettersFrom(url) } : undefined),
       // Edge smoothing (antialias) is off, which is MapLibre's default: on a phone screen it costs
       // frames for almost no visible gain. The pixel ratio is capped for the same reason.
       canvasContextAttributes: { antialias: false },
@@ -174,6 +185,8 @@ export class MapView extends Emitter {
       try {
         if (webgl === 1) { this.ml = await window.__mlOld(); this.version = this.ml.getVersion(); }
         this.ml.addProtocol?.(TRAFFIC_SCHEME, this.traffic.load);
+        this.ml.addProtocol?.(LAND_SCHEME, new Land(landAt()).load);
+        this.ml.addProtocol?.(HOUSES_SCHEME, new Houses(CONFIG.houses.url).load);
         map = new this.ml.Map(options);
       } catch (e) { console.warn(e); map = await this._plain(options); }
     }
@@ -195,6 +208,7 @@ export class MapView extends Emitter {
     map.on('moveend', () => { this._alignAreaName(); this.emit('moveend', this.view()); });
     const rotate = frameThrottle(() => { this._refreshPuck(); this._updateScale(); if (this.user) this._showAccuracy(); this.emit('rotate', { bearing: map.getBearing(), pitch: map.getPitch() }); });
     map.on('move', rotate);
+    map.on('pitch', () => this._standUp());
     map.on('error', (e) => this._onError(e));
     map.on('sourcedata', (e) => this._onTile(e));
     // A quiet moment: load some of the coarser map around here, unless the phone is told to save data.
@@ -260,10 +274,11 @@ export class MapView extends Emitter {
     window.addEventListener('disha-fps', () => { this.perf = loadPerf(); this.overlay.set(this.perf.fps); });
   }
 
-  // From the first slow step on, the 3D buildings are hidden unless the person turned them on
-  // themselves after that.
+  // From the first slow step on, what is only there for beauty is left out: the soft edges of borders and the shade
+  // of houses. The 3D buildings too, unless the person turned them on themselves after that.
   _applyPerfLayers() {
-    if (this.perf.level >= 1 && !this.buildingsForced && this.map.getLayer('building-3d')) this.map.setLayoutProperty('building-3d', 'visibility', 'none');
+    if (this.perf.level < 1) return;
+    for (const id of this._existing(['disha-border-glow', 'boundary_2_glow', 'houses-shade', 'building-shade', ...(this.buildingsForced ? [] : ['building-3d'])])) this.map.setLayoutProperty(id, 'visibility', 'none');
   }
 
   _onError(e) {
@@ -278,6 +293,9 @@ export class MapView extends Emitter {
         if (!this.traffic.paused) { this.failing.add(key); this._retrySoon(); }
         return;
       }
+      if (e.sourceId === 'disha-land' && status === NO_LAND) { lookAgain(this.map, 'disha-land'); return; }
+      // Houses are an extra too.
+      if (e.sourceId === 'disha-houses') { if (!known && status !== 404) { this.failing.add(key); this._retrySoon(); } return; }
       // A close satellite photo that does not exist. The refusal looks just like a lost connection to a
       // web page, so ask once more, and then leave it: a coarser photo is in its place.
       if (e.sourceId === 'disha-imagery' && e.tile.tileID.canonical.z > CONFIG.imagery.everywhere) {
@@ -333,7 +351,10 @@ export class MapView extends Emitter {
       keepCoarse(this.map, base, [0]);
       drawInGaps(this.map, base, over);
     }
+    keepCoarse(this.map, 'disha-land', CONFIG.land.coarse);
     this._applyPerfLayers();
+    this.standing = null;
+    this._standUp();
     this._ensureImages();
     this._addOverlays();
     this._applyPlanet();
@@ -351,12 +372,25 @@ export class MapView extends Emitter {
     if (!map.hasImage('disha-route-arrow')) map.addImage('disha-route-arrow', makeRouteArrow(32), { pixelRatio: 2 });
   }
 
-  /** POI badge images are drawn on demand, the first time the map asks for one. */
+  /** The small pictures on the map are drawn here, the first time the map asks for one: round ones for places,
+   *  dots for cities, plates for road numbers. Those for the night and for photos have a name of their own. */
   _onImageMissing(id) {
-    const m = /^(?:poi|about)-([a-z]+)-([a-z]+)$/.exec(id);
-    if (!m || this.map.hasImage(id)) return;
-    const color = GROUP_COLORS[m[1]] || GROUP_COLORS.generic;
-    this.map.addImage(id, makeBadge(m[2], color, { px: 52, hollow: id.startsWith('about-') }), { pixelRatio: 2 });
+    const [, name, when] = /^(.+?)(?:-(night|photo))?$/.exec(id);
+    if (this.map.hasImage(id)) return;
+    const P = paletteFor({ ...this.opts, theme: when === 'night' ? 'dark' : 'light' });
+    const place = /^(?:poi|about)-([a-z]+)-([a-z]+)$/.exec(name);
+    if (place) { this.map.addImage(id, makeBadge(place[2], badgeColor(P, place[1]), { px: 78, ring: ink(P.halo.slice(0, 3)), hollow: name.startsWith('about-') }), { pixelRatio: 3 }); return; }
+    const own = picture(name, P, when);
+    if (own) this.map.addImage(id, own.data, own.options);
+  }
+
+  /** Buildings rise when the map is tilted. */
+  _standUp() {
+    const tilted = this.map.getPitch() >= TILTED;
+    if (tilted === this.standing || !this.styleReady || this.plain || !this.map.getLayer('building-3d')) return;
+    this.standing = tilted;
+    this.map.setPaintProperty('building-3d', 'fill-extrusion-opacity-transition', { duration: 250, delay: 0 }, { validate: false });
+    this.map.setPaintProperty('building-3d', 'fill-extrusion-opacity', tilted ? 0.92 : 0, { validate: false });
   }
 
   _before() {
@@ -411,16 +445,16 @@ export class MapView extends Emitter {
     layers.push({ id: 'd-measure-line', type: 'line', source: 'd-measure', layout: round, filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#e8590c', 'line-width': 3.5, 'line-dasharray': [1.5, 1.2] } });
     // Places of moreplaces.js. Under the map's own names and icons, which are surer: where there is no room for
     // both, theirs stay. An approximate one has a white badge with a dashed edge.
-    const sat = basemap === 'satellite', small = { 'icon-padding': 2, 'text-optional': true, 'text-padding': 2 };
+    const sat = basemap === 'satellite', P = paletteFor({ ...this.opts, theme }), small = { 'icon-padding': 2, 'text-optional': true, 'text-padding': 2 };
     layers.push({
       id: 'd-more', type: 'symbol', source: 'd-more', minzoom: 13,
-      layout: { ...small, 'icon-image': ['get', 'image'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 16, 0.6, 19, 0.82], 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'], 'text-size': ['step', ['zoom'], 10.5, 16, 11, 18, 12.5], 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.1, 'text-justify': 'auto', 'text-max-width': 7, 'symbol-sort-key': ['-', 0, ['get', 'worth']] },
-      paint: { 'text-color': sat ? '#ffffff' : theme === 'dark' ? '#bec3cb' : '#4a4d54', 'text-halo-color': sat ? 'rgba(0,0,0,0.78)' : theme === 'dark' ? '#17181c' : '#ffffff', 'text-halo-width': 1.3, 'text-halo-blur': 0.3 },
+      layout: { ...small, 'icon-image': theme === 'dark' && !sat ? ['concat', ['get', 'image'], '-night'] : ['get', 'image'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 16, 0.64, 19, 0.85], 'text-field': ['get', 'label'], 'text-font': ['Disha Medium'], 'text-size': ['step', ['zoom'], 10.5, 16, 11, 18, 12.5], 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.1, 'text-justify': 'auto', 'text-max-width': 7, 'symbol-sort-key': ['-', 0, ['get', 'worth']] },
+      paint: { 'text-color': sat ? '#ffffff' : ['match', ['get', 'group'], ...POI_GROUPS.flatMap((g) => [g, ink(poiInk(P, g))]), ink(poiInk(P, 'generic'))], 'text-halo-color': sat ? 'rgba(0,0,0,0.78)' : ink(P.halo), 'text-halo-width': 1.3, 'text-halo-blur': 0.3 },
     });
     // On top of all names, so that the map leaves out its own copy of this one.
     layers.push({
       id: 'd-area-name', type: 'symbol', source: 'd-area-name',
-      layout: { 'text-field': ['get', 'text'], 'text-font': ['Noto Sans Bold'], 'text-size': ['match', ['get', 'kind'], 'country', 18, ['state', 'city'], 16, 14], 'text-max-width': 9, 'text-allow-overlap': true },
+      layout: { 'text-field': ['get', 'text'], 'text-font': ['Disha Bold'], 'text-size': ['match', ['get', 'kind'], 'country', 18, ['state', 'city'], 16, 14], 'text-max-width': 9, 'text-allow-overlap': true },
       paint: { 'text-color': A.name, 'text-halo-color': A.halo, 'text-halo-width': 1.6 },
     });
     for (const l of layers) l.layout = { ...l.layout, visibility: isEmpty(this.data[l.source]) ? 'none' : 'visible' };
@@ -527,8 +561,11 @@ export class MapView extends Emitter {
     if (to === (this.hushed ?? 1)) return;
     this.hushed = to;
     for (const id of this._existing(QUIET_LABELS)) {
-      this.map.setPaintProperty(id, 'text-opacity-transition', { duration: to === 1 ? 420 : 160, delay: 0 }, { validate: false });
-      this.map.setPaintProperty(id, 'text-opacity', to, { validate: false });
+      const usual = this.look.layers.find((l) => l.id === id)?.paint || {};
+      for (const what of ['text-opacity', ...(/^label_city/.test(id) ? ['icon-opacity'] : [])]) { // (the dot of a city goes with its name)
+        this.map.setPaintProperty(id, `${what}-transition`, { duration: to === 1 ? 420 : 160, delay: 0 }, { validate: false });
+        this.map.setPaintProperty(id, what, to === 1 ? usual[what] ?? 1 : to, { validate: false });
+      }
     }
   }
 
@@ -609,6 +646,8 @@ export class MapView extends Emitter {
     if (changed('globe', 'basemap')) this._applyPlanet();
     if (changed('terrain3d')) this._applyTerrain();
     this.trafficClock.set(next.traffic);
+    this.standing = null; // a new look starts with flat buildings
+    this._standUp();
     this._applyPerfLayers();
   }
 
@@ -635,7 +674,7 @@ export class MapView extends Emitter {
     const on = { render: () => { drawn = true; }, movestart: drop, resize: drop };
     for (const [event, does] of Object.entries(on)) map.on(event, does);
     const timer = setInterval(() => {
-      const sources = [CONFIG.streets.source, ...(this.opts.basemap === 'satellite' ? ['disha-imagery'] : [])];
+      const sources = [CONFIG.streets.source, this.opts.basemap === 'satellite' ? 'disha-imagery' : 'disha-land'];
       if ((drawn && sources.every((id) => isReady(map, id))) || performance.now() - since > FROZEN_MS) lift(true);
     }, 50);
     this.frozen = { again() { drawn = false; since = performance.now(); } };
@@ -699,7 +738,7 @@ export class MapView extends Emitter {
   _loadAhead({ center, zoom, padding }) {
     if (this.plain) return;
     const { clientWidth: width, clientHeight: height } = this.container;
-    const load = (view) => { for (const source of [CONFIG.streets.source, 'disha-imagery']) lookAhead(this.map, source, view); };
+    const load = (view) => { for (const source of [CONFIG.streets.source, 'disha-land', 'disha-imagery']) lookAhead(this.map, source, view); };
     load({ center, zoom, padding, width, height });
     this.map.once('moveend', () => load(null));
   }
@@ -822,7 +861,7 @@ export class MapView extends Emitter {
 
   _hover(e) {
     if (this.measuring || !this.styleReady) return;
-    const ids = this._existing([...POI_LAYERS, 'd-route-alt', ...LABEL_LAYERS.slice(0, 6)]);
+    const ids = this._existing([...POI_LAYERS, 'd-route-alt', ...LABEL_LAYERS.filter((id) => /^label_(city|town|village)/.test(id))]);
     if (!ids.length) return;
     const p = e.point;
     const hit = this.map.queryRenderedFeatures([[p.x - 6, p.y - 6], [p.x + 6, p.y + 6]], { layers: ids });
@@ -867,10 +906,10 @@ export class MapView extends Emitter {
     const ids = this._existing(LABEL_LAYERS);
     if (!ids.length) return null;
     const f = this.map.queryRenderedFeatures([[p.x - 10, p.y - 10], [p.x + 10, p.y + 10]], { layers: ids })
-      .find((x) => x.geometry?.type === 'Point' && x.properties && (x.properties.name || x.properties['name:latin'] || x.properties.name_en));
+      .find((x) => x.geometry?.type === 'Point' && writtenName(namesOf(x.properties), 'en'));
     if (!f) return null;
-    const pr = f.properties, c = f.geometry.coordinates;
-    const kind = LABEL_KIND[f.layer.id] || 'locality';
+    const pr = namesOf(f.properties), c = f.geometry.coordinates;
+    const kind = kindOfLabel(f.layer.id);
     return {
       id: `l:${c[0].toFixed(4)},${c[1].toFixed(4)}`, name: pr.name_en || pr['name:latin'] || pr.name, rawName: pr.name || '',
       lon: c[0], lat: c[1], kind, label: labelFor(kind), source: 'map', written: writtenName(pr, this.opts.lang),
@@ -898,7 +937,7 @@ export class MapView extends Emitter {
     this.moreKey = key;
     this._setData('d-more', drawn.length ? {
       type: 'FeatureCollection',
-      features: drawn.map((p) => { const k = kindInfo(p.kind); return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { id: p.id, name: p.name, label: shortName(p.name), worth: p.worth || 0, image: `${p.spot === 2 ? 'about' : 'poi'}-${k.group}-${k.icon}` } }; }),
+      features: drawn.map((p) => { const k = kindInfo(p.kind); return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { id: p.id, name: p.name, label: shortName(p.name), worth: p.worth || 0, image: `${p.spot === 2 ? 'about' : 'poi'}-${k.group}-${k.icon}`, group: k.group } }; }),
     } : EMPTY);
   }
 
@@ -1002,9 +1041,9 @@ export class MapView extends Emitter {
     if (!ids.length) return;
     const same = (p) => [p.name_en, p['name:latin'], p.name].some((n) => n && n.toLowerCase() === a.name.toLowerCase());
     const far = (f) => haversine(a.lat, a.lon, f.geometry.coordinates[1], f.geometry.coordinates[0]);
-    const f = this.map.queryRenderedFeatures([[0, 0], [this.container.clientWidth, this.container.clientHeight]], { layers: ids }).filter((x) => x.geometry?.type === 'Point' && same(x.properties || {})).sort((x, y) => far(x) - far(y))[0];
+    const f = this.map.queryRenderedFeatures([[0, 0], [this.container.clientWidth, this.container.clientHeight]], { layers: ids }).filter((x) => x.geometry?.type === 'Point' && same(namesOf(x.properties))).sort((x, y) => far(x) - far(y))[0];
     if (!f) return;
-    this._setData('d-area-name', { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: f.geometry.coordinates }, properties: { text: writtenName(f.properties, this.opts.lang), kind: a.kind } }] });
+    this._setData('d-area-name', { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: f.geometry.coordinates }, properties: { text: writtenName(namesOf(f.properties), this.opts.lang), kind: a.kind } }] });
   }
 
   /** The selected place: one big pin. */

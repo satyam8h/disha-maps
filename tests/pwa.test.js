@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import vm from 'node:vm';
 
@@ -40,7 +41,8 @@ test('the world files in the list are exactly the ones in world/, and match the 
   const src = swSource.match(/const range = [\s\S]*?const WORLD_FILES = [\s\S]*?;\n/)[0];
   const listed = [...vm.runInNewContext(`${src}; WORLD_FILES`)].sort();
   const real = walk(path.join(root, 'world')).filter((f) => !f.endsWith('.md')).sort();
-  assert.deepEqual(listed, real);
+  const ground = ['land/index.json', ...walk(path.join(root, 'land')).filter((f) => /^land\/[0-2]\//.test(f))], letters = ['latin-m', 'latin-s', 'latin-b', 'dev-m'].map((n) => `fonts/anek/${n}.woff2`);
+  assert.deepEqual(listed, [...real, ...ground, ...letters].sort(), 'and the ground from far away, and the letters that every map needs');
   const { CONFIG } = await import('../js/config.js');
   for (const { path: p, maxzoom } of [CONFIG.world.satellite, CONFIG.world.sea]) {
     const [, dir, ext] = p.match(/^world\/([a-z]+)\/\{z\}\/\{x\}\/\{y\}\.([a-z]+)$/);
@@ -48,8 +50,8 @@ test('the world files in the list are exactly the ones in world/, and match the 
     assert.equal(Math.max(...zooms), maxzoom);
     assert.equal(zooms.length, [...Array(maxzoom + 1).keys()].reduce((n, z) => n + 4 ** z, 0), 'no tile missing');
   }
-  const bytes = real.reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0);
-  assert.ok(bytes < 700 * 1024, `the world is ${Math.round(bytes / 1024)} KB; every phone downloads all of it`);
+  const bytes = listed.reduce((n, f) => n + zlib.gzipSync(fs.readFileSync(path.join(root, f))).length, 0); // (as GitHub Pages sends them)
+  assert.ok(bytes < 1000 * 1024, `the world is ${Math.round(bytes / 1024)} KB; every phone downloads all of it`);
 });
 
 test('an app update keeps the saved world', () => {
@@ -434,6 +436,15 @@ test('when the browser store does not work, the map still loads', async () => {
 });
 
 // ---- maps that someone saved for use without internet: js/offline.js puts them there ----
+test('the ground: what is saved for good first, then what was seen, then a saved map, then the network; within a limit', async () => {
+  const at = (z, x, y) => `https://disha.test/land/${z}/${x}/${y}.pbf`;
+  const sw = runWorker({ network: async (url) => new Response(`from the network: ${url}`), stores: { 'disha-world-1': new Map([[at(1, 0, 0), new Response('far')]]), 'area-abc': new Map([[at(9, 1, 1), new Response('saved map')]]) } });
+  assert.equal(await sw.use(at(1, 0, 0)), 'far');
+  assert.equal(await sw.use(at(9, 1, 1)), 'saved map');
+  await sw.use(at(9, 2, 2));
+  assert.ok(sw.stores['disha-land-1'].has(at(9, 2, 2)));
+});
+
 const savedTile = (text, version) => new Response(text, { headers: { 'x-disha-map': version, 'content-type': 'application/x-protobuf' } });
 const withArea = (version = '20261220_080001_pt') => ({ 'area-look': new Map([['https://tiles.openfreemap.org/styles/liberty', new Response('the style')], ['https://tiles.openfreemap.org/fonts/Noto%20Sans%20Bold/0-255.pbf', new Response('letters')]]), 'area-abc': new Map([[SAVED_TILE, savedTile('saved', version)]]) });
 

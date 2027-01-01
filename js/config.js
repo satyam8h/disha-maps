@@ -13,8 +13,10 @@ export const CONFIG = {
   maplibreVersion: '6.23.1',
   maplibreOld: '5.24.0',
 
-  // Vector basemap. OpenFreeMap serves OpenMapTiles-schema tiles and the "Liberty" style
-  // with no key or sign-up. The app restyles it for its own light, dark and satellite looks.
+  // The look of the map, from js/looks.js: 'dharti' (earth), 'sawan' (the rains) or 'kaagaz' (paper).
+  look: 'dharti',
+  // Vector basemap. OpenFreeMap serves OpenMapTiles-schema tiles with no key or sign-up. Its "Liberty"
+  // style says where they are, and its letters and icons. What is drawn is all our own: js/mapstyle.js.
   style: 'https://tiles.openfreemap.org/styles/liberty',
   // Coarser tiles of the basemap, kept loaded behind the sharp ones (js/tiles.js). Up to two zoom
   // levels coarser still looks like the same map, four does not. Average download sizes: zoom 0
@@ -40,6 +42,15 @@ export const CONFIG = {
     satellite: { path: 'world/sat/{z}/{x}/{y}.webp', maxzoom: 2, attribution: 'World picture: NASA Blue Marble' },
     sea: { path: 'world/sea/{z}/{x}/{y}.pbf', maxzoom: 1, attribution: 'Natural Earth' },
     borders: { path: 'world/borders.json', attribution: 'India border: OpenStreetMap, DataMeet, Natural Earth' },
+  },
+  // The ground as shapes, in tiles that come with the app (js/land.js, made by tools/land): the whole world
+  // up to zoom `world`, South Asia and India further.
+  land: { path: 'land/', world: 5, maxzoom: 10, coarse: [0, 4, 7], attribution: 'Land: ESA WorldCover 2021' },
+  // Outlines of houses, read a few kilobytes at a time from one big open file (js/houses.js).
+  houses: {
+    url: 'https://data.source.coop/vida/google-microsoft-open-buildings/pmtiles/go_ms_building_footprints.pmtiles',
+    zoom: 15,
+    attribution: 'Buildings: Google, Microsoft, VIDA',
   },
   terrain: {
     tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],

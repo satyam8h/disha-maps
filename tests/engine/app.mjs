@@ -82,6 +82,19 @@ await step('nobody touches it: nothing is drawn, in space and in the city, and a
   }
 });
 
+await step('abroad there is no fine ground: the coarser one is drawn in its place, and nobody calls it an error', async () => {
+  const { see, errors, context } = await start({ settings: { basemap: 'map', globe: false }, center: [10, 46.5], zoom: 7.2, permissions: [] });
+  const got = await see(async () => {
+    await rest(800);
+    const tm = M.style.tileManagers['disha-land'], drawn = tm.getRenderableIds().map((k) => tm._inViewTiles.getTileById(k)).filter((t) => t.hasData());
+    return { zooms: [...new Set(drawn.map((t) => t.tileID.overscaledZ))], shapes: drawn.reduce((n, t) => n + Object.values(t.buckets).length, 0), errors: __disha.map.errorCount, failing: [...__disha.map.failing].filter((k) => k.startsWith('disha-land')) };
+  });
+  assert.deepEqual([got.zooms, got.errors, got.failing], [[5], 0, []]);
+  assert.ok(got.shapes > 0);
+  assert.deepEqual(serious(errors), []);
+  await context.close();
+});
+
 {
   const o = await start({ permissions: [] }), { see, page } = o;
   await o.planet(); await see(() => rest());

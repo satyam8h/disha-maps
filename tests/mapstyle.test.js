@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildStyle, changeLayers, restHidden, labelAnchor, SEA_MAXZOOM } from '../js/mapstyle.js';
+import { buildStyle, changeLayers, restHidden, labelAnchor, lettersFrom, letterFiles, badgeColor, paletteFor, QUIET_LABELS, SEA_MAXZOOM } from '../js/mapstyle.js';
+import { LOOKS as PALETTES, lch } from '../js/looks.js';
 import { CONFIG } from '../js/config.js';
 import { poiImages, OMT_CLASS_TO_KIND, KINDS } from '../js/kinds.js';
 import { libertyBase as base } from './fixtures/liberty.js';
@@ -18,34 +19,7 @@ test('every variant yields a coherent style', () => {
   }
 });
 
-const LOOKS = [{}, { theme: 'dark' }, { basemap: 'satellite' }, { theme: 'dark', basemap: 'satellite' }, { lang: 'en' }, { lang: 'local', rail: true, traffic: true, hillshade: true, buildings3d: false }, { globe: true }];
-
-test('layers that differ only in colour are drawn as one, by the same rules', () => {
-  const b = base();
-  const m = byId(buildStyle(b, {}));
-  const of = (id) => b.layers.find((l) => l.id === id);
-  const link = m.road_link;
-  assert.equal(m.road_motorway_link, undefined);
-  assert.deepEqual(link.filter, ['any', of('road_motorway_link').filter, ['all', ['>=', ['zoom'], 13], of('road_link').filter]], 'each still from its own zoom on');
-  assert.equal(link.minzoom, 12);
-  assert.deepEqual(link.paint['line-color'], ['case', of('road_motorway_link').filter, '#f7e6c4', '#ffffff']);
-  assert.deepEqual(link.paint['line-width'], of('road_link').paint['line-width']);
-  assert.equal(m.road_major_rail, undefined);
-  assert.equal(m.road_transit_rail.paint['line-color'], '#b8b3a7', 'one colour needs no rule');
-  assert.equal(m.landuse_school.layout['fill-sort-key'].at(-1), 4, 'overlapping areas keep their order');
-  // different line ends show where lines are see-through, so these stay apart
-  assert.ok(m.road_trunk_primary && m.road_motorway);
-});
-
-test('a group stays apart if its layers differ in more than colour, or one is missing', () => {
-  const b = base();
-  b.layers.find((l) => l.id === 'road_link').paint['line-width'] = 3;
-  b.layers = b.layers.filter((l) => l.id !== 'bridge_major_rail');
-  const m = byId(buildStyle(b, {}));
-  assert.ok(m.road_link && m.road_motorway_link);
-  assert.ok(m.bridge_transit_rail);
-  assert.deepEqual(m.bridge_transit_rail.filter, b.layers.find((l) => l.id === 'bridge_transit_rail').filter);
-});
+const LOOKS = [{}, { theme: 'dark' }, { basemap: 'satellite' }, { theme: 'dark', basemap: 'satellite' }, { lang: 'en' }, { lang: 'local', rail: true, traffic: true, hillshade: true, buildings3d: false }, { globe: true }, { look: 'sawan' }, { look: 'kaagaz', theme: 'dark' }];
 
 test('every look has the same layers, so any can be turned into any other in place', () => {
   for (const from of LOOKS) for (const to of LOOKS) {
@@ -86,54 +60,11 @@ test('the base style is never mutated', () => {
   assert.equal(JSON.stringify(b), before);
 });
 
-test('light and dark use their own palettes', () => {
-  const l = byId(buildStyle(base(), { theme: 'light' })), d = byId(buildStyle(base(), { theme: 'dark' }));
-  assert.equal(l.background.paint['background-color'], '#efede8');
-  assert.equal(d.background.paint['background-color'], '#16181c');
-  assert.equal(l.water.paint['fill-color'], '#bfd7e6');
-  assert.equal(d.water.paint['fill-color'], '#122431');
-  assert.equal(l.road_motorway.paint['line-color'], '#f7e6c4');
-  assert.equal(l.road_motorway_casing.paint['line-color'], '#c4a46a');
-  assert.equal(l.bridge_secondary_tertiary.paint['line-color'], '#ffffff');
-  assert.equal(l.tunnel_minor.paint['line-opacity'], 0.55);
-  assert.ok(!JSON.stringify([l.landuse_school, d.landuse_school]).includes('#fde')); // the base style's own colours are gone
-});
-
-test('Liberty POIs and shaded relief are gone, ours are added in their place', () => {
-  const s = buildStyle(base(), { theme: 'light' });
-  const m = byId(s);
-  for (const id of ['poi_r20', 'poi_r7', 'poi_r1', 'poi_transit', 'natural_earth', 'park_outline']) assert.equal(m[id], undefined, id);
-  const ids = s.layers.map((l) => l.id);
-  assert.deepEqual(ids.filter((i) => i.startsWith('disha-poi')), ['disha-poi-major', 'disha-poi', 'disha-poi-bus']);
-  assert.ok(ids.indexOf('disha-poi-major') < ids.indexOf('highway-name-path'));
-  // the icon expression covers every class in the table and falls back to a generic dot
-  const expr = m['disha-poi'].layout['icon-image'];
-  assert.equal(expr[0], 'match');
-  assert.equal(expr[expr.length - 1], 'poi-generic-dot');
-  const covered = new Set(expr.flatMap((x) => (Array.isArray(x) && x[0] !== 'get' ? x : [])));
-  for (const cls of Object.keys(OMT_CLASS_TO_KIND)) assert.ok(covered.has(cls), cls);
-});
-
 test('poi image names are unique and match kinds', () => {
   const imgs = poiImages();
   assert.equal(new Set(imgs.map((i) => i.name)).size, imgs.length);
   for (const i of imgs) assert.ok(i.name.startsWith(`poi-${i.group}-${i.icon}`));
   for (const [cls, kind] of Object.entries(OMT_CLASS_TO_KIND)) assert.ok(KINDS[kind], `${cls} -> ${kind}`);
-});
-
-test('satellite hides the drawn map but keeps labels, imagery and main roads', () => {
-  const m = byId(buildStyle(base(), { theme: 'light', basemap: 'satellite' }));
-  assert.equal(m['disha-imagery'].layout.visibility, 'visible');
-  assert.notEqual(m.water.layout.visibility, 'none', 'the sea gets a blue tint');
-  assert.deepEqual(m.water.paint['fill-opacity'].slice(-2), [9.5, 0], 'only from far away');
-  for (const id of ['disha-imagery', 'disha-world']) assert.ok(m[id].paint['raster-saturation'].at(-1) > m[id].paint['raster-saturation'][4], 'photos keep more of their own colours close by');
-  assert.equal(m.building.layout.visibility, 'none');
-  assert.equal(m['building-3d'].layout.visibility, 'none');
-  assert.equal(m.road_minor.layout.visibility, 'none');
-  assert.equal(m.road_motorway.layout.visibility, undefined);
-  assert.equal(m.road_motorway.paint['line-color'], '#ffffff');
-  assert.equal(m.label_city.paint['text-color'], '#ffffff');
-  assert.equal(m['disha-hillshade'].layout.visibility, 'none');
 });
 
 test('optional layers follow their flags', () => {
@@ -147,32 +78,6 @@ test('optional layers follow their flags', () => {
   assert.equal(b['disha-rail'].layout.visibility, 'none');
   assert.equal(b['disha-traffic'].layout.visibility, 'none', 'traffic is off until someone turns it on');
   assert.notEqual(b['building-3d'].layout.visibility, 'none');
-});
-
-test('label language options rewrite text-field only for name labels', () => {
-  const en = byId(buildStyle(base(), { lang: 'en' }));
-  assert.deepEqual(en.label_city.layout['text-field'][0], 'coalesce');
-  assert.deepEqual(en.label_city.layout['text-field'][1], ['get', 'name_en']);
-  assert.deepEqual(en['highway-shield-non-us'].layout['text-field'], ['to-string', ['get', 'ref']]);
-  const both = byId(buildStyle(base(), { lang: 'both' }));
-  assert.equal(both.label_city.layout['text-field'][0], 'concat');
-});
-
-test('labelAnchor finds the first label layer, below which overlays are inserted', () => {
-  const s = buildStyle(base(), { rail: true });
-  assert.equal(labelAnchor(s.layers), 'waterway_line_label');
-  const ids = s.layers.map((l) => l.id);
-  assert.deepEqual(ids.slice(ids.indexOf('waterway_line_label') - 2, ids.indexOf('waterway_line_label')), ['disha-rail', 'disha-traffic'], 'traffic lies on the roads, under the labels (and so under a route)');
-});
-
-test('the world from the app lies at the very bottom: a picture for satellite, the sea for the map', () => {
-  for (const [basemap, shown, hidden] of [['satellite', 'disha-world', 'disha-sea'], ['map', 'disha-sea', 'disha-world']]) {
-    const s = buildStyle(base(), { basemap });
-    const m = byId(s);
-    assert.deepEqual(s.layers.slice(0, 4).map((l) => l.id), ['background', 'disha-sea', 'disha-world', 'disha-imagery']);
-    assert.equal(m[shown].layout.visibility, 'visible');
-    assert.equal(m[hidden].layout.visibility, 'none');
-  }
 });
 
 test('the sea from the app has the colour of the real one, and only shows far out', () => {
@@ -190,23 +95,112 @@ test('world files have full addresses, because the map loads them from a worker'
   assert.equal(s.sources['disha-world'].maxzoom, CONFIG.world.satellite.maxzoom);
 });
 
+test('the border file has all of India: Aksai Chin, Gilgit, Shaksgam and Arunachal Pradesh are inside', () => {
+  const { features } = JSON.parse(fs.readFileSync(new URL('../world/borders.json', import.meta.url)));
+  const [jk, sikkim, arunachal] = features.find((f) => f.properties.k === 'in').geometry.coordinates;
+  // a line north from a spot inside crosses the border an odd number of times
+  const crossings = (line, [x, y]) => line.slice(1).filter(([x2, y2], i) => { const [x1, y1] = line[i]; return (x1 > x) !== (x2 > x) && y1 + (x - x1) / (x2 - x1) * (y2 - y1) > y; }).length;
+  const inside = { 'Aksai Chin': [79.5, 35.2], Gilgit: [74.3, 35.9], Skardu: [75.6, 35.3], Muzaffarabad: [73.6, 34.4], Shaksgam: [76.6, 36.1], Leh: [77.6, 34.2] };
+  for (const [name, spot] of Object.entries(inside)) assert.equal(crossings(jk, spot) % 2, 1, name);
+  for (const [name, spot] of Object.entries({ Hotan: [79.9, 37.1], Kashgar: [76, 39.5] })) assert.equal(crossings(jk, spot), 0, name);
+  for (const [name, spot] of Object.entries({ Tawang: [91.95, 27.6], Anini: [95.9, 28.8], Walong: [97.0, 28.13] })) assert.equal(crossings(arunachal, spot) % 2, 1, name);
+  assert.equal(crossings(sikkim, [88.5, 27.5]) % 2, 1, 'Sikkim');
+});
+
+test('every look has all its colours, and the ground stays quiet: only names are dark', () => {
+  const L = ([l]) => l;
+  for (const [name, looks] of Object.entries(PALETTES)) {
+    const shape = (o) => Object.entries(o).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? `${k}(${shape(v)})` : k)).filter((k) => !/^poi/.test(k)).sort().join();
+    assert.equal(shape(looks.light), shape(looks.dark), name);
+    for (const [when, P] of Object.entries(looks)) {
+      const ground = [P.dry, ...P.ground, ...P.trees, P.town].map(L), ink = L(P.inkCity);
+      assert.ok(Math.max(...ground) - Math.min(...ground) < 12, `${name} ${when}: ground within a few steps`);
+      assert.ok(ground.every((g) => Math.abs(g - ink) > 55), `${name} ${when}: names stand out`);
+    }
+  }
+  assert.equal(lch(100, 0, 0), '#ffffff'); assert.equal(lch(0, 0, 0), '#000000');
+  assert.match(lch(50, 30, 20, 0.5), /^rgba\(\d+,\d+,\d+,0\.5\)$/);
+});
+
+test('day and night have their own colours, and the sea from the app that of the real one', () => {
+  const day = byId(buildStyle(base(), { theme: 'light' })), night = byId(buildStyle(base(), { theme: 'dark' }));
+  for (const id of ['background', 'water', 'road', 'label_city']) assert.notDeepEqual(day[id].paint, night[id].paint, id);
+  const light = (hex) => parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16);
+  assert.ok(light(day.background.paint['background-color']) > 650 && light(night.background.paint['background-color']) < 200);
+  for (const m of [day, night]) {
+    assert.equal(m['disha-sea'].paint['fill-color'], m.water.paint['fill-color']);
+    assert.deepEqual(m['disha-sea'].paint['fill-opacity'], ['step', ['zoom'], 1, SEA_MAXZOOM, 0]);
+    assert.ok(m['disha-sea'].maxzoom > SEA_MAXZOOM, 'loaded a little before it is needed');
+  }
+});
+
+test('the order of the sheet: ground, sea, mountains, houses, roads, borders, names', () => {
+  const s = buildStyle(base(), { rail: true }), ids = s.layers.map((l) => l.id), at = (id) => { assert.ok(ids.includes(id), id); return ids.indexOf(id); };
+  const order = ['background', 'disha-land', 'disha-sea', 'disha-world', 'disha-imagery', 'landuse', 'water', 'disha-light', 'houses', 'road_edge', 'road', 'bridge', 'disha-border', 'building-3d', 'disha-rail', 'disha-traffic', 'waterway_name', 'disha-poi', 'label_city', 'label_country'];
+  assert.deepEqual([...order].sort((a, b) => at(a) - at(b)), order);
+  assert.equal(labelAnchor(s.layers), 'waterway_name', 'a route lies under all names');
+  assert.ok(s.layers.slice(at('waterway_name')).every((l) => l.type === 'symbol'));
+  assert.ok(s.layers.length < 80, `${s.layers.length} layers: each costs time in every frame`);
+});
+
+test('places on the map: every kind has its picture, by day and by night', () => {
+  for (const [theme, end] of [['light', ''], ['dark', '-night']]) {
+    const m = byId(buildStyle(base(), { theme })), expr = m['disha-poi'].layout['icon-image'];
+    assert.equal(expr[0], 'match');
+    assert.equal(expr.at(-1), `poi-generic-dot${end}`);
+    const covered = new Set(expr.slice(2).flatMap((x) => (Array.isArray(x) ? x : [])));
+    for (const cls of Object.keys(OMT_CLASS_TO_KIND)) assert.ok(covered.has(cls), cls);
+    for (const { group } of poiImages()) assert.match(badgeColor(paletteFor({ theme }), group), /^#[0-9a-f]{6}$/);
+  }
+});
+
+test('satellite hides the drawn map but keeps names, photos and main roads', () => {
+  const m = byId(buildStyle(base(), { theme: 'light', basemap: 'satellite' })), day = byId(buildStyle(base(), {}));
+  for (const id of ['disha-imagery', 'disha-world', 'water', 'road', 'label_city']) assert.equal(m[id].layout.visibility ?? 'visible', 'visible', id);
+  for (const id of ['disha-land', 'disha-light', 'disha-sea', 'houses', 'building', 'building-3d', 'road_edge', 'disha-border', 'boundary_2', 'road_number', 'disha-hillshade']) assert.equal(m[id].layout.visibility, 'none', id);
+  for (const id of ['disha-imagery', 'disha-world']) assert.equal(day[id].layout.visibility, 'none', id);
+  assert.deepEqual(m.water.paint['fill-opacity'].slice(-2), [9.5, 0], 'the sea gets a blue tint, only from far away');
+  for (const id of ['disha-imagery', 'disha-world']) assert.ok(m[id].paint['raster-saturation'].at(-1) > m[id].paint['raster-saturation'][4], 'photos keep more of their own colours close by');
+  assert.equal(m.road.paint['line-color'], '#ffffff');
+  assert.equal(m.label_city.paint['text-color'], '#ffffff');
+});
+
+test('names: in English with the local letters below, or only one of them', () => {
+  const field = (lang, id) => JSON.stringify(byId(buildStyle(base(), { lang }))[id].layout['text-field']);
+  assert.ok(field('both', 'label_city').includes('"format"') && field('both', 'label_city').includes('name:ta'), 'Tamil in Tamil Nadu');
+  assert.equal(field('en', 'label_city'), JSON.stringify(['step', ['zoom'], ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']], 9, ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]]));
+  assert.ok(field('local', 'label_city').startsWith('["step",["zoom"],["coalesce",["get","name"]'));
+  for (const lang of ['both', 'en', 'local']) assert.equal(field(lang, 'road_number'), '["to-string",["get","ref"]]');
+  assert.ok(field('both', 'label_country').includes('भारत') && !field('en', 'label_country').includes('भारत'));
+});
+
+test('our own letters for India, and those of OpenFreeMap for the rest of the world', () => {
+  const s = buildStyle(base(), {}), known = Object.keys(s['font-faces']);
+  for (const l of s.layers) for (const f of l.layout?.['text-font'] || []) assert.ok(known.includes(f), `${l.id}: ${f}`);
+  for (const url of letterFiles()) assert.ok(fs.existsSync(new URL(`..${new URL(url).pathname}`, import.meta.url)), url);
+  assert.equal(lettersFrom('https://tiles.openfreemap.org/fonts/Disha%20Medium/1536-1791.pbf'), 'https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/1536-1791.pbf');
+  assert.equal(lettersFrom('https://tiles.openfreemap.org/fonts/Disha Bold/0-255.pbf'), 'https://tiles.openfreemap.org/fonts/Noto%20Sans%20Bold/0-255.pbf');
+  const other = 'https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf';
+  assert.equal(lettersFrom(other), other);
+});
+
 test('on the globe names are quieter from far away, and as on the flat map close by', () => {
   for (const basemap of ['map', 'satellite']) {
     const flat = byId(buildStyle(base(), { basemap })), globe = byId(buildStyle(base(), { basemap, globe: true }));
-    for (const id of ['label_country_1', 'label_city', 'water_name_point_label']) {
+    for (const id of QUIET_LABELS) {
       const color = globe[id].paint['text-color'];
       assert.equal(color[0], 'interpolate'); assert.match(color[4], /^rgba\(.*,0\.\d+\)$/, `${id}: see-through`);
       assert.equal(color.at(-1), flat[id].paint['text-color'], `${id}: the same close by`);
       assert.equal(globe[id].paint['text-halo-color'].at(-1), flat[id].paint['text-halo-color']);
     }
-    assert.deepEqual(globe['highway-name-major']?.paint, flat['highway-name-major']?.paint, 'streets are left alone');
+    assert.deepEqual(globe.road_name.paint, flat.road_name.paint, 'streets are left alone');
   }
 });
 
 test("India's border is ours, and the tiles' lines through Kashmir, Aksai Chin and Arunachal are left out", () => {
   const layers = (o) => byId(buildStyle(base(), o)), m = layers({});
   // below zoom 5 the tiles do not say whose border a line is, so none of theirs may show
-  for (const id of ['boundary_2', 'boundary_disputed']) assert.equal(m[id].minzoom, 5, id);
+  for (const id of ['boundary_2', 'boundary_2_glow', 'boundary_disputed']) assert.equal(m[id].minzoom, 5, id);
   const land = JSON.stringify(m.boundary_2.filter);
   for (const pair of ['["IND","CHN"]', '["PAK","CHN"]']) assert.ok(land.includes(pair), pair);
   assert.ok(land.includes('["has","adm0_l"]'), 'nor the line of a far-away tile that stands in for a near one');
@@ -218,14 +212,12 @@ test("India's border is ours, and the tiles' lines through Kashmir, Aksai Chin a
   assert.equal(layers({ basemap: 'satellite' })['disha-border'].layout.visibility, 'none', 'like the other borders');
 });
 
-test('the border file has all of India: Aksai Chin, Gilgit, Shaksgam and Arunachal Pradesh are inside', () => {
-  const { features } = JSON.parse(fs.readFileSync(new URL('../world/borders.json', import.meta.url)));
-  const [jk, sikkim, arunachal] = features.find((f) => f.properties.k === 'in').geometry.coordinates;
-  // a line north from a spot inside crosses the border an odd number of times
-  const crossings = (line, [x, y]) => line.slice(1).filter(([x2, y2], i) => { const [x1, y1] = line[i]; return (x1 > x) !== (x2 > x) && y1 + (x - x1) / (x2 - x1) * (y2 - y1) > y; }).length;
-  const inside = { 'Aksai Chin': [79.5, 35.2], Gilgit: [74.3, 35.9], Skardu: [75.6, 35.3], Muzaffarabad: [73.6, 34.4], Shaksgam: [76.6, 36.1], Leh: [77.6, 34.2] };
-  for (const [name, spot] of Object.entries(inside)) assert.equal(crossings(jk, spot) % 2, 1, name);
-  for (const [name, spot] of Object.entries({ Hotan: [79.9, 37.1], Kashgar: [76, 39.5] })) assert.equal(crossings(jk, spot), 0, name);
-  for (const [name, spot] of Object.entries({ Tawang: [91.95, 27.6], Anini: [95.9, 28.8], Walong: [97.0, 28.13] })) assert.equal(crossings(arunachal, spot) % 2, 1, name);
-  assert.equal(crossings(sikkim, [88.5, 27.5]) % 2, 1, 'Sikkim');
+test('our own names: all states and union territories, big cities first, each with its letters', () => {
+  const read = (f) => JSON.parse(fs.readFileSync(new URL(`../world/${f}.json`, import.meta.url))).features.map((x) => ({ ...x.properties, at: x.geometry.coordinates }));
+  const cities = read('cities'), states = read('regions');
+  const s = byId(buildStyle(base(), {}));
+  for (const [name, own] of Object.entries({ Patna: 'पटना', Kolkata: 'কলকাতা', Chennai: 'சென்னை' })) assert.equal(cities.find((c) => c.en === name)?.own, own, name);
+  for (const c of cities) { assert.ok(c.en && s[`label_city_own_${c.p}`], `${c.en}: importance ${c.p}`); assert.ok(c.at[0] > 60 && c.at[0] < 100 && c.at[1] > 3 && c.at[1] < 38.5, `${c.en} is where the tiles' cities are left out`); }
+  for (const name of ['Jammu and Kashmir', 'Ladakh', 'Arunachal Pradesh', 'Bihar', 'Tamil Nadu']) assert.ok(states.some((x) => x.en === name), name);
+  assert.ok(!cities.some((c) => /Azad|Gilgit-B/.test(c.en)));
 });

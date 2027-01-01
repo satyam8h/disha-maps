@@ -30,6 +30,8 @@ import { levelForZoom } from './areas.js';
 import { haversine, sliceLine } from './geo.js';
 import { differences } from './roadchoice.js';
 import { LiveTimes } from './livetimes.js';
+import { landFor } from './land.js';
+import { landAt, letterFiles } from './mapstyle.js';
 import { OfflineMaps } from './offline.js';
 import { PhonePlaces, keepPlaces } from './phoneplaces.js';
 import { PhoneRoutes } from './phoneroutes.js';
@@ -94,7 +96,7 @@ export async function initApp() {
     loc: new Locator(),
     liveTimes: new LiveTimes(),
     net: new Connection(),
-    offline: new OfflineMaps({ also: keepPlaces }),
+    offline: new OfflineMaps({ also: keepPlaces, land: (tiles) => landFor(tiles, landAt()), letters: letterFiles() }),
     state: { place: null },
     dir: null,
     navActive: false,
@@ -169,7 +171,7 @@ export async function initApp() {
   const attrib = $('#attrib');
   attrib.innerHTML = '';
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
-  attrib.append(link('https://openfreemap.org', 'OpenFreeMap'), ' ', link('https://openmaptiles.org/', '© OpenMapTiles'), ' Data from ', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'));
+  attrib.append(link('https://openfreemap.org', 'OpenFreeMap'), ' ', link('https://openmaptiles.org/', '© OpenMapTiles'), ' Data from ', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'), ' · © ESA WorldCover');
   const refreshAttrib = () => {
     const earth = !!map.planet?.seen; // the pictures of the globe view are named while they are shown
     attrib.querySelectorAll('.extra').forEach((n) => n.remove());

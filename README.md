@@ -144,6 +144,8 @@ Everything the app talks to is listed in [`js/config.js`](js/config.js). Every r
 
 | Purpose | Default service | Notes |
 |---|---|---|
+| Ground, mountains and names of cities, states and seas | None: files in `land/` and `world/` | Made from ESA WorldCover, open heights and GeoNames: [tools/land](tools/land/README.md). |
+| Outlines of houses | [Google and Microsoft footprints](https://source.coop/vida/google-microsoft-open-buildings), put together by VIDA, on Source Cooperative | Free, no key. Close by only (zoom 14.5 on), a few kilobytes at a time out of one big file (`js/houses.js`). Not loaded when the phone saves data. The file is from 2023, so new houses are missing. |
 | Map tiles and style | [OpenFreeMap](https://openfreemap.org) (OpenMapTiles schema) | Free, no key. Attribution is shown in the app. In quiet moments a few coarser tiles around the view are loaded too (`streets` in `js/config.js`), unless the phone is set to save data. Offline maps keep to its [rules for downloads](https://openfreemap.org/tos): a person starts each one, with at most 4 requests at a time, 3,000 tiles and 50 MB (`RULES` in `js/offline.js`). A long trip takes two. |
 | Search as you type; backup for nearby places | [Photon](https://photon.komoot.io) (Komoot) | Public instance, fair use. |
 | Full search and reverse geocoding | [Nominatim](https://nominatim.openstreetmap.org) | Used only on an explicit search submit and for reverse lookups, never for autocomplete, at most one request per second, per the [usage policy](https://operations.osmfoundation.org/policies/nominatim/). |
@@ -278,10 +280,12 @@ android/              Android app (WebView wrapper) built by GitHub Actions
 android.html          download page for the APK, with install steps
 sw.js, manifest.webmanifest, icons/   installable app and offline shell
 globe/                the pictures and stars of the globe view, loaded when it is on
-world/                a small picture of the world and its seas, kept on the phone
+world/                a small picture of the world and its seas, borders, and names of cities, states and seas
+land/                 the ground of the map: greenery, mountains and sea depth as shapes
+fonts/                the map's letters, for all scripts of India
 offline/              India's cities and towns for the list of offline maps, and how large a map is where
 tests/                unit tests, a headless browser smoke test, and checks inside the real map engine
-tools/                stamp-sw.mjs: writes the app version into sw.js; world/ and offline/: make the files in the folders of that name; traffic/ and onair/: the relays for live traffic and for what is on air
+tools/                stamp-sw.mjs: writes the app version into sw.js; land/, world/ and offline/: make the files in the folders of that name; traffic/ and onair/: the relays for live traffic and for what is on air
 ```
 
 No framework, no bundler. Dynamic text is always inserted with `textContent`, because map data is untrusted.
@@ -348,4 +352,4 @@ Issues and pull requests are welcome. Please keep the app dependency-free and ke
 
 Disha's own code is released under the [MIT License](LICENSE).
 
-Built with [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Tiles and style by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema. Satellite imagery © Esri, Maxar, Earthstar Geographics. Terrain © Mapzen, Tilezen, SRTM, USGS. Traffic © TomTom. Railway overlay © OpenRailwayMap. World picture based on NASA's Blue Marble: Next Generation; coarse seas and lakes made with Natural Earth. Search by Photon (Komoot) and Nominatim; routing by Valhalla and OSRM on FOSSGIS servers. Place photos and summaries from Wikipedia and Wikidata.
+Built with [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Tiles and style by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema. Satellite imagery © Esri, Maxar, Earthstar Geographics. Terrain © Mapzen, Tilezen, SRTM, USGS. Traffic © TomTom. Railway overlay © OpenRailwayMap. Ground made from [ESA WorldCover 2021](https://esa-worldcover.org) (© ESA WorldCover project, contains modified Copernicus Sentinel data, CC BY 4.0). Building footprints by Google and Microsoft, merged by VIDA (ODbL). City sizes from [GeoNames](https://www.geonames.org) (CC BY 4.0). The map's letters are [Anek](https://github.com/EkType/Anek) by Ek Type ([SIL Open Font License](fonts/anek/OFL.txt)). World picture based on NASA's Blue Marble: Next Generation; coarse seas and lakes made with Natural Earth. Search by Photon (Komoot) and Nominatim; routing by Valhalla and OSRM on FOSSGIS servers. Place photos and summaries from Wikipedia and Wikidata.

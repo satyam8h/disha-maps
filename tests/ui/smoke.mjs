@@ -9,7 +9,10 @@ import fs from 'node:fs';
 import { serve, launch, open, waitBoot, newState, PHONE, DESKTOP } from './harness.mjs';
 import * as fx from './fixtures.mjs';
 import HI from '../../js/i18n-hi.js';
+import { CONFIG } from '../../js/config.js';
+import { LOOKS, ink } from '../../js/looks.js';
 
+const NIGHT_WATER = ink(LOOKS[CONFIG.look].dark.water);
 const SHOTS = process.env.SHOTS || './screenshots';
 fs.mkdirSync(SHOTS, { recursive: true });
 
@@ -331,7 +334,7 @@ try {
       await settle(page, 400);
       assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
       assert.equal(await stubCalls(page, 'setStyle'), before, 'changed in place, not built again');
-      assert.equal(await page.evaluate(() => window.__stub.maps[0].getLayer('water').paint['fill-color']), '#122431');
+      assert.equal(await page.evaluate(() => window.__stub.maps[0].getLayer('water').paint['fill-color']), NIGHT_WATER);
       assert.equal(await page.locator('.map-before').count(), 1, 'the old look stays on top while the new one is prepared');
       await page.waitForFunction(() => !document.querySelector('.map-before'), null, { timeout: 3000 });
       assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), '#17181c');
@@ -492,7 +495,7 @@ try {
     // ---- far away, a press means the area under the finger ----
     const press = async (zoom, [lon, lat], label = null) => {
       await page.evaluate(({ zoom, lon, lat, label }) => {
-        window.__stub.features = label && ((geom, layers) => (layers.includes(label.layer) ? [{ layer: { id: label.layer }, geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { name: label.name, name_en: label.name } }] : []));
+        window.__stub.features = label && ((geom, layers) => (layers.includes(label.layer) ? [{ layer: { id: label.layer }, geometry: { type: 'Point', coordinates: [lon, lat] }, properties: label.own ? { en: label.name, own: label.own } : { name: label.name, name_en: label.name } }] : []));
         window.__stub.maps[0].jumpTo({ center: [lon, lat], zoom });
       }, { zoom, lon, lat, label });
       await settle(page, 300);
@@ -529,7 +532,7 @@ try {
       assert.equal(await page.locator('.mk-pin:not(.sm)').count(), 1);
     });
     await step('a tap on the name of a state selects the state and does not dive down to a street', async () => {
-      await press(4.65, [85.91, 25.64], { layer: 'label_state', name: 'Bihar' });
+      await press(4.65, [85.91, 25.64], { layer: 'label_state_own_1', name: 'Bihar', own: 'बिहार' });
       await page.locator('#panel .view-title', { hasText: 'Bihar' }).waitFor({ timeout: 6000 });
       await page.goBack(); await settle(page, 400);
       await page.evaluate(() => window.__stub.maps[0].jumpTo({ center: [85.91, 25.64], zoom: 4.65 }));
@@ -1638,7 +1641,7 @@ try {
 
     // English that is data and not interface: names from the fixtures, the services' own names and
     // units. Any other Latin word on screen in Hindi is a sentence that was never translated.
-    const DATA = /\b(?:OpenStreetMap contributors|DataMeet|Natural Earth|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|TomTom|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b4P3 [2-9CFJKLMPT]{4} [2-9CFJKLMPT]{3}\b|\b\d+(?:st|nd|rd|th)\b/gi;
+    const DATA = /\b(?:OpenStreetMap contributors|ESA WorldCover|Copernicus Sentinel|CC BY|ODbL|Google, Microsoft, VIDA|GeoNames|DataMeet|Natural Earth|Maxar|Richmond Road|Residency Road|Disha|Third Wave Coffee|Cubbon Park|Lalbagh Botanical Garden|Apollo Pharmacy|Indian Oil Petrol Pump|Bengaluru City Junction|State Bank ATM|State Bank of India|Truffles|Church Street|MG Road|Indian Railways|Bengaluru|Karnataka|India|Shivajinagar|Cross Road|Burger|American|OpenStreetMap|Open-Meteo|TomTom|Wikipedia|Wikidata|OpenFreeMap|Photon|Nominatim|Valhalla|OSRM|FOSSGIS|Overpass|Esri|NASA|GeoJSON|AQI|US AQI|PM2\.5|OpenRailwayMap|MapLibre|Google Maps|English|EV|cubbon|truf|example\.com|am|pm)\b|[0-9A-Z]{4,8}\+[0-9A-Z]{2,}|\b4P3 [2-9CFJKLMPT]{4} [2-9CFJKLMPT]{3}\b|\b\d+(?:st|nd|rd|th)\b/gi;
     const leftovers = (page, { skip = '' } = {}) => page.evaluate(([dataSrc, skipSel]) => {
       const data = new RegExp(dataSrc, 'gi');
       const out = new Set();
@@ -2115,7 +2118,9 @@ try {
       assert.equal(m.name, 'Jaipur');
       assert.equal(tilesAsked(), m.count);
       const stores = await page.evaluate(async () => Object.fromEntries(await Promise.all((await caches.keys()).map(async (n) => [n, (await (await caches.open(n)).keys()).length]))));
-      assert.equal(stores[m.store], m.count + 1, 'its tiles, and their names');
+      const ground = await page.evaluate(async (n) => (await (await caches.open(n)).keys()).filter((r) => r.url.includes('/land/')).length, m.store);
+      assert.ok(ground > 10, `the ground under it, from the whole world to zoom 10: ${ground}`);
+      assert.equal(stores[m.store], m.count + 1 + ground, 'its tiles, and their names');
       assert.ok(stores['area-look'] > 10, JSON.stringify(stores));
       await settle(page, 300);
       assert.match(await row('Jaipur').innerText(), /6 MB · saved/);

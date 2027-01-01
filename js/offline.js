@@ -28,9 +28,6 @@ const LOOK = 'area-look'; // the map's style, icons and letters: one store for a
 const PLANET = 'https://tiles.openfreemap.org/planet';
 const VERSION = 'x-disha-map'; // the version of the map data a tile is from (sw.js writes the same)
 const TRIP = 'https://disha.invalid/trip'; // where a trip's route is in its store
-// Letters: Latin, its accents (Rājasthān, Kōṭā) and quotation marks. The phone itself draws India's scripts.
-const FONTS = ['Noto Sans Regular', 'Noto Sans Bold', 'Noto Sans Italic'];
-const LETTERS = ['0-255', '256-511', '7680-7935', '8192-8447'];
 
 // ---------------------------------------------------------------------------------------------
 // which tiles
@@ -377,6 +374,7 @@ export class OfflineMaps extends Emitter {
     };
     await Promise.all(Array.from({ length: RULES.atOnce }, one));
     if (failed) throw failed;
+    job.bytes += await this._ground(tiles, store, signal);
     // what else belongs to a map: the names and places in it, for searching (phoneplaces.js)
     if (this.env.also) job.bytes += await this.env.also({ map: m, store, signal, get: (url) => this._get(url, signal, { tries: 2 }) });
     if (signal.aborted) throw abortError(signal);
@@ -402,6 +400,20 @@ export class OfflineMaps extends Emitter {
     else if (now - (this.toldAt || 0) > 200) { this.toldAt = now; this.emit('change'); }
   }
 
+  /** The colours and mountains of the ground (js/land.js), from the app's own address. Nice to have. */
+  async _ground(tiles, store, signal) {
+    let bytes = 0;
+    try {
+      for (const url of (await this.env.land?.(tiles)) || []) {
+        if (await store.match(url)) continue;
+        const body = await this._get(url, signal, { tries: 2 });
+        bytes += body.byteLength;
+        await store.put(url, new Response(body, { headers: { 'content-type': 'application/x-protobuf' } }));
+      }
+    } catch (e) { if (signal.aborted || /quota/i.test(e.name)) throw e; }
+    return bytes;
+  }
+
   /** What the map needs besides tiles. Only the style is a must: without its icons and letters the map still works. */
   async _look(planet, signal) {
     const { caches } = this.env;
@@ -410,10 +422,9 @@ export class OfflineMaps extends Emitter {
     await put(PLANET, planet, 'application/json');
     const text = await this._get(CONFIG.style, signal);
     await put(CONFIG.style, text, 'application/json');
-    const { sprite, glyphs } = JSON.parse(new TextDecoder().decode(text));
+    const { sprite } = JSON.parse(new TextDecoder().decode(text));
     const icons = typeof sprite === 'string' ? ['.json', '.png'].map((end) => [`${sprite}${this.env.dense ? '@2x' : ''}${end}`, end === '.png' ? 'image/png' : 'application/json']) : [];
-    const letters = glyphs ? FONTS.flatMap((font) => LETTERS.map((range) => [new URL(glyphs.replace('{fontstack}', font).replace('{range}', range)).href, 'application/x-protobuf'])) : [];
-    for (const [url, type] of [...icons, ...letters]) {
+    for (const [url, type] of [...icons, ...(this.env.letters || []).map((url) => [url, 'font/woff2'])]) {
       if (await look.match(url)) continue;
       try {
         const known = await caches.match(url);

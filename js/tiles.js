@@ -35,6 +35,14 @@ function refresh(tm) {
   else if (tm.transform) tm.update(tm.transform, tm.terrain);
 }
 
+/** Some tiles turned out not to exist: let the engine find coarser ones to draw there. */
+export function lookAgain(map, source) {
+  const tm = manager(map, source);
+  if (!tm || tm.dishaLooks || !camera(tm)) return;
+  tm.dishaLooks = true; // all those of this moment together
+  setTimeout(() => { tm.dishaLooks = false; refresh(tm); });
+}
+
 /** The nearest of these levels that is clearly coarser than zoom z. One level less saves too little. */
 const clearlyCoarser = (z, levels) => levels.filter((l) => z - l > 1).sort((a, b) => a - b).at(-1);
 
