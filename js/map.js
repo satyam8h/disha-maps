@@ -17,6 +17,7 @@ import { fmtDuration } from './format.js';
 import { t, placeName } from './i18n.js';
 import { areaView } from './areas.js';
 import { bare } from './moreplaces.js';
+import { shortName } from './standout.js';
 import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed } from './tiles.js';
 import { comparable } from './livetimes.js';
 import { TrafficFeed, TrafficClock, TRAFFIC_SCHEME } from './traffic.js';
@@ -412,8 +413,8 @@ export class MapView extends Emitter {
     // both, theirs stay. An approximate one has a white badge with a dashed edge.
     const sat = basemap === 'satellite', small = { 'icon-padding': 2, 'text-optional': true, 'text-padding': 2 };
     layers.push({
-      id: 'd-more', type: 'symbol', source: 'd-more', minzoom: 15.5,
-      layout: { ...small, 'icon-image': ['get', 'image'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 15, 0.55, 19, 0.82], 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': ['step', ['zoom'], 0, 16, 11, 18, 12.5], 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-max-width': 7, 'symbol-sort-key': ['get', 'spot'] },
+      id: 'd-more', type: 'symbol', source: 'd-more', minzoom: 13,
+      layout: { ...small, 'icon-image': ['get', 'image'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 16, 0.6, 19, 0.82], 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'], 'text-size': ['step', ['zoom'], 10.5, 16, 11, 18, 12.5], 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.1, 'text-justify': 'auto', 'text-max-width': 7, 'symbol-sort-key': ['-', 0, ['get', 'worth']] },
       paint: { 'text-color': sat ? '#ffffff' : theme === 'dark' ? '#bec3cb' : '#4a4d54', 'text-halo-color': sat ? 'rgba(0,0,0,0.78)' : theme === 'dark' ? '#17181c' : '#ffffff', 'text-halo-width': 1.3, 'text-halo-blur': 0.3 },
     });
     // On top of all names, so that the map leaves out its own copy of this one.
@@ -876,7 +877,7 @@ export class MapView extends Emitter {
     };
   }
 
-  /** The places of moreplaces.js around here, drawn from street zoom. Those that the map itself names already are left out. */
+  /** The places of moreplaces.js to draw here (ui/morelayer.js). Those that the map itself names already are left out. */
   setMore(places) {
     this.more = places;
     this._drawMore();
@@ -897,7 +898,7 @@ export class MapView extends Emitter {
     this.moreKey = key;
     this._setData('d-more', drawn.length ? {
       type: 'FeatureCollection',
-      features: drawn.map((p) => { const k = kindInfo(p.kind); return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { id: p.id, name: p.name, spot: p.spot, image: `${p.spot === 2 ? 'about' : 'poi'}-${k.group}-${k.icon}` } }; }),
+      features: drawn.map((p) => { const k = kindInfo(p.kind); return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { id: p.id, name: p.name, label: shortName(p.name), worth: p.worth || 0, image: `${p.spot === 2 ? 'about' : 'poi'}-${k.group}-${k.icon}` } }; }),
     } : EMPTY);
   }
 
