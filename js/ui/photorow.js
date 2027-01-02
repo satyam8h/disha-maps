@@ -34,7 +34,7 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
   }
 
   function tileOf(photo) {
-    const tile = h('div', { class: 'hero' });
+    const tile = h('div', { class: photo.yt ? 'hero yt' : 'hero' });
     tile.style.setProperty('--r', String(Math.min(1.8, Math.max(0.65, photo.ratio || 1.5))));
     const img = h('img', { src: small(photo), alt: nameOf(photo, name), loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onError: () => gone(photo, tile) });
     tile.append(
