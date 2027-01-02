@@ -54,15 +54,19 @@ export default function liveView(ctx) {
   const open = (rec) => live.open(rec);
   const openSaved = (c) => ctx.router.open('camera', { id: c.id, lat: c.lat, lon: c.lon });
 
-  // The way to the Indian streams that are on air. It shows how many are, once Disha has asked.
-  function onAirRow() {
-    const answer = live.onAir.current;
-    const n = answer ? [...answer.streams.values()].filter((s) => s.s === 'live').length : 0;
-    return h('button', { type: 'button', class: 'setting air-entry', onClick: () => ctx.router.open('onair', {}) },
-      h('span', { class: 'badge cam-badge vid' }, ic('live', { size: 18 })),
-      h('span', { class: 's-main' }, h('div', { class: 's-title' }, t('On air now in India')),
+  // The ways to the streams that are on air, in India and elsewhere. They show how many are, once Disha
+  // knows what is live and which streams are where.
+  function onAirRows() {
+    const answer = live.onAir.current, world = live.catalog.world;
+    const abroad = new Set((world || []).map((r) => r.id));
+    const on = answer && world ? [...answer.streams].filter(([, s]) => s.s === 'live').map(([id]) => id) : [];
+    const there = on.filter((id) => abroad.has(id)).length;
+    const row = (view, icon, title, n) => h('button', { type: 'button', class: `setting air-entry ${view}`, onClick: () => ctx.router.open(view, {}) },
+      h('span', { class: 'badge cam-badge vid' }, ic(icon, { size: 18 })),
+      h('span', { class: 's-main' }, h('div', { class: 's-title' }, title),
         h('div', { class: 's-sub' }, n ? tn(n, '{n} stream is live', '{n} streams are live') : t('See which streams are live'))),
       ic('chev-right', { size: 20 }));
+    return [row('onair', 'live', t('On air now in India'), on.length - there), row('worldlive', 'globe', t('Live around the world'), there)];
   }
 
   function savedSection() {
@@ -97,7 +101,7 @@ export default function liveView(ctx) {
     body.replaceChildren();
     const pick = pickSection();
     if (pick) body.append(pick);
-    if (state.mode !== 'error') body.append(onAirRow());
+    if (state.mode !== 'error') body.append(...onAirRows());
     if (state.mode === 'error') {
       sub.textContent = '';
       body.append(emptyState('warn', t('Couldn’t load the camera list'), t('Check your connection and try again.'),
@@ -127,6 +131,7 @@ export default function liveView(ctx) {
     el, snap: 'half', peek: 172,
     onShow() {
       unsubs.push(live.listen((s) => render(s)));
+      if (!live.catalog.world) live.catalog.loadWorld().then(() => { if (el.isConnected) render(); }).catch(() => { /* the rows show no numbers */ });
       unsubs.push(on('live-saved', () => render()));
       unsubs.push(on('live-hidden', () => render()));
     },

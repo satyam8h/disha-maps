@@ -463,12 +463,12 @@ try {
     await step('the relay is asked when Live opens, not before, and the panel says how many are live', async () => {
       assert.equal(asked(), 0);
       await openLive(page);
-      await page.locator('#panel .air-entry', { hasText: '2 streams are live' }).waitFor({ timeout: 5000 });
+      await page.locator('#panel .air-entry.onair', { hasText: '2 streams are live' }).waitFor({ timeout: 5000 });
       assert.equal(asked(), 1);
       await shot(page, 'air-01-entry');
     });
     await step('only the streams that are live are listed, the newest one on top', async () => {
-      await page.locator('#panel .air-entry').click();
+      await page.locator('#panel .air-entry.onair').click();
       await page.locator('#panel .air-row.live').first().waitFor({ timeout: 5000 });
       assert.equal(await view(page), 'onair');
       assert.equal(asked(), 1);
@@ -528,10 +528,10 @@ try {
       await page.evaluate(async () => { const c = window.__disha.liveCtl; c.onAir.answer.at -= 4 * 60e3; await c.refresh(); });
       await settle(page, 400);
       await page.locator('#panel .live-view').waitFor();
-      assert.match(await text(page, '#panel .air-entry'), /2 streams are live/);
+      assert.match(await text(page, '#panel .air-entry.onair'), /2 streams are live/);
     });
     await step('the Live button closes Live from the on-air list too', async () => {
-      await page.locator('#panel .air-entry').click();
+      await page.locator('#panel .air-entry.onair').click();
       await page.locator('#panel .onair-view').waitFor();
       await page.click('#c-live');
       await settle(page, 500);
@@ -547,7 +547,7 @@ try {
     const { page, errors, context } = await fresh(browser, base, { state });
     await step('when the relay does not answer, nothing is called live and no stream is offered', async () => {
       await openLive(page);
-      await page.locator('#panel .air-entry').click();
+      await page.locator('#panel .air-entry.onair').click();
       await page.locator('#panel .air-note').waitFor({ timeout: 5000 });
       assert.match(await text(page, '#panel .air-note'), /couldn’t find out what is live/);
       assert.equal(await page.locator('#panel .air-row').count(), 0);
@@ -568,7 +568,7 @@ try {
     const { page, errors, context } = await fresh(browser, base, { state, init: "localStorage.setItem('disha:settings', JSON.stringify({ uiLang: 'hi', theme: 'dark' }))" });
     await step('nothing on air: it says so; in Hindi', async () => {
       await openLive(page);
-      await page.locator('#panel .air-entry').click();
+      await page.locator('#panel .air-entry.onair').click();
       await page.locator('#panel .air-none').waitFor({ timeout: 5000 });
       assert.equal(await text(page, '#panel .view-title'), HI['On air now in India']);
       assert.equal(await text(page, '#panel .air-none'), HI['None of the Indian streams is live at this moment. Many start again early in the morning.']);
@@ -576,6 +576,87 @@ try {
       await shot(page, 'air-04-none-hindi');
     });
     await step('no console errors', async () => assert.deepEqual(errors, []));
+    await context.close();
+  }
+  // ============================================================================================
+  console.log('\nLive · around the world');
+  {
+    const { page, errors, state, context } = await fresh(browser, base);
+    const cards = () => page.$$eval('#panel .world-card .world-name', (els) => els.map((e) => e.textContent));
+    await step('the panel counts Indian streams and those abroad apart', async () => {
+      await openLive(page);
+      await page.locator('#panel .air-entry.worldlive', { hasText: '2 streams are live' }).waitFor({ timeout: 5000 });
+      assert.match(await text(page, '#panel .air-entry.onair'), /2 streams are live/);
+      await shot(page, 'world-01-entry');
+    });
+    await step('only live places are shown, with a picture, the time there, and what the pictures are', async () => {
+      await page.locator('#panel .air-entry.worldlive').click();
+      await page.locator('#panel .world-card[data-id]').first().waitFor({ timeout: 5000 });
+      assert.equal(await view(page), 'worldlive');
+      assert.deepEqual(await cards(), ['Test Crossing', 'Test Bridge']);
+      assert.match(await text(page, '#panel .view-sub'), /2 of 3 live/);
+      assert.match(await text(page, '#panel .world-card .world-time'), /^\d+:\d\d .*there$/);
+      assert.ok(state.requests.some((r) => r.includes('i.ytimg.com/vi/tokyo-now-1/')), 'the cover of the video that is live');
+      assert.match(await text(page, '#panel .world-note'), /not the live view/);
+      await shot(page, 'world-02-list');
+    });
+    await step('the parts of the world filter the list', async () => {
+      await page.locator('#panel .world-areas .pill', { hasText: 'Europe' }).click();
+      assert.deepEqual(await cards(), ['Test Bridge']);
+      await page.locator('#panel .world-areas .pill', { hasText: 'Japan' }).click();
+      assert.deepEqual(await cards(), ['Test Crossing']);
+    });
+    await step('a tap flies there, even from a street on the other side of the world, and plays what is live', async () => {
+      await jump(page, 77.5946, 12.9716, 15);
+      await page.locator('#panel .world-card', { hasText: 'Test Crossing' }).click();
+      await page.locator('#panel iframe.cam-yt').waitFor({ timeout: 5000 });
+      assert.match(await page.getAttribute('#panel iframe.cam-yt', 'src'), /\/embed\/tokyo-now-1\?/);
+      await settle(page, 600);
+      const [lon, lat] = await page.evaluate(() => window.__disha.map.view().center);
+      assert.ok(Math.abs(lon - 139.7) < 0.2 && Math.abs(lat - 35.66) < 0.2, `map at ${lon}, ${lat}`);
+      assert.ok((await page.evaluate(() => window.__disha.map.view().zoom)) <= 13.5, 'not down at street level');
+    });
+    await step('Back returns to the same part of the world', async () => {
+      await page.goBack();
+      await page.locator('#panel .world-view').waitFor({ timeout: 5000 });
+      assert.match(await text(page, '#panel .world-areas .pill.on'), /Japan/);
+      assert.deepEqual(await cards(), ['Test Crossing']);
+      await page.locator('#panel .world-areas .pill', { hasText: 'All' }).click();
+    });
+    await step('a place that goes off air leaves the list', async () => {
+      state.onAir = { at: Date.now(), streams: { 'yt:fx-venice': { s: 'live', v: 'venicevide1', since: 1 }, 'yt:fx-tokyo': { s: 'off' } } };
+      await page.evaluate(() => { window.__disha.liveCtl.onAir.answer.at -= 4 * 60e3; });
+      await page.locator('#panel .world-view .icon-btn[aria-label="Check again"]').click();
+      await page.waitForFunction(() => document.querySelectorAll('#panel .world-card[data-id]').length === 1, null, { timeout: 5000 });
+      assert.deepEqual(await cards(), ['Test Bridge']);
+    });
+    await step('with less data, no pictures are loaded', async () => {
+      await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('disha:settings') || '{}'); s.liveLowData = true; localStorage.setItem('disha:settings', JSON.stringify(s)); });
+      await page.reload(); await waitBoot(page); await openLive(page);
+      state.requests.length = 0;
+      await page.locator('#panel .air-entry.worldlive').click();
+      await page.locator('#panel .world-card[data-id]').first().waitFor({ timeout: 5000 });
+      await settle(page, 400);
+      assert.equal(await page.locator('#panel .world-card img').count(), 0);
+      assert.ok(!state.requests.some((r) => r.includes('ytimg')));
+    });
+    await step('no console errors', async () => assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []));
+    await context.close();
+  }
+  {
+    const state = newState();
+    state.noWorld = true;
+    const { page, context } = await fresh(browser, base, { state });
+    await step('without the list the panel claims no number, and the screen says it could not load', async () => {
+      await openLive(page);
+      await settle(page, 800);
+      assert.doesNotMatch(await text(page, '#panel .air-entry.onair'), /\d/);
+      await page.locator('#panel .air-entry.worldlive').click();
+      await page.locator('#panel .world-view', { hasText: 'Couldn’t load the camera list' }).waitFor({ timeout: 5000 });
+      state.noWorld = false;
+      await page.locator('#panel .world-view .btn.primary').click();
+      await page.locator('#panel .world-card[data-id]').first().waitFor({ timeout: 5000 });
+    });
     await context.close();
   }
 } finally {

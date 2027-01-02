@@ -162,7 +162,8 @@ export default function cameraView(ctx, params) {
   }
 
   function showOnMap(fly) {
-    const zoom = Math.max(ctx.map.view().zoom, DETAIL_ZOOM + 3);
+    // flown in from elsewhere (Live around the world): far enough out to see where in the city it is
+    const zoom = Math.max(params.fly ? Math.min(ctx.map.view().zoom, 13.5) : ctx.map.view().zoom, DETAIL_ZOOM + 3);
     if (fly) ctx.map.goTo(rec.lon, rec.lat, { zoom });
     live.layer.select(rec.id);
   }
