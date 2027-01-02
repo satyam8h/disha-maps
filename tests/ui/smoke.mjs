@@ -2954,6 +2954,15 @@ try {
       await shot(page, `photos-street-viewer${hindi ? '-hi' : ''}`);
       await page.goBack(); await settle(page, 300); state.wiki = before; state.street = [];
     });
+    await step(`${lang}: photos that OpenStreetMap names for a place are in its own row, under its name`, async () => {
+      const x = fx.PLACES.find((p) => p.name === 'Truffles'), before = state.wiki, id = '11111111-aaaa-bbbb-cccc-111111111111';
+      state.wiki = (url) => (/wikidata/.test(url.hostname) ? { entities: {} } : { items: [], query: { pages: [] } });
+      state.ownPhotos = [1, 2].map((n) => ({ id: id.replace(/^1/, n), from: 'panoramax', image: `https://panoramax.test/${n}.jpg`, large: '', year: 2026, by: 'asha', licence: 'CC BY-SA 4.0', ratio: 0.75 })); x.tags.panoramax = id;
+      await go(x.name); await page.locator(row).nth(1).waitFor({ timeout: 6000 }); assert.equal(await page.locator('.photos.near').isVisible(), false);
+      await page.locator(`${row} .p-open`).first().click(); await page.locator('.viewer').waitFor({ timeout: 3000 });
+      const foot = await page.locator('.v-foot').textContent(); assert.ok(foot.includes('Truffles') && foot.includes('asha · Panoramax · CC BY-SA 4.0'), foot);
+      await page.goBack(); await settle(page, 300); delete x.tags.panoramax; state.wiki = before; state.ownPhotos = [];
+    });
     await step(`${lang}: without an answer the card is as it was`, async () => {
       state.wiki = () => ({ error: { code: 'broken' } });
       await go('Lalbagh'); await page.locator('.photos .hero img').waitFor({ timeout: 5000 }); await settle(page, 900);

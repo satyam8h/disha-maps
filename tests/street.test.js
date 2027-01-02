@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import relay, { pick } from '../tools/street/worker.js';
+import relay, { pick, ofPanoramax } from '../tools/street/worker.js';
 import { toStreet, photosFor } from '../js/photos.js';
+import { panoramaxOf } from '../js/places.js';
 
 const NOW = Date.parse('2027-01-02T00:00:00Z'), SPOT = { lat: 25.61, lon: 85.14 }, SITE = 'https://satyam8h.github.io';
 /** A photo `north` metres north of the spot, looking south at it unless told otherwise. */
@@ -40,4 +41,28 @@ test('the street is asked only for a place with hardly any photos', async (t) =>
   const place = { id: 's1', name: 'Gupta Store', kind: 'shop', ...SPOT };
   const r = await photosFor(place, {}, {}); assert.equal(r.of.length, 0); assert.equal(r.near.length, 1); assert.equal(street, 1);
   await photosFor({ ...place, id: 'pin', isPin: true }, {}, {}); assert.equal(street, 1);
+});
+
+const ID = (n) => `${String(n).repeat(8)}-aaaa-bbbb-cccc-${String(n).repeat(12)}`;
+const pano = (n, north, { by = ['ravi'], fov = 70, licence = 'CC-BY-SA-4.0' } = {}) => ({ id: ID(n), geometry: { coordinates: [SPOT.lon, SPOT.lat + north / 111200] }, providers: by.map((name) => ({ name })), assets: { thumb: { href: `https://p/${n}/thumb.jpg` }, sd: { href: `https://p/${n}/sd.jpg` } }, properties: { datetime: '2026-05-05T10:00:00Z', license: licence, 'view:azimuth': 180, 'pers:interior_orientation': { field_of_view: fov, sensor_array_dimensions: [4000, 3000] }, exif: { 'Exif.Image.Orientation': '6' } } });
+test('Panoramax: no 360° photos, no unknown licence, the person and not the app is named, upright ones stay upright', () => {
+  assert.equal(ofPanoramax(pano(1, 5, { fov: 360 })), null); assert.equal(ofPanoramax(pano(1, 5, { licence: 'other' })), null); assert.equal(ofPanoramax({}), null);
+  const { out } = ofPanoramax(pano(1, 5, { by: ['mapcomplete', 'asha'] })); assert.equal(out.by, 'asha'); assert.equal(out.ratio, 0.75); assert.equal(out.licence, 'CC BY-SA 4.0');
+});
+test('relay: both sources together, a plate of food is not the street, and one may be down', async (t) => {
+  const real = globalThis.fetch; t.after(() => { globalThis.fetch = real; }); let down = '';
+  globalThis.fetch = async (url) => { const m = /mapillary/.test(url); if (down.includes(m ? 'm' : 'p')) return new Response('', { status: 500 }); return Response.json(m ? { data: [shot('1', 100)] } : { features: [pano(2, 20), pano(3, -60, { by: ['mapcomplete', 'asha'] })] }); };
+  const get = (path) => relay.fetch(new Request(`https://r.dev${path}`, { headers: { Origin: SITE } }), { MAPILLARY_TOKEN: 'S' }), ids = async (r) => (await r.json()).photos.map((p) => p.id);
+  assert.deepEqual(await ids(await get('/around/25.61,85.14')), [ID(2), '1']); assert.deepEqual(await ids(await get('/near/25.61,85.14')), ['1']);
+  down = 'm'; let r = await get('/around/25.61,85.14'); assert.equal(r.status, 200); assert.equal(r.headers.get('Cache-Control'), 'no-store'); assert.deepEqual(await ids(r), [ID(2)]);
+  down = 'p'; assert.deepEqual(await ids(await get('/around/25.61,85.14')), ['1']); down = 'mp'; assert.equal((await get('/around/25.61,85.14')).status, 502);
+  down = ''; assert.deepEqual(await ids(await get(`/own/${ID(3)},${ID(2)}`)), [ID(3), ID(2)]); // in the order that was asked
+  assert.equal((await get('/own/x')).status, 404);
+});
+test('the photos that OpenStreetMap names for a place come first and are of the place', async (t) => {
+  assert.deepEqual(panoramaxOf({ 'panoramax:10': ID(4), 'panoramax:0': ID(2), panoramax: `${ID(1)};${ID(3)}`, 'panoramax:note': ID(5), name: 'x' }), [ID(1), ID(3), ID(2), ID(4)]); assert.deepEqual(panoramaxOf({ panoramax: 'https://evil' }), []);
+  const real = globalThis.fetch, asked = []; t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async (url) => { asked.push(String(url)); return Response.json(/\/own\//.test(url) ? { photos: [1, 2].map((n) => ({ id: ID(n), from: 'panoramax', image: `https://p/${n}.jpg`, by: 'asha', licence: 'CC BY-SA 4.0' })) } : { query: { pages: [] } }); };
+  const r = await photosFor({ id: 'own1', name: 'Anupam', kind: 'food', ...SPOT }, { panoramax: [ID(1), ID(2)] }, {});
+  assert.equal(r.of.length, 2); assert.equal(r.of[0].road, false); assert.match(r.of[0].licence, /^Panoramax · CC BY-SA/); assert.equal(r.near.length, 0); assert.ok(!asked.some((u) => /around/.test(u)));
 });

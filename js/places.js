@@ -134,6 +134,7 @@ export function describeTags(tags = {}, { now = new Date() } = {}) {
     wikipedia: tags.wikipedia || '', wikidata: tags.wikidata || '',
     commons: tags.wikimedia_commons || tags.image || '',
     photo: photoOf(tags.photo),
+    panoramax: panoramaxOf(tags),
     hoursBy: tags['hours:by'] || '',
   };
 }
@@ -195,6 +196,13 @@ const commonsPage = (value) => { const m = String(value || '').match(/(?:File|Im
 export function fileIn(url) {
   const m = String(url || '').match(/\/commons\/(?:thumb\/)?\w\/\w\w\/([^/?]+)/);
   try { return m ? decodeURIComponent(m[1]).replace(/_/g, ' ') : ''; } catch { return ''; }
+}
+
+/** The numbers of the photos that people took of this place for OpenStreetMap: panoramax, panoramax:0, panoramax:1 … */
+export function panoramaxOf(tags) {
+  const nth = (k) => (k === 'panoramax' ? -1 : +k.slice(10));
+  const all = Object.keys(tags || {}).filter((k) => /^panoramax(:\d{1,2})?$/.test(k)).sort((a, b) => nth(a) - nth(b)).flatMap((k) => String(tags[k]).toLowerCase().match(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g) || []);
+  return [...new Set(all)].slice(0, 8);
 }
 
 /** The photo that our own files have for a place (states/photos.csv.gz of disha-live-data): "file|author|licence". */

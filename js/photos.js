@@ -3,7 +3,8 @@
 // All are free photos of Wikimedia Commons. Where one was taken is known, what it shows often is not, so they
 // are told apart. "Of it": in the place's own folder on Commons, in the Wikipedia article about it, or taken
 // right there with its name in the title. Any photo taken in a town is a photo of that town. Everything else
-// is only "nearby", and the card says so. Where even that is missing, photos of the street from Mapillary help.
+// is only "nearby", and the card says so. Where even that is missing, photos of the street from Mapillary
+// and Panoramax help. And some places have photos of their own on Panoramax, which OpenStreetMap names.
 //
 // Nothing here may hold up or break the card: no connection, no answer or no photo all mean an empty list.
 
@@ -178,15 +179,25 @@ async function ofArticle(lang, title, signal) {
 
 const takenAround = async ({ lat, lon }, radius, signal) => inOrder((await api(CONFIG.commons, { generator: 'geosearch', ggscoord: `${lat.toFixed(5)}|${lon.toFixed(5)}`, ggsradius: String(Math.min(10000, Math.round(radius))), ggslimit: '50', ggsnamespace: '6', ...INFO }, signal)).query?.pages);
 
-/** Photos of the street around here, from Mapillary through our relay. They are never of the place itself. */
-export function toStreet(list) {
-  return (Array.isArray(list) ? list : []).filter((p) => /^\d+$/.test(p?.id) && /^https:\/\//.test(p.image || '')).map((p) => ({
-    file: `mapillary ${p.id}`, title: '', road: true, year: /^20\d\d$/.test(p.year) ? String(p.year) : '',
-    image: p.image, tiny: /^https:\/\//.test(p.tiny || '') ? p.tiny : '', large: '', ratio: p.ratio > 0 ? p.ratio : 4 / 3,
-    page: `https://www.mapillary.com/app/?pKey=${p.id}&focus=photo`, author: String(p.by || ''), licence: 'Mapillary · CC BY-SA 4.0',
-  }));
+/**
+ * What our relay answers -> photos for a card. `road`: they are of the street around here, from Mapillary or Panoramax,
+ * and never of the place itself. Without it they are the ones that OpenStreetMap names for this very place.
+ */
+export function toStreet(list, { road = true } = {}) {
+  const web = (u) => (/^https:\/\//.test(u || '') ? u : '');
+  return (Array.isArray(list) ? list : []).filter((p) => (p?.from === 'panoramax' ? /^[0-9a-f-]{36}$/ : /^\d+$/).test(p?.id) && web(p.image)).map((p) => {
+    const free = p.from === 'panoramax';
+    return {
+      file: `${free ? 'panoramax' : 'mapillary'} ${p.id}`, title: '', road, year: /^20\d\d$/.test(p.year) ? String(p.year) : '',
+      image: p.image, tiny: web(p.tiny), large: web(p.large), ratio: p.ratio > 0 ? p.ratio : 4 / 3,
+      page: free ? `https://api.panoramax.xyz/#focus=pic&pic=${p.id}` : `https://www.mapillary.com/app/?pKey=${p.id}&focus=photo`,
+      author: String(p.by || ''), licence: free ? `Panoramax · ${p.licence || 'CC BY-SA 4.0'}` : 'Mapillary · CC BY-SA 4.0',
+    };
+  });
 }
-const streetAt = async ({ lat, lon }, signal) => toStreet((await getJSON(`${CONFIG.street}${lat.toFixed(4)},${lon.toFixed(4)}`, { signal, timeout: 8000 })).photos);
+const relay = async (path, opts, signal) => toStreet((await getJSON(`${CONFIG.street}${path}`, { signal, timeout: 9000 })).photos, opts);
+const streetAt = ({ lat, lon }, signal) => relay(`around/${lat.toFixed(4)},${lon.toFixed(4)}`, {}, signal);
+const ownOf = (ids, signal) => relay(`own/${ids.join(',')}`, { road: false }, signal);
 
 const kept = new Cache(40, 60 * 60 * 1000);
 
@@ -206,6 +217,7 @@ export async function photosFor(place, info, { have = null, signal } = {}) {
   let of = [], near = [], failed = false, collage = !!have && isCollage(have.file);
   const tried = (p) => orNothing(p.catch((e) => { failed = true; throw e; }));
 
+  const theirs = info?.panoramax?.length && CONFIG.street ? tried(ownOf(info.panoramax, signal)) : [];
   const named = info && (info.wikipedia || info.wikidata || /^Category:/i.test(info.commons || ''));
   if (named) {
     const s = await tried(subjectOf(info, signal).then((x) => [x]));
@@ -242,6 +254,8 @@ export async function photosFor(place, info, { have = null, signal } = {}) {
   // of a town the streets and buildings come first, then its people, food and animals; of its old pictures only views
   if (area) of = [...of.filter((p) => p.street), ...of.filter((p) => !p.street && !p.old)];
   of = choose(of, { have: mine });
+  const own = await theirs; // somebody stood there and took them for this place: before all others
+  of = [...own, ...of].slice(0, Math.max(0, MOST - mine.length));
   // The picture that Wikipedia leads with is on the card already, without the name of who took it.
   const instead = collage && of.length > 0;
   if (instead) { // a wide photo of something to see leads in its place, when there is one

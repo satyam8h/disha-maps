@@ -191,7 +191,7 @@ export default function placeView(ctx, params) {
   /** What is known already is there at once; the rest comes when it comes, and none of it is an error. */
   async function loadPhotos(d) {
     const turn = ++asked, mine = d?.photo || null, { info = null } = d || {};
-    const more = place.isPin || place.isParking ? false : isAreaKind(place.kind) || place.kind === 'locality' || !!(info?.wikipedia || info?.wikidata);
+    const more = place.isPin || place.isParking ? false : isAreaKind(place.kind) || place.kind === 'locality' || !!(info?.wikipedia || info?.wikidata || info?.panoramax?.length);
     shots.show(mine && !(more && isCollage(mine.file)) ? [mine] : [], { wait: more }); // (a collage only when nothing better comes)
     around.show([]);
     const found = photosFor(place, info, { have: mine, signal: ctl.signal }).catch(() => ({ of: [], near: [] }));
