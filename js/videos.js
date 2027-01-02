@@ -16,9 +16,9 @@ const KEEP_MS = 30 * 24 * 3600 * 1000; // YouTube lets an app keep its lists for
 // What a place is. These words are no part of its own name, but they must not disagree: a mosque in Kovalam is not
 // Kovalam Beach. (The same idea as in match.py there.)
 const WHAT = {
-  temple: 'temple mandir mandira kovil kshetram kshethram devasthan devasthanam dham kavu monastery mahavihara math ashram मंदिर मन्दिर धाम आश्रम ക്ഷേത്രം', church: 'church basilica cathedral shrine', mosque: 'mosque masjid dargah juma मस्जिद दरगाह', synagogue: 'synagogue', gurudwara: 'gurudwara gurdwara takht takhat गुरुद्वारा',
-  falls: 'waterfall waterfalls falls जलप्रपात', beach: 'beach ബീച്ച്', dam: 'dam barrage lake reservoir', lake: 'lake jheel jhil backwaters kund pokhar झील कुंड', hill: 'hill hills peak parvat pahad mala para viewpoint mountain पर्वत पहाड़ी', museum: 'museum gallery संग्रहालय', stars: 'planetarium taramandal तारामंडल',
-  palace: 'palace महल', fort: 'fort qila kila kotta किला', cave: 'cave caves गुफा', stupa: 'stupa pagoda स्तूप', park: 'park garden gardens udyan पार्क उद्यान', wild: 'sanctuary reserve wildlife wls अभयारण्य', island: 'island द्वीप', bridge: 'bridge', lighthouse: 'lighthouse', ghat: 'ghat घाट', tomb: 'tomb makbara मकबरा', ruins: 'ruins university mahavihara', pillar: 'pillar pillars स्तंभ', memorial: 'memorial smarak स्मारक',
+  temple: 'temple temples mandir mandira kovil kshetram kshethram devasthan devasthanam dham kavu koil mandiram devalaya devasthana basadi basti derasar gompa monastery mahavihara math ashram मंदिर मन्दिर धाम आश्रम ക്ഷേത്രം', church: 'church basilica cathedral shrine', mosque: 'mosque masjid dargah juma मस्जिद दरगाह', synagogue: 'synagogue', gurudwara: 'gurudwara gurdwara takht takhat गुरुद्वारा',
+  falls: 'waterfall waterfalls falls जलप्रपात', beach: 'beach ബീച്ച്', dam: 'dam barrage lake reservoir', lake: 'lake jheel jhil backwaters kund pokhar झील कुंड', hill: 'hill hills peak parvat pahad betta gudda mala para viewpoint mountain पर्वत पहाड़ी', museum: 'museum gallery संग्रहालय', stars: 'planetarium taramandal तारामंडल',
+  palace: 'palace mahal haveli महल', fort: 'fort qila kila kotta किला', cave: 'cave caves गुफा', stupa: 'stupa pagoda स्तूप', park: 'park garden gardens udyan पार्क उद्यान', wild: 'sanctuary reserve wildlife wls अभयारण्य', island: 'island द्वीप', bridge: 'bridge setu', well: 'stepwell vav baori baoli bawdi', lighthouse: 'lighthouse', ghat: 'ghat घाट', tomb: 'tomb makbara मकबरा', ruins: 'ruins university mahavihara', pillar: 'pillar pillars स्तंभ', memorial: 'memorial smarak स्मारक',
 };
 const KIND_OF = new Map();
 for (const [what, ws] of Object.entries(WHAT)) for (const w of ws.split(' ')) KIND_OF.set(w, [...(KIND_OF.get(w) || []), what]);
@@ -29,6 +29,7 @@ const TRADE = /\b(hotel|lodge|resort|restaurant|caf[eé]|dhaba|store|stores|shop
 /** One word, with the many spellings of one sound made alike: "Mundeshwari" and "Mundeswary". */
 export function fold(w) {
   if (/[\u0900-\u0D7F]/.test(w)) return w.replace(/[\u093c\u200c\u200d]/g, '').replace(/ँ/g, 'ं').replace(/न्|म्/g, 'ं');
+  if (!/[a-z0-9]/i.test(w.normalize('NFKD'))) return w; // Urdu and other scripts: only the very same word
   let s = w.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/'s?$|[^a-z0-9]/g, '');
   for (const [a, b] of [['ph', 'f'], ['zh', 'l'], ['sh', 's'], ['th', 't'], ['dh', 'd'], ['bh', 'b'], ['kh', 'k'], ['gh', 'g'], ['ch', 'c'], ['jh', 'j'], ['ee', 'i'], ['oo', 'u'], ['ou', 'u'], ['w', 'v'], ['z', 's'], ['y', 'i']]) s = s.replaceAll(a, b);
   return s.replace(/(.)\1+/g, '$1').replace(/^([a-z]{3}.*?)[ah]+$/, '$1');
@@ -46,7 +47,7 @@ const agree = (a, b, kind) => { const x = kindsIn(a), y = kindsIn(b).length ? ki
 /** Is the place of the card the one that these videos are about? `where`: names of towns and the state, which may follow a name. `kind`: what it is, for a name that does not say. */
 export function isIt(place, names, where = new Set(), kind = '') {
   const mine = [...new Set([place.name, ...Object.values(place.names || {})].filter((n) => typeof n === 'string' && n))];
-  const same = (n, key = keyOf(n)) => names.some((x) => keyOf(x) === key && agree(n, x, kind));
+  const same = (n, key = keyOf(n)) => !!key && names.some((x) => keyOf(x) === key && agree(n, x, kind));
   return mine.some((n) => {
     if (TRADE.test(n)) return names.includes(n);
     if (same(n)) return true;

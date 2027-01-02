@@ -124,7 +124,16 @@ export const CONFIG = {
 
   // Videos of places (js/videos.js), from official tourism channels: made once a week by disha-live-data (videos/).
   // `states`: which files there are, each with a rough box [west, south, east, north].
-  videos: { data: globalThis.location?.hostname === 'satyam8h.github.io' ? 'https://satyam8h.github.io/disha-live-data/videos/v1/' : 'https://raw.githubusercontent.com/satyam8h/disha-live-data/videos-data/', states: { bihar: [83.2, 24.2, 88.4, 27.6], kerala: [74.8, 8.1, 77.5, 12.9] } },
+  videos: { data: globalThis.location?.hostname === 'satyam8h.github.io' ? 'https://satyam8h.github.io/disha-live-data/videos/v1/' : 'https://raw.githubusercontent.com/satyam8h/disha-live-data/videos-data/', states: {
+    andaman_nicobar: [92.2, 6.7, 94.3, 13.7], andhra_pradesh: [76.7, 12.6, 84.8, 19.2], arunachal_pradesh: [91.5, 26.6, 97.4, 29.4], assam: [89.6, 24.1, 96.1, 28.0],
+    bihar: [83.3, 24.2, 88.3, 27.6], chhattisgarh: [80.2, 17.7, 84.4, 24.2], delhi: [76.8, 28.4, 77.4, 28.9], goa: [73.6, 14.7, 74.4, 15.9],
+    gujarat: [68.1, 20.1, 74.5, 24.8], haryana: [74.4, 27.6, 77.7, 31.0], jammu_and_kashmir: [73.7, 32.2, 76.8, 34.8], jharkhand: [83.3, 21.9, 88.0, 25.4],
+    karnataka: [74.0, 11.5, 78.6, 18.5], kerala: [74.8, 8.2, 77.5, 12.8], ladakh: [75.3, 32.3, 79.5, 35.7], lakshadweep: [71.8, 8.2, 73.8, 12.4],
+    madhya_pradesh: [74.0, 21.0, 82.9, 26.9], maharashtra: [72.6, 15.6, 80.9, 22.1], meghalaya: [89.8, 25.0, 92.9, 26.2], mizoram: [92.2, 21.9, 93.5, 24.6],
+    nagaland: [93.3, 25.1, 95.3, 27.1], odisha: [81.3, 17.8, 87.5, 22.6], puducherry: [75.5, 10.8, 82.4, 16.8], punjab: [73.8, 29.5, 77.0, 32.6],
+    rajasthan: [69.4, 23.0, 78.3, 30.2], sikkim: [88.0, 27.0, 89.0, 28.2], tamil_nadu: [76.2, 8.0, 80.4, 13.6], telangana: [77.2, 15.8, 81.4, 20.0],
+    tripura: [91.1, 22.9, 92.4, 24.6], uttar_pradesh: [77.0, 23.8, 84.7, 30.5], uttarakhand: [77.5, 28.7, 81.1, 31.5], west_bengal: [85.8, 21.5, 89.9, 27.3],
+  } },
 
   // Railway crossings, tolls and speed breakers on the way (js/roadalerts.js), from the same weekly build.
   // (a list: the first address that answers is used)

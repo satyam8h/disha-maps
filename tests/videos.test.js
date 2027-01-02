@@ -4,6 +4,7 @@ import { isIt, fold, keyOf, videosFor, withVideos, length } from '../js/videos.j
 
 const is = (name, names, kind) => isIt({ name }, names, new Set(['patna', 'bihar', 'muzaffarpur'].map(fold)), kind);
 test('one place under its many spellings', () => {
+  assert.ok(!is('مسجد نعمان', ['Dal Lake', 'ڈل جھیل'])); assert.ok(is('Dal Lake', ['ڈل جھیل', 'Dal Lake'])); // a name in Urdu is not an empty name
   assert.ok(is('Baba Harihar Nath Mandir', ['Baba Hariharnath mandir'])); assert.ok(is('Mahaveer mandir, Patna', ['महावीर मंदिर', 'Mahavir Mandir'])); assert.ok(is('garib nath mandir,muzaffarpur,bihar', ['Shri Garib Nath Mandir']));
   assert.ok(isIt({ name: 'x', names: { hi: 'हरिहरनाथ मंदिर' } }, ['हरिहरनाथ मंदिर'])); assert.ok(is('ISKCON Temple Patna', ['ISKCON Temple']));
 });
@@ -16,7 +17,7 @@ test('videos only for places in the list, near enough, from a list that is fresh
   const file = { at: new Date().toISOString(), by: { UC1: 'Bihar Tourism' }, places: [{ la: 25.6203, lo: 85.1395, r: 1500, n: ['Golghar'], v: [['abcdefghij1', 'Golghar, Patna', 39, 2026, 'UC1'], ['bad id', 'x', 1, 2026, 'UC1']] }, { la: 25.6, lo: 85.1, r: 15000, a: 1, n: ['Patna', 'पटना'], v: [['abcdefghij2', 'Patna', 60, 2026, 'UC1']] }] };
   globalThis.fetch = async () => { asked++; return Response.json(file); };
   const ids = async (p) => (await videosFor({ name: 'Golghar', kind: 'attraction', lat: 25.62, lon: 85.14, ...p })).map((v) => v.yt);
-  assert.deepEqual(await ids({ lat: 28.6, lon: 77.2 }), []); assert.equal(asked, 0, 'outside these states nothing is asked');
+  assert.deepEqual(await ids({ lat: 31.6, lon: 77.3 }), []); assert.equal(asked, 0, 'outside these states nothing is asked');
   assert.deepEqual(await ids({}), ['abcdefghij1']); assert.deepEqual(await ids({ lat: 25.7 }), []); assert.deepEqual(await ids({ kind: 'restaurant' }), []); assert.deepEqual(await ids({ isPin: true }), []);
   assert.deepEqual(await ids({ name: 'Patna', kind: 'city' }), ['abcdefghij2']); assert.deepEqual(await ids({ name: 'Patna', kind: 'attraction' }), []); assert.equal(asked, 1, 'the file is read once');
 });
