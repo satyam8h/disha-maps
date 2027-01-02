@@ -90,6 +90,7 @@ async function installMocks(context, state) {
       if (fail('live')) return json({ error: 'down' }, 503);
       const rest = url.pathname.slice('/disha-live-data/v1/'.length);
       if (rest === 'index.json') return json(fx.liveIndex());
+      if (rest === 'world.json') return state.noWorld ? json({ error: 'not found' }, 404) : json({ build: 'test1', cameras: fx.worldList() });
       const m = /^tiles\/(\d+_\d+)\.json$/.exec(rest);
       const cams = m && fx.liveCameras()[m[1]];
       return cams ? json({ build: 'test1', cell: m[1], cameras: cams }) : json({ error: 'not found' }, 404);

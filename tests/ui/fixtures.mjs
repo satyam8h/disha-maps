@@ -289,6 +289,13 @@ export function liveCameras() {
   };
 }
 
+// The streams outside India (v1/world.json). The last one is off air.
+export const worldList = () => [
+  { id: 'yt:fx-tokyo', src: 'fx', name: 'Test Crossing', region: 'Tokyo, Japan', lat: 35.6595, lon: 139.7005, cc: 'JP', tz: 'Asia/Tokyo', cat: 'city', kind: 'live', by: 'Test TV', pick: 1, views: [{ yt: { v: 'tokyovideo1' } }] },
+  { id: 'yt:fx-venice', src: 'fx', name: 'Test Bridge', region: 'Venice, Italy', lat: 45.438, lon: 12.3359, cc: 'IT', tz: 'Europe/Rome', cat: 'city', kind: 'live', by: 'Test Venice', views: [{ yt: { v: 'venicevide1' } }] },
+  { id: 'yt:fx-rio', src: 'fx', name: 'Test Beach', region: 'Rio, Brazil', lat: -22.97, lon: -43.18, cc: 'BR', tz: 'America/Sao_Paulo', cat: 'city', kind: 'live', views: [{ yt: { v: 'beachvideo1' } }] },
+];
+
 // What the on-air relay answers for them (tools/onair/worker.js).
 export function onAir(now = Date.now()) {
   const next = new Date(now); next.setHours(23, 59, 0, 0);
@@ -297,6 +304,9 @@ export function onAir(now = Date.now()) {
     'yt:fx-chlive': { s: 'live', v: 'darshan-now', since: now - 1800e3 },
     'yt:fx-chdone': { s: 'soon', next: next.getTime() },
     'yt:fx-chshut': { s: 'off' },
+    'yt:fx-tokyo': { s: 'live', v: 'tokyo-now-1', since: now - 9e6 },
+    'yt:fx-venice': { s: 'live', v: 'venicevide1', since: now - 9e6 },
+    'yt:fx-rio': { s: 'off' },
   } };
 }
 

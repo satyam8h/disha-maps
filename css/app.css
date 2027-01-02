@@ -676,11 +676,28 @@ textarea.field { height: auto; min-height: 64px; padding: 10px 12px; font: inher
 .live-filter { margin: 2px 16px 8px; }
 .live-hint { margin: 6px 16px 12px; color: var(--text-2); font-size: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 /* On air now: the Indian streams that are live */
-.air-entry { margin-bottom: 6px; }
+.air-entry { margin-bottom: 2px; }
+.air-entry + :not(.air-entry) { margin-top: 6px; }
 .air-entry > .ico { color: var(--text-3); }
 .air-live { flex: none; padding: 3px 8px; border-radius: 6px; background: #d3343a; color: #fff; font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; }
 .air-row .item-sub { white-space: normal; }
 .air-row .air-place { color: var(--text-3); }
+.world-areas { padding-bottom: 6px; }
+.world-areas .pill { padding: 0 14px; }
+.world-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; padding-bottom: 8px; }
+.world-card { display: flex; flex-direction: column; align-items: stretch; text-align: left; min-width: 0; border-radius: var(--radius-sm); }
+.world-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.world-pic { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-3); color: var(--text-3); margin-bottom: 7px; }
+.world-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.world-pic .air-live { position: absolute; top: 7px; left: 7px; padding: 2px 7px; font-size: 11px; }
+.world-name { font-weight: 650; font-size: 14.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.world-where { color: var(--text-2); font-size: 12.5px; margin-top: 2px; }
+.world-time { display: flex; align-items: center; gap: 5px; color: var(--text-2); font-size: 12.5px; margin-top: 3px; }
+.world-time.day .ico { color: #c77700; }
+:root[data-theme="dark"] .world-time.day .ico { color: #f5b942; }
+.world-card.skel { pointer-events: none; opacity: 0.6; }
+.world-view > .live-body > .world-grid { padding: 8px 16px; }
+.world-note { padding: 2px 16px 4px; color: var(--text-2); font-size: 13px; }
 .icon-btn.busy .ico { animation: spin 0.9s linear infinite; }
 .live-foot { margin-top: 6px; }
 .live-foot .notice .ico { color: var(--text-3); }

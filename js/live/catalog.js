@@ -33,6 +33,9 @@ export class Catalog {
     this.tiles = new Map(); // key -> { at, cams } | Promise
     this.byId = new Map();
     this._indexP = null;
+    this.world = null;  // the streams outside India, once asked for
+    this.worldAt = 0;
+    this._worldP = null;
   }
 
   async loadIndex({ force = false } = {}) {
@@ -119,6 +122,21 @@ export class Catalog {
     const ok = got.filter((g) => g.status === 'fulfilled').flatMap((g) => g.value);
     if (keys.length && !got.some((g) => g.status === 'fulfilled')) throw got[0].reason;
     return ok.filter((c) => c.cc === cc && c.views[0]?.yt);
+  }
+
+  /** The live streams of places outside India, best known first: one small file (v1/world.json). */
+  async loadWorld() {
+    if (this.world && Date.now() - this.worldAt < INDEX_FRESH_MS) return this.world;
+    this._worldP ||= (async () => {
+      const res = await this.fetch(`${this.base}world.json`, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const j = await res.json();
+      if (!Array.isArray(j.cameras)) throw new Error('unknown list format');
+      this.world = j.cameras.map(cleanCamera).filter((c) => c && c.cc !== 'IN' && c.views[0]?.yt);
+      this.worldAt = Date.now();
+      return this.world;
+    })();
+    try { return await this._worldP; } finally { this._worldP = null; }
   }
 
   /** One camera by id; the position says which square to look in. */

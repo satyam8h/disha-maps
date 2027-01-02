@@ -9,11 +9,12 @@ import { LiveLayer } from './layer.js';
 import liveView from '../ui/views/live.js';
 import cameraView from '../ui/views/camera.js';
 import onAirView from '../ui/views/onair.js';
+import worldLiveView from '../ui/views/worldlive.js';
 import { OnAir, onVideo } from './onair.js';
 
 const LOOK_MS = 30 * 1000; // how often to see whether it is time to ask what is live
 
-export { liveView, cameraView, onAirView };
+export { liveView, cameraView, onAirView, worldLiveView };
 
 export function setupLive(ctx) {
   if (ctx.liveCtl) return ctx.liveCtl;
@@ -24,16 +25,18 @@ export function setupLive(ctx) {
     onAir: new OnAir(),
     timer: 0,
     layer: null,
+    world: { area: 'all', scroll: 0 }, // what Live around the world was showing
     pick: null, // cameras sharing one spot, listed in the Live panel
     listen(fn) {
       listeners.add(fn);
       try { fn(ctl.layer.lastState); } catch (e) { console.error(e); }
       return () => listeners.delete(fn);
     },
-    open(rec) {
+    /** { fly: true } takes the map there from anywhere, also when it is zoomed in on another place. */
+    open(rec, { fly = false } = {}) {
       const v = rec.views[0]?.yt && ctl.onAir.liveVideo(rec.id);
       if (v) rec = onVideo(rec, v); // straight to the video that is live
-      ctx.router.open('camera', { rec }, { replace: ctx.router.viewName === 'camera' });
+      ctx.router.open('camera', { rec, fly }, { replace: ctx.router.viewName === 'camera' });
     },
     openMany(recs) {
       ctl.pick = recs;
@@ -68,7 +71,7 @@ export function setupLive(ctx) {
 }
 
 /** The screens of Disha Live. */
-export const LIVE_VIEWS = new Set(['live', 'camera', 'onair']);
+export const LIVE_VIEWS = new Set(['live', 'camera', 'onair', 'worldlive']);
 
 /** Called for every view the app shows: the camera layer belongs to the Live screens only. */
 export function onView(ctx, name) {
