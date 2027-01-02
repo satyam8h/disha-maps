@@ -1,7 +1,7 @@
 // The relay for street photos: a Cloudflare Worker. Disha is a public web page, so a key inside it could be read
 // by anyone. The page asks this relay, which adds the Mapillary key and passes on the few photos worth showing.
 //
-//   GET /near/{lat},{lon}   up to 6 photos of the street near that spot: { photos: [{ id, image, tiny, year, by, ratio, away }] }
+//   GET /near/{lat},{lon}   up to 4 photos of the street near that spot: { photos: [{ id, image, tiny, year, by, ratio, away }] }
 //   GET /check              open it in a browser to see whether the key works
 //
 // To set up your own (free): make a Worker with this code, add the "Client Token" of an app from
@@ -9,7 +9,7 @@
 // in SITE below, and the Worker's address in js/config.js. Never put the key itself in a file.
 
 const SITE = 'https://satyam8h.github.io';
-const MOST = 6, REACH = 150, APART = 30; // photos; metres around the spot; metres between two photos
+const MOST = 4, REACH = 150, APART = 60; // photos; metres around the spot; metres between two photos
 const FIELDS = 'id,thumb_256_url,thumb_1024_url,captured_at,compass_angle,computed_compass_angle,geometry,computed_geometry,creator.username,width,height,quality_score';
 
 const say = (body, status = 200, keep = 'no-store') => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json', 'Cache-Control': keep, 'Access-Control-Allow-Origin': SITE } });

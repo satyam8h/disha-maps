@@ -9,11 +9,11 @@ const shot = (id, north, more = {}) => ({ id, thumb_1024_url: `https://x/${id}.j
 const ids = (l) => pick(l, SPOT, NOW).map((p) => p.id);
 
 test('the photo that looks at the place comes before a nearer one that looks away', () => {
-  assert.deepEqual(ids([shot('away', 20, { compass_angle: 0 }), shot('at', 60)]), ['at', 'away']);
+  assert.deepEqual(ids([shot('away', -20, { compass_angle: 180 }), shot('at', 50)]), ['at', 'away']);
 });
-test('no blurred, tiny, far or wide-strip photos, no two from one point, six at most', () => {
+test('no blurred, tiny, far or wide-strip photos, no two from one point, four at most', () => {
   assert.deepEqual(ids([shot('blur', 10, { quality_score: 0.1 }), shot('small', 10, { width: 320 }), shot('far', 400), shot('strip', 10, { width: 9000 }), shot('gone', 10, { thumb_1024_url: undefined }), shot('a', 20), shot('b', 25)]), ['a']);
-  assert.equal(ids(Array.from({ length: 200 }, (_, i) => shot(`${i}`, i - 100))).length, 6);
+  assert.equal(ids(Array.from({ length: 200 }, (_, i) => shot(`${i}`, (i - 100) * 1.4))).length, 4);
   assert.deepEqual(pick(undefined, SPOT), []);
 });
 test('relay: only for Disha, keeps the key out of every answer, and is quiet without one', async (t) => {
