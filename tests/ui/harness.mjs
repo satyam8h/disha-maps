@@ -154,6 +154,8 @@ async function installMocks(context, state) {
       return json(fx.overpass(req.postData() || ''));
     }
     // More photos (js/photos.js): none by default.
+    if (/disha-live-data\/videos/.test(url.pathname)) return json(state.videos || { at: '2000-01-01', by: {}, places: [] });
+    if (/youtube-nocookie/.test(host) && state.videos) return route.fulfill({ contentType: 'text/html', body: '<body style="background:#234;color:#fff">player' });
     if (/disha-street/.test(host)) return json({ photos: (url.pathname.startsWith('/own/') ? state.ownPhotos : state.street) || [] });
     if (state.wiki && /wikipedia|wikidata|wikimedia/.test(host) && !url.pathname.includes('/page/summary/') && !/\.(png|jpe?g|webp)$/i.test(url.pathname)) { const out = state.wiki(url); if (out) return json(out); }
     if (/wikipedia\.org$/.test(host)) return url.pathname.includes('/page/summary/') ? json(fx.wikipediaSummary(url.pathname.split('/page/summary/')[1])) : json({}, 404);

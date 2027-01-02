@@ -1113,6 +1113,7 @@ export default {
   "Not the same every week. This is the coming week.": "हर हफ़्ते एक जैसा नहीं। यह आने वाले हफ़्ते का समय है।",
   "As listed by {name}": "{name} की सूची के अनुसार",
   "Photo: {name}": "फ़ोटो: {name}",
+  "Video: {name}": "वीडियो: {name}",
   "Nearby": "आसपास",
   "Street nearby": "पास की सड़क",
   "Street nearby, {year}": "पास की सड़क, {year}",

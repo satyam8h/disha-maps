@@ -3,7 +3,8 @@
 //
 //   GET /around/{lat},{lon}  up to 4 photos of the street near that spot, from Mapillary and Panoramax:
 //                            { photos: [{ id, from, image, tiny, large, year, by, licence, ratio, away }] }
-//   GET /own/{id},{id}       the Panoramax photos with these numbers, in the same shape: OpenStreetMap names them for a place
+//   GET /own/{id},{id}       the photos with these numbers, of Panoramax or Mapillary, in the same shape: OpenStreetMap names
+//                            them for a place
 //   GET /near/{lat},{lon}    as /around, from Mapillary alone (Disha asked this until January 2027)
 //   GET /check              open it in a browser to see whether the key works
 //
@@ -94,8 +95,14 @@ async function around(spot, env) {
   return { photos: pick([...(m.list || []), ...(p || [])], spot), all: !!m.list && !!p, none: !m.list && !p };
 }
 
-async function own(ids) {
-  const found = new Map((await askPanoramax(`ids=${ids.join(',')}`)).map(ofPanoramax).filter(Boolean).map((p) => [p.out.id, p.out]));
+async function own(ids, env) {
+  const theirs = ids.filter((id) => id.includes('-')), one = async (id) => { // (Mapillary tells about one number at a time)
+    const res = await fetch(`https://graph.mapillary.com/${id}?fields=${FIELDS},is_pano`, { headers: { Authorization: `OAuth ${env.MAPILLARY_TOKEN}` } });
+    const p = res.ok ? await res.json() : null;
+    return p?.thumb_1024_url && !p.is_pano ? { id: String(p.id), image: p.thumb_1024_url, tiny: p.thumb_256_url || '', year: p.captured_at ? new Date(p.captured_at).getUTCFullYear() : 0, by: p.creator?.username || '', ratio: p.width && p.height ? +(p.width / p.height).toFixed(2) : 1.33 } : null;
+  };
+  const [pano, mine] = await Promise.all([theirs.length ? askPanoramax(`ids=${theirs.join(',')}`) : [], env.MAPILLARY_TOKEN ? Promise.all(ids.filter((id) => !id.includes('-')).slice(0, 4).map((id) => one(id).catch(() => null))) : []]);
+  const found = new Map([...pano.map(ofPanoramax).filter(Boolean).map((p) => p.out), ...mine.filter(Boolean)].map((p) => [p.id, p]));
   return ids.map((id) => found.get(id)).filter(Boolean);
 }
 
@@ -118,8 +125,8 @@ export default {
     if (origin && origin !== SITE) return say('Forbidden', 403);
     if (request.method !== 'GET') return say('Not found', 404);
     if (pathname === '/check') return check(env);
-    const wanted = pathname.match(/^\/own\/([0-9a-f-]{36}(?:,[0-9a-f-]{36}){0,7})$/);
-    if (wanted) return own(wanted[1].split(',')).then((photos) => say({ photos }, 200, 'public, max-age=86400'), () => say({ photos: [] }, 502));
+    const wanted = pathname.match(/^\/own\/((?:[0-9a-f-]{36}|\d{10,20})(?:,(?:[0-9a-f-]{36}|\d{10,20})){0,7})$/);
+    if (wanted) return own(wanted[1].split(','), env).then((photos) => say({ photos }, 200, 'public, max-age=3600'), () => say({ photos: [] }, 502));
     const m = pathname.match(/^\/(?:near|around)\/(-?\d{1,2}(?:\.\d{1,6})?),(-?\d{1,3}(?:\.\d{1,6})?)$/);
     if (!m || Math.abs(m[1]) > 85 || Math.abs(m[2]) > 180) return say('Not found', 404);
     if (pathname.startsWith('/around/')) {

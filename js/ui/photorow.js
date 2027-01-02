@@ -4,12 +4,15 @@
 
 import { h, ic } from './dom.js';
 import { t } from '../i18n.js';
+import { length } from '../videos.js';
 
 /** On a slow or costly line the smaller photo does. */
 const slowLine = () => { const line = globalThis.navigator?.connection; return !!(line?.saveData || /2g|3g/.test(line?.effectiveType || '')); };
 const byLine = (p) => (p.wikipedia ? t('Wikipedia') : [p.author || t('Wikimedia Commons'), p.licence].filter(Boolean).join(' · '));
 /** What is written under a photo. One of the street must never carry the name of the place. */
 const nameOf = (p, name) => (p.road ? (p.year ? t('Street nearby, {year}', { year: p.year }) : t('Street nearby')) : p.title || name());
+/** YouTube's own player, as it is. It needs to know which site it is on, and nothing may lie over it. */
+const player = (p) => h('iframe', { class: 'v-yt', src: `https://www.youtube-nocookie.com/embed/${p.yt}?autoplay=1&playsinline=1&rel=0`, title: p.title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', referrerpolicy: 'strict-origin-when-cross-origin' });
 const small = (p) => (slowLine() ? p.tiny || p.image.replace(/\/500px-/, '/330px-') : p.image);
 const outside = (href) => ({ href, target: '_blank', rel: 'noopener noreferrer' });
 
@@ -35,8 +38,8 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
     tile.style.setProperty('--r', String(Math.min(1.8, Math.max(0.65, photo.ratio || 1.5))));
     const img = h('img', { src: small(photo), alt: nameOf(photo, name), loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onError: () => gone(photo, tile) });
     tile.append(
-      h('button', { type: 'button', class: 'p-open', 'aria-label': t('Photo: {name}', { name: nameOf(photo, name) }), onClick: () => open(photo) }, img));
-    if (photo.video) tile.append(h('span', { class: 'p-play' }, ic('play', { size: 28 })), h('span', { class: 'p-tag' }, t('Video')));
+      h('button', { type: 'button', class: 'p-open', 'aria-label': t(photo.yt ? 'Video: {name}' : 'Photo: {name}', { name: nameOf(photo, name) }), onClick: () => open(photo) }, img));
+    if (photo.video || photo.yt) tile.append(h('span', { class: 'p-play' }, ic('play', { size: 28 })), h('span', { class: 'p-tag' }, photo.yt ? `${t('Video')} · ${length(photo.seconds)}` : t('Video')));
     return tile;
   }
 
@@ -74,6 +77,7 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
     const fill = (i) => { // only the one on screen and its neighbours are loaded
       const p = shots[i], one = ones[i];
       if (!p || one.firstChild) return;
+      if (p.yt) { one.append(h('img', { src: p.image, alt: '', referrerpolicy: 'no-referrer' })); return; } // (see() puts the player there)
       if (p.video) { one.append(h('video', { src: p.video, poster: p.image, controls: true, playsinline: true, preload: 'none' })); return; }
       const img = h('img', { src: (!slowLine() && p.large) || p.image, alt: nameOf(p, name), referrerpolicy: 'no-referrer', onError: () => {
         if (img.src !== p.image && p.large) { img.src = p.image; p.large = ''; } else one.replaceChildren(h('span', null, t('This photo did not load')));
@@ -83,8 +87,11 @@ export function photoRow(ctx, { title = '', note = '', name = () => '' } = {}) {
     const see = (i) => {
       if (i === now || !shots[i]) return;
       ones[now]?.querySelector('video')?.pause();
+      if (shots[now]?.yt) { ones[now].replaceChildren(); fill(now); } // it stops when it is out of sight
       now = i;
       fill(i); fill(i + 1); fill(i - 1);
+      box.classList.toggle('yt', !!shots[i].yt);
+      if (shots[i].yt) ones[i].replaceChildren(player(shots[i]));
       count.textContent = shots.length > 1 ? t('Photo {n} of {total}', { n: i + 1, total: shots.length }) : '';
       prev.hidden = i === 0; next.hidden = i === shots.length - 1;
       const p = shots[i];

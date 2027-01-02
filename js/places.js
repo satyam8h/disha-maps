@@ -134,7 +134,7 @@ export function describeTags(tags = {}, { now = new Date() } = {}) {
     wikipedia: tags.wikipedia || '', wikidata: tags.wikidata || '',
     commons: tags.wikimedia_commons || tags.image || '',
     photo: photoOf(tags.photo),
-    panoramax: panoramaxOf(tags),
+    panoramax: panoramaxOf(tags), mapillary: mapillaryOf(tags),
     hoursBy: tags['hours:by'] || '',
   };
 }
@@ -204,6 +204,9 @@ export function panoramaxOf(tags) {
   const all = Object.keys(tags || {}).filter((k) => /^panoramax(:\d{1,2})?$/.test(k)).sort((a, b) => nth(a) - nth(b)).flatMap((k) => String(tags[k]).toLowerCase().match(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g) || []);
   return [...new Set(all)].slice(0, 8);
 }
+
+/** The same on Mapillary: mapillary, mapillary:0 … Only plain numbers; some people wrote whole addresses or a spot. */
+export const mapillaryOf = (tags) => [...new Set(Object.keys(tags || {}).filter((k) => /^mapillary(:\d{1,2})?$/.test(k)).sort().flatMap((k) => String(tags[k]).split(/[;,\s]+/).filter((x) => /^\d{10,20}$/.test(x))))].slice(0, 4);
 
 /** The photo that our own files have for a place (states/photos.csv.gz of disha-live-data): "file|author|licence". */
 export function photoOf(value) {

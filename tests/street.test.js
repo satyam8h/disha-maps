@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import relay, { pick, ofPanoramax } from '../tools/street/worker.js';
 import { toStreet, photosFor } from '../js/photos.js';
-import { panoramaxOf } from '../js/places.js';
+import { panoramaxOf, mapillaryOf } from '../js/places.js';
 
 const NOW = Date.parse('2027-01-02T00:00:00Z'), SPOT = { lat: 25.61, lon: 85.14 }, SITE = 'https://satyam8h.github.io';
 /** A photo `north` metres north of the spot, looking south at it unless told otherwise. */
@@ -65,4 +65,12 @@ test('the photos that OpenStreetMap names for a place come first and are of the 
   globalThis.fetch = async (url) => { asked.push(String(url)); return Response.json(/\/own\//.test(url) ? { photos: [1, 2].map((n) => ({ id: ID(n), from: 'panoramax', image: `https://p/${n}.jpg`, by: 'asha', licence: 'CC BY-SA 4.0' })) } : { query: { pages: [] } }); };
   const r = await photosFor({ id: 'own1', name: 'Anupam', kind: 'food', ...SPOT }, { panoramax: [ID(1), ID(2)] }, {});
   assert.equal(r.of.length, 2); assert.equal(r.of[0].road, false); assert.match(r.of[0].licence, /^Panoramax · CC BY-SA/); assert.equal(r.near.length, 0); assert.ok(!asked.some((u) => /around/.test(u)));
+});
+
+test('a place\'s own photo may also be on Mapillary, named by its number', async (t) => {
+  assert.deepEqual(mapillaryOf({ mapillary: '794332375033490;123', 'mapillary:0': '3780526668732444', name: 'x' }), ['794332375033490', '3780526668732444']); assert.deepEqual(mapillaryOf({ mapillary: 'https://www.mapillary.com/map/im/abc' }), []);
+  const real = globalThis.fetch; t.after(() => { globalThis.fetch = real; }); const asked = [];
+  globalThis.fetch = async (url, o) => { asked.push(String(url)); if (/panoramax/.test(url)) return Response.json({ features: [pano(1, 5)] }); return /111111111111/.test(url) ? new Response('', { status: 404 }) : Response.json({ ...shot('794332375033490', 0), is_pano: /222222222222/.test(url) }); };
+  const r = await relay.fetch(new Request(`https://r.dev/own/794332375033490,111111111111,222222222222,${ID(1)}`, { headers: { Origin: SITE } }), { MAPILLARY_TOKEN: 'SECRET' });
+  assert.deepEqual((await r.json()).photos.map((p) => p.id), ['794332375033490', ID(1)]); assert.ok(!asked.some((u) => u.includes('SECRET')));
 });

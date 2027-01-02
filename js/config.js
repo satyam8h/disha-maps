@@ -122,6 +122,10 @@ export const CONFIG = {
   // Panoramax, and the photos that OpenStreetMap names for a place: tools/street/worker.js.
   street: 'https://disha-street.sellerscalpel.workers.dev/',
 
+  // Videos of places (js/videos.js), from official tourism channels: made once a week by disha-live-data (videos/).
+  // `states`: which files there are, each with a rough box [west, south, east, north].
+  videos: { data: globalThis.location?.hostname === 'satyam8h.github.io' ? 'https://satyam8h.github.io/disha-live-data/videos/v1/' : 'https://raw.githubusercontent.com/satyam8h/disha-live-data/videos-data/', states: { bihar: [83.2, 24.2, 88.4, 27.6], kerala: [74.8, 8.1, 77.5, 12.9] } },
+
   // Railway crossings, tolls and speed breakers on the way (js/roadalerts.js), from the same weekly build.
   // (a list: the first address that answers is used)
   alerts: { data: ['https://satyam8h.github.io/disha-live-data/places/v1/alerts/'] },

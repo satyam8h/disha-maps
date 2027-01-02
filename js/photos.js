@@ -217,7 +217,8 @@ export async function photosFor(place, info, { have = null, signal } = {}) {
   let of = [], near = [], failed = false, collage = !!have && isCollage(have.file);
   const tried = (p) => orNothing(p.catch((e) => { failed = true; throw e; }));
 
-  const theirs = info?.panoramax?.length && CONFIG.street ? tried(ownOf(info.panoramax, signal)) : [];
+  const ids = [...(info?.panoramax || []), ...(info?.mapillary || [])].slice(0, 8);
+  const theirs = ids.length && CONFIG.street ? tried(ownOf(ids, signal)) : [];
   const named = info && (info.wikipedia || info.wikidata || /^Category:/i.test(info.commons || ''));
   if (named) {
     const s = await tried(subjectOf(info, signal).then((x) => [x]));

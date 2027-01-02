@@ -2963,6 +2963,24 @@ try {
       const foot = await page.locator('.v-foot').textContent(); assert.ok(foot.includes('Truffles') && foot.includes('asha · Panoramax · CC BY-SA 4.0'), foot);
       await page.goBack(); await settle(page, 300); delete x.tags.panoramax; state.wiki = before; state.ownPhotos = [];
     });
+    await step(`${lang}: videos of a place play in YouTube's own player, which stops when it is left`, async () => {
+      const x = fx.PLACES.find((p) => p.name === 'Lalbagh Botanical Garden') || fx.PLACES.find((p) => /park|garden/i.test(p.value)), before = state.wiki;
+      state.wiki = (url) => (/wikidata/.test(url.hostname) ? { entities: {} } : { items: [], query: { pages: [] } });
+      state.videos = { at: new Date().toISOString(), by: { UCx: 'Bihar Tourism' }, places: [{ la: x.lat, lo: x.lon, r: 1500, n: [x.name], v: [['aaaaaaaaaa1', 'A walk in the garden', 65, 2026, 'UCx'], ['aaaaaaaaaa2', 'The garden in the evening', 31, 2026, 'UCx']] }] };
+      await page.evaluate(async () => { const { CONFIG } = await import('./js/config.js'); window.__states = CONFIG.videos.states; CONFIG.videos.states = { test: [77, 12, 78, 14] }; });
+      await go(x.name); await page.locator(`${row} .p-tag`).nth(1).waitFor({ timeout: 6000 });
+      assert.deepEqual(await page.locator(`${row} .p-tag`).allTextContents(), [`${say('Video')} · 1:05`, `${say('Video')} · 0:31`]);
+      await page.locator(row).first().scrollIntoViewIfNeeded(); await shot(page, `videos${hindi ? '-hi' : ''}`);
+      await page.locator(`${row} .p-play`).first().locator('xpath=..').locator('.p-open').click(); await page.locator('.viewer iframe').waitFor({ timeout: 3000 });
+      assert.match(await page.locator('.viewer iframe').getAttribute('src'), /^https:\/\/www\.youtube-nocookie\.com\/embed\/aaaaaaaaaa1\?/);
+      const foot = await page.locator('.v-foot').textContent(); assert.ok(foot.includes('A walk in the garden') && foot.includes('Bihar Tourism · YouTube'), foot);
+      const over = await page.evaluate(() => { const f = document.querySelector('.viewer iframe').getBoundingClientRect(); return [...document.querySelectorAll('.viewer .v-btn, .viewer .v-foot, .viewer .v-top')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && r.bottom > f.top + 1 && r.top < f.bottom - 1 && r.right > f.left && r.left < f.right; }).map((b) => b.className); });
+      assert.deepEqual(over, [], 'nothing lies over the player'); await shot(page, `videos-player${hindi ? '-hi' : ''}`);
+      await page.locator('.v-side.next').click(); await page.locator('.viewer iframe[src*="aaaaaaaaaa2"]').waitFor({ timeout: 4000 });
+      assert.equal(await page.locator('.viewer iframe').count(), 1, 'the first one is gone');
+      await page.goBack(); await settle(page, 300); assert.equal(await page.locator('iframe').count(), 0); state.wiki = before; state.videos = null;
+      await page.evaluate(async () => { const { CONFIG } = await import('./js/config.js'); CONFIG.videos.states = window.__states; });
+    });
     await step(`${lang}: without an answer the card is as it was`, async () => {
       state.wiki = () => ({ error: { code: 'broken' } });
       await go('Lalbagh'); await page.locator('.photos .hero img').waitFor({ timeout: 5000 }); await settle(page, 900);

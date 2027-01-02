@@ -24,6 +24,7 @@ import { t, placeName } from '../../i18n.js';
 import { answer, asSaid, FARTHEST } from '../../answers.js';
 import { photosFor, isCollage } from '../../photos.js';
 import { photoRow } from '../photorow.js';
+import { videosFor, withVideos } from '../../videos.js';
 import { liveAt } from '../../live/at.js';
 import { askHours } from '../hoursform.js';
 import { addedBy, askMine, canAdd, canSayHours, hoursFor, isHelper, reportPlace, sayHours, takeBack } from '../../added.js';
@@ -191,16 +192,19 @@ export default function placeView(ctx, params) {
   /** What is known already is there at once; the rest comes when it comes, and none of it is an error. */
   async function loadPhotos(d) {
     const turn = ++asked, mine = d?.photo || null, { info = null } = d || {};
-    const more = place.isPin || place.isParking ? false : isAreaKind(place.kind) || place.kind === 'locality' || !!(info?.wikipedia || info?.wikidata || info?.panoramax?.length);
+    const more = place.isPin || place.isParking ? false : isAreaKind(place.kind) || place.kind === 'locality' || !!(info?.wikipedia || info?.wikidata || info?.panoramax?.length || info?.mapillary?.length);
     shots.show(mine && !(more && isCollage(mine.file)) ? [mine] : [], { wait: more }); // (a collage only when nothing better comes)
     around.show([]);
     const found = photosFor(place, info, { have: mine, signal: ctl.signal }).catch(() => ({ of: [], near: [] }));
     const live = liveAt(ctx, place, { signal: ctl.signal }).catch(() => null);
+    const films = videosFor(place).catch(() => []);
     const [{ of, near, instead }, cam] = await Promise.all([found, live]);
     if (ctl.signal.aborted || turn !== asked) return;
     const all = mine && !instead && !of.some((p) => p === mine || p.file === mine.file) ? [mine, ...of] : of;
     shots.show(all, { live: cam });
     around.show(near);
+    const clips = await films;
+    if (clips.length && !ctl.signal.aborted && turn === asked) shots.show(withVideos(all, clips), { live: cam });
   }
 
   function kv({ icon: name, main, sub, onClick, href, end, newTab }) {
