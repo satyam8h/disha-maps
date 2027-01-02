@@ -5,6 +5,7 @@
 //   POST /times                  how long a road takes now, a faster way if there is one, and the speed limits
 //   GET  /check                  open it in a browser to see whether /times works
 //   GET  /check-limits           open it to see whether speed limits and lane arrows come back (4 questions)
+//   GET  /check-alerts           open it to see how many road alerts there are in a few cities (8 questions)
 //
 // To set up your own (free): make a Worker with this code, add your TomTom key to it as a secret named
 // TOMTOM_API_KEY, put your site's address in SITE below, and the Worker's address in js/config.js.
@@ -88,6 +89,33 @@ async function checkLimits(env) {
   return text(out.join('\n\n'), 200);
 }
 
+const KINDS = { 0: 'unknown', 1: 'accident', 2: 'fog', 3: 'danger', 4: 'rain', 5: 'ice', 6: 'jam', 7: 'lane closed', 8: 'road closed', 9: 'road works', 10: 'wind', 11: 'flooding', 14: 'broken-down vehicle' };
+// West, south, east, north. TomTom allows at most 10,000 square km for one question.
+const ALERT_PLACES = {
+  Delhi: '76.85,28.40,77.45,28.88', Mumbai: '72.77,18.89,73.15,19.30', Bengaluru: '77.40,12.80,77.80,13.15', Patna: '84.90,25.45,85.45,25.75',
+  'Mumbai-Pune road': '73.10,18.60,73.85,19.05', 'Gaya, Bihar': '84.70,24.50,85.50,25.20', London: '-0.45,51.30,0.20,51.68', 'New York': '-74.10,40.58,-73.75,40.88',
+};
+const ALERT_FIELDS = '{incidents{type,properties{iconCategory,events{description},startTime,endTime,from,to,length,delay,roadNumbers,lastReportTime,numberOfReports,probabilityOfOccurrence}}}';
+let alertsSeen = null; // the last answer, so that opening the page again and again costs nothing
+
+/** How many road alerts TomTom has right now in a few cities, by kind, with examples (8 questions, at most every 10 minutes). */
+async function checkAlerts(env) {
+  if (alertsSeen && Date.now() - alertsSeen.at < 600e3) return text(alertsSeen.words, 200);
+  const out = await Promise.all(Object.entries(ALERT_PLACES).map(async ([name, bbox]) => {
+    const p = new URLSearchParams({ key: env.TOMTOM_API_KEY, bbox, fields: ALERT_FIELDS, language: 'en-GB', timeValidityFilter: 'present' });
+    const res = await fetch(`https://api.tomtom.com/traffic/services/5/incidentDetails?${p}`);
+    if (!res.ok) return `${name}: TomTom answered ${res.status}: ${(await res.text()).slice(0, 200)}`;
+    const all = ((await res.json()).incidents || []).map((i) => i.properties || {});
+    const n = {};
+    for (const a of all) { const k = KINDS[a.iconCategory] || `kind ${a.iconCategory}`; n[k] = (n[k] || 0) + 1; }
+    const show = all.filter((a) => a.iconCategory !== 6).slice(0, 6).map((a) => `  - ${KINDS[a.iconCategory]}: ${(a.events || []).map((e) => e.description).join(', ')} | ${a.from || '?'} to ${a.to || '?'} | ${(a.roadNumbers || []).join('/') || 'no number'} | since ${a.startTime || '?'} until ${a.endTime || '?'} | last report ${a.lastReportTime || '?'} | ${a.probabilityOfOccurrence || ''}`);
+    return [`${name}: ${all.length} alerts. ${Object.entries(n).map(([k, v]) => `${k} ${v}`).join(', ')}`, ...show].join('\n');
+  }));
+  const words = `${new Date().toISOString()}\n\n${out.join('\n\n')}`;
+  if (!/TomTom answered/.test(words)) alertsSeen = { at: Date.now(), words };
+  return text(words, 200);
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
@@ -97,6 +125,7 @@ export default {
     if (path === '/times' && request.method === 'POST') return times(request, env);
     if (path === '/check' && request.method === 'GET') return check(env);
     if (path === '/check-limits' && request.method === 'GET') return checkLimits(env);
+    if (path === '/check-alerts' && request.method === 'GET') return checkAlerts(env);
 
     const tile = path.match(/^\/flow\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.png$/);
     if (request.method !== 'GET' || !tile) return text('Not found', 404);
