@@ -122,6 +122,13 @@ async function installMocks(context, state) {
       if (url.pathname === '/route') { const out = fx.valhallaRoute(url); return out && out.__status ? json(out.body, out.__status) : json(out); }
       if (url.pathname === '/isochrone') return json(fx.valhallaIsochrone(url));
     }
+    // Closed roads and road works: a relay that doesn't have them yet, unless a test sets some.
+    if (host === 'disha-traffic.sellerscalpel.workers.dev' && url.pathname.startsWith('/alert')) {
+      if (!state.closures) return route.fulfill({ status: 404, headers: cors, body: 'Not found' });
+      const m = /^\/alerts\/(\d+)\/(\d+)\/(\d+)\.pbf$/.exec(url.pathname);
+      if (m) return route.fulfill({ contentType: 'application/x-protobuf', headers: cors, body: fx.alertPiece(state.closures, +m[1], +m[2], +m[3]) });
+      return json({ incidents: [{ properties: { startTime: new Date(Date.now() - 200 * 864e5).toISOString(), from: 'First Road', to: 'Second Road' } }] });
+    }
     if (host === 'disha-traffic.sellerscalpel.workers.dev' && url.pathname === '/times') {
       state.asked = [...(state.asked || []), JSON.parse(req.postData())];
       if (!state.traffic) return route.fulfill({ status: 404, headers: cors, body: 'Not found' }); // a relay that can't do this yet

@@ -1326,6 +1326,52 @@ try {
   }
 
   // ============================================================================================
+  console.log('\nPhone · closed roads and road works');
+  {
+    const o = await fresh(browser, base);
+    const page = o.page;
+    const on = () => page.evaluate(() => (window.__disha.map.closures || []).map((a) => [a.kind, a.both]));
+    await step('off at first; a relay without them: said once, and the map goes on', async () => {
+      assert.deepEqual(await on(), []);
+      await page.evaluate(() => window.__disha.map.goTo(77.5946, 12.9716, { zoom: 14, duration: 0 }));
+      await page.evaluate(() => document.querySelector('#c-layers').click());
+      await page.locator('#modal .setting', { hasText: 'Closed roads' }).click();
+      await page.locator('#toast, .toast', { hasText: 'Closed roads can’t be shown' }).first().waitFor({ timeout: 8000 });
+      await page.locator('#modal .btn', { hasText: 'Done' }).click();
+      assert.ok(/TomTom/.test(await text(page, '#attrib')));
+    });
+    await step('signs on the map, both directions as one; a tap says since when, and that it may be over', async () => {
+      const a = [[77.5940, 12.9716], [77.5952, 12.9716]];
+      o.state.closures = [{ id: 'TTI-1', cat: 8, line: a }, { id: 'TTI-2', cat: 8, line: [...a].reverse() }, { id: 'TTI-3', cat: 6, line: a }, { id: 'TTI-4', cat: 9, line: [[77.5900, 12.9750], [77.5910, 12.9750]] }];
+      await page.evaluate(() => { window.__disha.closures.until = 0; window.__disha.map.emit('moveend', window.__disha.map.view()); });
+      await page.waitForFunction(() => window.__disha.map.closures?.length === 2, null, { timeout: 8000 });
+      assert.deepEqual((await on()).sort(), [['closed', true], ['works', false]]);
+      await page.evaluate(() => window.__disha.map.emit('closure', window.__disha.map.closures.find((c) => c.both)));
+      await page.locator('#modal', { hasText: 'Between First Road and Second Road' }).waitFor({ timeout: 8000 });
+      assert.match(await text(page, '#modal'), /Road may be closed[\s\S]*Reported for about 7 months\. That is long ago, so it may be over by now\.[\s\S]*In both directions/);
+      await shot(page, '23a-closed-road');
+      await page.locator('#modal .btn', { hasText: 'OK' }).click();
+      await settle(page, 400);
+    });
+    await step('on a route: said, tagged, credited, with a way around', async () => {
+      await searchAndOpen(page, 'cubbon', 'Cubbon Park');
+      await pill(page, 'Directions').click();
+      await page.locator('#panel .route').first().waitFor({ timeout: 8000 });
+      const line = await page.evaluate(() => { const r = window.__disha.dir.routes[0], n = r.coords.length; return r.coords.slice(Math.floor(n * 0.4), Math.floor(n * 0.6) + 2); });
+      o.state.closures = [{ id: 'TTI-9', cat: 8, line }];
+      await page.evaluate(() => { window.__disha.closures.pieces.map.clear(); window.__disha.dir.routes.forEach((r) => { r.closures = null; }); });
+      await page.locator('#panel .mode').nth(2).click(); await settle(page, 1200);
+      await page.locator('#panel .mode').nth(0).click();
+      await page.locator('#panel .notice', { hasText: 'may be closed' }).first().waitFor({ timeout: 8000 });
+      assert.match(await text(page, '#panel'), /from the start\.[\s\S]*Find a way around[\s\S]*May be closed[\s\S]*Closed roads and road works © TomTom/);
+      await shot(page, '23b-closed-on-route');
+      await page.locator('#panel .notice button', { hasText: 'Find a way around' }).click();
+      await page.locator('#panel .notice', { hasText: /stays off the road that may be closed|no way around that road/ }).waitFor({ timeout: 12000 });
+    });
+    await step('no console errors', async () => assert.deepEqual(o.errors, []));
+    await o.context.close();
+  }
+
   console.log('\nPhone · live traffic in driving times');
   {
     const planTo = async (page, directions = 'Directions') => {

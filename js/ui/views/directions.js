@@ -7,7 +7,8 @@ import { fetchRoutes, MODES, MODE_ORDER, RouteError, activeOptions, settingNames
 import { routeLink, linkStops } from '../../places.js';
 import { lockRoad, followRoad, sameRoad, judge } from '../../routelock.js';
 import { planLive, comparable } from '../../livetimes.js';
-import { sliceLine, haversine } from '../../geo.js';
+import { stayOff } from '../../closures.js';
+import { sliceLine, haversine, pointAlong } from '../../geo.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../../format.js';
 import { isAbort } from '../../net.js';
 import { icon } from '../icons.js';
@@ -62,6 +63,7 @@ export default function directionsView(ctx, params) {
   let ctl = null;
   let prefetchCtl = null;
   let liveCtl = null;
+  let closeCtl = null;
   let stepsOpen = !!params.stepsOpen;
 
   const headHost = h('div');
@@ -207,6 +209,7 @@ export default function directionsView(ctx, params) {
     ctl?.abort();
     prefetchCtl?.abort();
     liveCtl?.abort();
+    closeCtl?.abort();
     s.live = null;
     s.picked = false;
     s.savedAt = 0; // (a new plan is no longer the route that was saved)
@@ -308,7 +311,7 @@ export default function directionsView(ctx, params) {
             if (choice.kind === 'keep') r.keeps.push(choice.coords);
             else if (choice.kind === 'avoid') r.avoids.push({ coords: choice.coords, pins: null });
             else if (choice.kind === 'via' && diff) r.keeps.push(sliceLine(r.coords, r.cum, diff.b.from, diff.b.to));
-            else if (choice.kind === 'block' && diff) r.avoids.push({ coords: sliceLine(res.before.coords, res.before.cum, diff.a.from, diff.a.to), pins: [{ lat: choice.lat, lon: choice.lon }] });
+            else if (choice.kind === 'block' && diff) r.avoids.push({ coords: sliceLine(res.before.coords, res.before.cum, diff.a.from, diff.a.to), pins: choice.pins || [{ lat: choice.lat, lon: choice.lon }] });
           }
           r.byChoice = true;
           r.byTip = !!(tip && res.applied.some((x) => x.choice === tip));
@@ -331,6 +334,7 @@ export default function directionsView(ctx, params) {
       showOnMap(fit);
       if (o.allModeTimes) prefetchOthers();
       countTraffic(fit);
+      findClosures();
       if (s.autoStart && originIsMe()) { s.autoStart = false; ctx.startNavigation(); }
     } catch (e) {
       if (isAbort(e) || mine.signal.aborted) return;
@@ -339,6 +343,35 @@ export default function directionsView(ctx, params) {
       ctx.map.clearRoutes();
       drawBody();
     }
+  }
+
+  /** Is part of a route closed? Asked once the routes are on screen. Nothing is said when nothing is known. */
+  async function findClosures() {
+    closeCtl?.abort();
+    const o = ctx.settings();
+    if ((s.mode !== 'drive' && s.mode !== 'moto') || o.liveTimes === false || ctx.net.offline) return;
+    const { signal } = (closeCtl = new AbortController());
+    let news = false;
+    for (const r of s.routes) {
+      if (r.closures) continue;
+      try { r.closures = await ctx.closures.along(r.coords, signal); } catch { /* stopped, or not there */ }
+      if (signal.aborted) return;
+      news ||= !!r.closures?.length;
+    }
+    if (news) drawBody();
+  }
+
+  /** "Part of this route may be closed", with a way around it. */
+  function closureNotice(r) {
+    const shut = (r.closures || []).filter((c) => c.alert.kind === 'closed' || c.alert.kind === 'flood');
+    if (!shut.length) return null;
+    const c = shut[0], far = fmtDistance(c.from, units);
+    const words = shut.length > 1 ? t('{n} parts of this route may be closed. The first is {far} from the start.', { n: shut.length, far }) : t('Part of this route may be closed, {far} from the start.', { far });
+    const at = pointAlong(r.coords, r.cum, (c.from + c.to) / 2).coord;
+    return notice('warn', words, [
+      h('button', { type: 'button', onClick: () => { dropShared(); s.picks = [...shut.slice(0, 5).map((x) => stayOff(r, x)), ...(s.picks || []).filter((p) => p.closed)].slice(0, 8); s.pickDone = false; plan({ fit: false }); } }, t('Find a way around')),
+      h('button', { type: 'button', onClick: () => { ctx.map.goTo(at[0], at[1], { zoom: 15, duration: 600 }); } }, t('See where')),
+    ]);
   }
 
   /**
@@ -390,6 +423,7 @@ export default function directionsView(ctx, params) {
       }
     }
     s.routes = next;
+    if (res.added) findClosures();
     s.est[s.mode] = { duration: next[0].duration, distance: next[0].distance };
     drawHead();
     drawBody();
@@ -459,6 +493,8 @@ export default function directionsView(ctx, params) {
       const min = Math.round(r.live.delay / 60);
       tags.append(min >= 1 ? h('span', { class: 'tag warn' }, t('Traffic: +{min} min', { min })) : h('span', { class: 'tag good' }, t('No traffic delay')));
     } else if (fair !== s.routes && fair.length) tags.append(h('span', { class: 'tag' }, t('Usual time, traffic unknown')));
+    if (r.closures?.some((c) => c.alert.kind === 'closed' || c.alert.kind === 'flood')) tags.append(h('span', { class: 'tag warn' }, t('May be closed')));
+    if (r.closures?.some((c) => c.alert.kind === 'works')) tags.append(h('span', { class: 'tag' }, t('Road works')));
     if (r.hasToll) tags.append(h('span', { class: 'tag warn' }, t('Tolls')));
     if (r.hasFerry) tags.append(h('span', { class: 'tag warn' }, t('Ferry')));
     if (r.byTip) tags.append(h('span', { class: 'tag good' }, t('Road tip')));
@@ -543,9 +579,9 @@ export default function directionsView(ctx, params) {
         if (ok && !s.pickDone) {
           const cmp = ok.diff ? compareRoutes(ch.before, ch.route) : null;
           const kept = pick.kind === 'via';
-          out.push(notice('ok', `${kept ? t('This route uses the road you tapped.') : t('This route stays off the road you tapped.')}${cmp ? ` ${differenceText(cmp, units)}` : ''}`, [
+          out.push(notice('ok', `${kept ? t('This route uses the road you tapped.') : pick.closed ? t('This route stays off the road that may be closed.') : t('This route stays off the road you tapped.')}${cmp ? ` ${differenceText(cmp, units)}` : ''}`, [
             h('button', { type: 'button', onClick: () => { s.pickDone = true; drawBody(); } }, t('Use once')),
-            ok.diff ? h('button', { type: 'button', onClick: () => remember(kept ? 'keep' : 'avoid', ch.before, ch.route, ok.diff) }, t('Remember on this phone')) : null,
+            ok.diff && !pick.closed ? h('button', { type: 'button', onClick: () => remember(kept ? 'keep' : 'avoid', ch.before, ch.route, ok.diff) }, t('Remember on this phone')) : null,
             h('button', { type: 'button', onClick: () => { s.picks = []; plan({ fit: false }); } }, t('Undo')),
           ].filter(Boolean)));
         } else if (ok) {
@@ -559,12 +595,12 @@ export default function directionsView(ctx, params) {
       }
       // remembered choices (not the tap)
       const named = (c) => c.name || t('a road you saved');
-      for (const { choice } of ch.applied.filter((x) => !own(x) && !x.choice.force)) {
+      for (const { choice } of ch.applied.filter((x) => !own(x) && !x.choice.force && !x.choice.closed)) {
         const cmp = r && r.byChoice && !pick ? compareRoutes(ch.base, ch.route) : null;
         const words = choice.kind === 'keep' ? t('Using your saved road choice: {name}.', { name: named(choice) }) : t('Staying off a road you saved: {name}.', { name: named(choice) });
         out.push(notice('ok', `${words}${cmp ? ` ${differenceText(cmp, units)}` : ''}`, [h('button', { type: 'button', onClick: () => { s.useSaved = false; plan({ fit: false }); } }, t('Not this time'))]));
       }
-      for (const { choice, reason } of ch.failed.filter((x) => !own(x) && !x.choice.force)) {
+      for (const { choice, reason } of ch.failed.filter((x) => !own(x) && !x.choice.force && !x.choice.closed)) {
         const why = reason === 'unavailable' ? t('Routing isn’t responding right now.') : reason === 'noroute' ? t('There’s no route that way for this way of travelling.') : t('The router chose another road.');
         out.push(notice('warn', `${t('Your saved road choice “{name}” couldn’t be used on this trip.', { name: named(choice) })} ${why}`));
       }
@@ -843,6 +879,8 @@ export default function directionsView(ctx, params) {
       h('button', { type: 'button', class: 'btn', onClick: () => shareRoute(), 'aria-label': t('Share route') }, ic('share', { size: 20 })));
     bodyHost.append(go);
     if (r.byTraffic && r === s.routes[0]) bodyHost.append(notice('ok', t('The usual way is slower right now. This one is about {min} min faster.', { min: Math.max(1, Math.round(r.saves / 60)) })));
+    const shut = closureNotice(r);
+    if (shut) bodyHost.append(shut);
     const sharedNote = sharedNotice() || savedNote();
     if (sharedNote) bodyHost.append(sharedNote);
     for (const n of tipNotices()) bodyHost.append(n);
@@ -878,6 +916,7 @@ export default function directionsView(ctx, params) {
     bodyHost.append(cards);
     const live = { asking: t('Checking live traffic…'), live: t('Times count the traffic right now. Traffic © TomTom'), off: t('Usual times. Live traffic isn’t available right now.') }[s.live];
     if (live) bodyHost.append(h('div', { class: 'live-note', role: 'status' }, live));
+    if (s.routes.some((x) => x.closures?.length)) bodyHost.append(h('div', { class: 'live-note' }, t('Closed roads and road works © TomTom')));
     const dest = s.waypoints[s.waypoints.length - 1];
     saveBtn = canSave(ctx) ? h('button', { type: 'button', class: 'btn sm', id: 'save-trip', onClick: () => saveTrip() }, ic('download', { size: 16 }), h('span', null, t('Save offline'))) : null;
     bodyHost.append(h('div', { class: 'choose-row' },
@@ -919,6 +958,7 @@ export default function directionsView(ctx, params) {
       ctl?.abort();
       prefetchCtl?.abort();
       liveCtl?.abort();
+      closeCtl?.abort();
       unsubs.forEach((u) => u());
       if (!ctx.navActive) {
         ctx.map.clearRoutes();

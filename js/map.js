@@ -24,6 +24,7 @@ import { bare } from './moreplaces.js';
 import { shortName } from './standout.js';
 import { keepCoarse, loadMore, drawInGaps, lookAhead, isOnScreen, isReady, retryFailed, lookAgain, prepareOnce } from './tiles.js';
 import { comparable } from './livetimes.js';
+import { signAt } from './closures.js';
 import { TrafficFeed, TrafficClock, TRAFFIC_SCHEME } from './traffic.js';
 import { loadPerf, savePerf, pixelRatioFor, isSlow, shouldDegrade, FrameSampler, FpsOverlay, MAX_LEVEL } from './perf.js';
 
@@ -383,6 +384,8 @@ export class MapView extends Emitter {
     const P = paletteFor({ ...this.opts, theme: when === 'night' ? 'dark' : 'light' });
     const place = /^(?:poi|about)-([a-z]+)-([a-z]+)$/.exec(name);
     if (place) { this.map.addImage(id, makeBadge(place[2], badgeColor(P, place[1]), { px: 78, ring: ink(P.halo.slice(0, 3)), hollow: name.startsWith('about-') }), { pixelRatio: 3 }); return; }
+    const sign = { 'closure-closed': ['noentry', '#d0271d'], 'closure-flood': ['warn', '#1769c2'], 'closure-accident': ['warn', '#d9660a'], 'closure-lane': ['warn', '#d9660a'], 'closure-works': ['cone', '#d9660a'] }[name];
+    if (sign) { this.map.addImage(id, makeBadge(sign[0], sign[1], { px: 84 }), { pixelRatio: 3 }); return; }
     const own = picture(name, P, when);
     if (own) this.map.addImage(id, own.data, own.options);
   }
@@ -412,11 +415,12 @@ export class MapView extends Emitter {
       'd-saved': { type: 'geojson', data: EMPTY },
       'd-area': { type: 'geojson', data: EMPTY },
       'd-more': { type: 'geojson', data: EMPTY },
+      'd-closures': { type: 'geojson', data: EMPTY },
       'd-area-name': { type: 'geojson', data: EMPTY },
     };
     for (const [id, def] of Object.entries(sources)) if (!map.getSource(id)) map.addSource(id, def);
     const before = this._before();
-    for (const layer of this._overlays()) if (!map.getLayer(layer.id)) map.addLayer(layer, layer.id === 'd-area-name' ? undefined : before);
+    for (const layer of this._overlays()) if (!map.getLayer(layer.id)) map.addLayer(layer, layer.id === 'd-area-name' || layer.id === 'd-closures' ? undefined : before);
   }
 
   /** The layers of all overlays, bottom to top. One with nothing in it is hidden: even an empty layer
@@ -454,6 +458,10 @@ export class MapView extends Emitter {
       layout: { ...small, 'icon-image': theme === 'dark' && !sat ? ['concat', ['get', 'image'], '-night'] : ['get', 'image'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 16, 0.64, 19, 0.85], 'text-field': ['get', 'label'], 'text-font': ['Disha Medium'], 'text-size': ['step', ['zoom'], 10.5, 16, 11, 18, 12.5], 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.1, 'text-justify': 'auto', 'text-max-width': 7, 'symbol-sort-key': ['-', 0, ['get', 'worth']] },
       paint: { 'text-color': sat ? '#ffffff' : ['match', ['get', 'group'], ...POI_GROUPS.flatMap((g) => [g, ink(poiInk(P, g))]), ink(poiInk(P, 'generic'))], 'text-halo-color': sat ? 'rgba(0,0,0,0.78)' : ink(P.halo), 'text-halo-width': 1.3, 'text-halo-blur': 0.3 },
     });
+    // Closed roads and road works: a dashed line along the road and a sign in its middle (js/closures.js).
+    const tint = ['match', ['get', 'kind'], 'closed', '#d0271d', 'flood', '#1769c2', '#d9660a'];
+    layers.push({ id: 'd-closures-line', type: 'line', source: 'd-closures', minzoom: 12, filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-join': 'round' }, paint: { 'line-color': tint, 'line-width': lineWidth(2, 3.4, 5.5, 8), 'line-dasharray': [1.6, 1] } });
+    layers.push({ id: 'd-closures', type: 'symbol', source: 'd-closures', minzoom: CONFIG.traffic.alertsFrom, filter: ['==', ['geometry-type'], 'Point'], layout: { 'icon-image': ['concat', 'closure-', ['get', 'kind']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 0.85, 18, 1], 'icon-padding': 1, 'symbol-sort-key': ['match', ['get', 'kind'], 'closed', 0, 1] } });
     // On top of all names, so that the map leaves out its own copy of this one.
     layers.push({
       id: 'd-area-name', type: 'symbol', source: 'd-area-name',
@@ -871,6 +879,13 @@ export class MapView extends Emitter {
     this.map.getCanvas().style.cursor = hit.length ? 'pointer' : '';
   }
 
+  /** Show these closed roads and road works (js/closures.js); an empty list takes them off. */
+  setClosures(list) {
+    this.closures = list;
+    const feature = (a, geometry) => ({ type: 'Feature', properties: { id: a.id, kind: a.kind }, geometry });
+    this._setData('d-closures', list.length ? { type: 'FeatureCollection', features: list.flatMap((a) => [feature(a, { type: 'MultiLineString', coordinates: a.lines }), feature(a, { type: 'Point', coordinates: signAt(a) })]) } : EMPTY);
+  }
+
   setMeasuring(on) {
     this.measuring = !!on;
     this.map.getCanvas().style.cursor = on ? 'crosshair' : '';
@@ -889,6 +904,12 @@ export class MapView extends Emitter {
     if (altIds.length) {
       const alt = this.map.queryRenderedFeatures(box(10), { layers: altIds });
       if (alt.length) { this.emit('route-click', alt[0].properties.id); return; }
+    }
+
+    if (this.closures?.length && this._existing(['d-closures']).length) {
+      const hit = this.map.queryRenderedFeatures(box(12), { layers: ['d-closures'] })[0];
+      const alert = hit && this.closures.find((a) => a.id === hit.properties.id);
+      if (alert) { this.emit('closure', alert); return; }
     }
 
     const poiIds = this._existing(POI_LAYERS);

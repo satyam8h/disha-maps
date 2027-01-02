@@ -74,6 +74,12 @@ export const CONFIG = {
     tiles: 'https://disha-traffic.sellerscalpel.workers.dev/flow/{z}/{x}/{y}.png',
     // How long a road takes now (js/livetimes.js). 2,500 questions a day, for everyone together.
     times: 'https://disha-traffic.sellerscalpel.workers.dev/times',
+    // Closed roads and road works, as map pieces, and since when one has been there (js/closures.js). The
+    // second is asked for only when somebody taps a sign: 2,500 questions a month, for everyone together.
+    alerts: 'https://disha-traffic.sellerscalpel.workers.dev/alerts/{z}/{x}/{y}.pbf',
+    alert: 'https://disha-traffic.sellerscalpel.workers.dev/alert/{id}',
+    alertsFrom: 11,                 // from this zoom
+    alertsEveryMs: 5 * 60 * 1000,
     minzoom: 9,
     maxzoom: 18,
     refreshMs: 2 * 60 * 1000,

@@ -2,6 +2,8 @@
 // could be read by anyone. The page asks this relay, which adds the TomTom key and passes the answer on.
 //
 //   GET  /flow/{z}/{x}/{y}.png   the traffic colours for one map tile
+//   GET  /alerts/{z}/{x}/{y}.pbf the closed roads and road works in one map tile
+//   GET  /alert/{id}              since when one of them has been there
 //   POST /times                  how long a road takes now, a faster way if there is one, and the speed limits
 //   GET  /check                  open it in a browser to see whether /times works
 //   GET  /check-limits           open it to see whether speed limits and lane arrows come back (4 questions)
@@ -116,6 +118,24 @@ async function checkAlerts(env) {
   return text(words, 200);
 }
 
+/** One map piece with the road alerts in it (a vector tile). Cloudflare keeps it for two minutes, so that many people looking at one city cost one question. */
+async function alertTile(z, x, y, env) {
+  const p = new URLSearchParams({ key: env.TOMTOM_API_KEY, tags: '[icon_category,description,delay,road_type,magnitude,id,end_date,probability_of_occurrence,road_category,traffic_road_coverage,left_hand_traffic]' });
+  const res = await fetch(`https://api.tomtom.com/traffic/map/4/tile/incidents/${z}/${x}/${y}.pbf?${p}`, { cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 120, '400-599': 0 } } });
+  return new Response(res.ok ? res.body : null, {
+    status: res.status,
+    headers: { 'Content-Type': 'application/x-protobuf', 'Cache-Control': res.ok ? 'public, max-age=120' : 'no-store', 'Access-Control-Allow-Origin': SITE, 'X-Kept': res.headers.get('CF-Cache-Status') || 'none' },
+  });
+}
+
+/** Since when one alert has been there, which the map pieces do not say. Only for Disha: these questions are few (2,500 a month). */
+async function alertDetail(id, request, env) {
+  if (request.headers.get('Origin') !== SITE) return text('Forbidden', 403);
+  const p = new URLSearchParams({ key: env.TOMTOM_API_KEY, ids: id, fields: '{incidents{type,properties{id,iconCategory,events{description},startTime,endTime,from,to,length,roadNumbers,lastReportTime}}}', language: 'en-GB' });
+  const res = await fetch(`https://api.tomtom.com/traffic/services/5/incidentDetails?${p}`, { cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 1800, '400-599': 0 } } });
+  return new Response(res.ok ? res.body : null, { status: res.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': res.ok ? 'public, max-age=1800' : 'no-store', 'Access-Control-Allow-Origin': SITE, 'X-Kept': res.headers.get('CF-Cache-Status') || 'none' } });
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
@@ -126,6 +146,10 @@ export default {
     if (path === '/check' && request.method === 'GET') return check(env);
     if (path === '/check-limits' && request.method === 'GET') return checkLimits(env);
     if (path === '/check-alerts' && request.method === 'GET') return checkAlerts(env);
+    const alert = path.match(/^\/alerts\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.pbf$/);
+    if (alert && request.method === 'GET') return alertTile(alert[1], alert[2], alert[3], env);
+    const one = path.match(/^\/alert\/([\w-]{4,120})$/);
+    if (one && request.method === 'GET') return alertDetail(one[1], request, env);
 
     const tile = path.match(/^\/flow\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.png$/);
     if (request.method !== 'GET' || !tile) return text('Not found', 404);

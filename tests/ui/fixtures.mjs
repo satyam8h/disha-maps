@@ -334,3 +334,20 @@ export const FAKE_HLS = `
   };
   window.Hls.Events = { LEVEL_LOADED: 'hlsLevelLoaded', ERROR: 'hlsError' };
 `;
+
+/** A map piece with road alerts, as TomTom's: alerts [{ id, cat, line: [[lon, lat], ...] }] whose first point is in it. */
+export function alertPiece(alerts, z, x, y) {
+  const vi = (n) => { const o = []; while (n > 127) { o.push((n % 128) | 128); n = Math.floor(n / 128); } return [...o, n]; };
+  const part = (f, b) => [...vi(f * 8 + 2), ...vi(b.length), ...b], str = (s) => [...Buffer.from(s)], zz = (n) => (n < 0 ? -n * 2 - 1 : n * 2), n = 2 ** z;
+  const px = ([lon, lat]) => { const s = Math.sin(lat * Math.PI / 180); return [Math.round((((lon + 180) / 360) * n - x) * 4096), Math.round(((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - y) * 4096)]; };
+  const vals = [], F = [];
+  for (const a of alerts) {
+    const pts = a.line.map(px);
+    if (pts[0].some((v) => v < 0 || v >= 4096)) continue;
+    vals.push(a.id, a.cat);
+    let cx = 0, cy = 0;
+    const g = pts.flatMap(([X, Y], i) => { const d = [...vi(zz(X - cx)), ...vi(zz(Y - cy))]; cx = X; cy = Y; return [...(i === 0 ? [9] : i === 1 ? vi((pts.length - 1) * 8 + 2) : []), ...d]; });
+    F.push(...part(2, [...part(2, [0, ...vi(vals.length - 2), 1, ...vi(vals.length - 1)]), 24, 2, ...part(4, g)]));
+  }
+  return Buffer.from(F.length ? part(3, [...part(1, str('Traffic incidents')), ...F, ...part(3, str('id')), ...part(3, str('icon_category')), ...vals.flatMap((v) => part(4, typeof v === 'string' ? part(1, str(v)) : [40, ...vi(v)])), 40, ...vi(4096), 120, 2]) : []);
+}

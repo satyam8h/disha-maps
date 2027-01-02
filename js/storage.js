@@ -51,6 +51,7 @@ export function settingDefaults() {
     terrain3d: false,
     rail: false,
     traffic: false,             // live traffic colours; off, because everyone shares one daily limit
+    closures: false,            // signs for closed roads and road works; off, for the same reason
     globe: false,
     globeSun: 'best',           // light on the globe: best | now (the real sun and today's clouds)
     avoidTolls: false,

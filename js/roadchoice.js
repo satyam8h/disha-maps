@@ -334,7 +334,7 @@ async function attempt({ stops, mode, options, lang, signal, routeFn, before, ne
     } else if (c.kind === 'avoid') {
       for (const p of stretchPins(c.coords, { spacing: 800, max: 3 })) exclude.push({ lat: p.lat, lon: p.lon });
     } else if (c.kind === 'block') {
-      exclude.push({ lat: c.lat, lon: c.lon });
+      exclude.push(...(c.pins || [{ lat: c.lat, lon: c.lon }])); // (pins: a stretch to stay off, not only one spot)
     }
   }
   const waypoints = interleave(stops, stopAt, pins);

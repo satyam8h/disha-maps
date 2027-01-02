@@ -43,6 +43,8 @@ import { Connection } from './connection.js';
 import { fmtDistance } from './format.js';
 import { getSettings, setSetting, on, addRecent, getLastView, setLastView, getJSON, setJSON, pinId, getParking, setParking, getHome, getWork } from './storage.js';
 import { parkingPlace } from './parking.js';
+import { Closures } from './closures.js';
+import { watchClosures, openClosure } from './ui/closures.js';
 import { initWeather } from './ui/weather.js';
 import { showMorePlaces } from './ui/morelayer.js';
 import { startAnswers } from './answers.js';
@@ -96,6 +98,7 @@ export async function initApp() {
     settings: getSettings,
     loc: new Locator(),
     liveTimes: new LiveTimes(),
+    closures: new Closures(),
     net: new Connection(),
     offline: new OfflineMaps({ also: keepPlaces, land: async (tiles) => (await Promise.all([landFor(tiles, landAt()), villageFor(tiles, villageAt()).catch(() => [])])).flat(), letters: letterFiles() }),
     state: { place: null },
@@ -179,7 +182,7 @@ export async function initApp() {
     if (getSettings().basemap === 'satellite') attrib.append(h('span', { class: 'extra' }, ` · Imagery © Esri, Maxar · NASA${earth ? ' · Solar System Scope (CC BY 4.0)' : ''}${earth && map.sun !== null ? ' · Contains modified EUMETSAT data' : ''}`));
     if (getSettings().hillshade || getSettings().terrain3d) attrib.append(h('span', { class: 'extra' }, ' · Terrain © Mapzen, USGS'));
     if (getSettings().rail) attrib.append(h('span', { class: 'extra' }, ' · © OpenRailwayMap'));
-    if (getSettings().traffic) attrib.append(h('span', { class: 'extra' }, ' · Traffic © TomTom'));
+    if (getSettings().traffic || getSettings().closures) attrib.append(h('span', { class: 'extra' }, ' · Traffic © TomTom'));
   };
   refreshAttrib();
   map.on('sun', refreshAttrib);
@@ -568,6 +571,8 @@ export async function initApp() {
     if (getSettings().basemap === 'satellite' && !standIn) toast(t('No internet, so satellite pictures can’t load.'), { ms: 7000, action: { label: t('Normal map'), onClick: () => setSetting('basemap', 'map') } });
     else toast(t('No internet. This part of the map isn’t saved on your phone.'), { ms: 6000, action: ctx.navActive ? null : toOffline() });
   });
+  const showClosures = watchClosures(ctx);
+  map.on('closure', (a) => { if (!blockPlaceTaps()) openClosure(ctx, a); });
   map.on('trafficstop', ({ limit }) => toast(limit
     ? t('Live traffic has reached its limit for now. Disha will try again in a while.')
     : t('Live traffic isn’t available right now. Disha will try again in a while.'), { ms: 6000 }));
@@ -688,6 +693,7 @@ export async function initApp() {
     const s = getSettings();
     const t = applyTheme(s.theme);
     map.setStyleOptions(styleOptions(s, t));
+    showClosures();
     map.setUnits(s.units);
     if ((s.globeSun === 'now') !== (map.sun !== null)) map.setSun(s.globeSun === 'now' ? 'now' : null); // "Clear all data"
     refreshAttrib();
@@ -698,6 +704,7 @@ export async function initApp() {
     if (key === 'theme') { const t = applyTheme(s.theme); map.setStyleOptions({ theme: t }); }
     else if (key === 'mapLang') map.setStyleOptions({ lang: s.mapLang });
     else if (['basemap', 'buildings3d', 'hillshade', 'terrain3d', 'rail', 'traffic', 'globe'].includes(key)) { map.setStyleOptions({ [key]: s[key] }); refreshAttrib(); }
+    else if (key === 'closures') { showClosures(); refreshAttrib(); }
     else if (key === 'units') { map.setUnits(s.units); ctx.router.refresh(); }
   });
   darkQuery.addEventListener?.('change', () => { if (getSettings().theme === 'system') applyAll(); });

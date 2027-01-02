@@ -13,6 +13,8 @@ import { CONFIG } from '../config.js';
 import { fmtDistance, fmtDuration, fmtClock } from '../format.js';
 import { lerpAngle, sliceLine, haversine, snapToRoute, bearing } from '../geo.js';
 import { applyLive, asRoute, worthIt } from '../livetimes.js';
+import { WayWatch, spokenClosure } from '../closures.js';
+import { closureName, closureIcon } from './closures.js';
 import { RoadAlerts, spokenAlert, limitAt, isOver } from '../roadalerts.js';
 import { setSetting } from '../storage.js';
 import { placeLink } from '../places.js';
@@ -335,6 +337,7 @@ export class Navigator {
 
   _newAlerts() {
     this.alerts = this.alertsOn ? new RoadAlerts(this.route, { mode: this.mode }) : null;
+    this.shut = this.alertsOn && this.mode !== 'walk' && this.mode !== 'bike' && this.ctx.settings().liveTimes !== false ? new WayWatch(this.route, this.ctx.closures) : null;
     this.ui.alert.hidden = true;
     this._showLimit(false);
     this.ui.speed.classList.remove('over');
@@ -365,19 +368,23 @@ export class Navigator {
       }
     }
 
-    const a = onRoad && this.alerts ? this.alerts.next(st.along, fix.speed) : null;
+    const near = onRoad && this.alerts ? this.alerts.next(st.along, fix.speed) : null;
+    const shut = onRoad && this.shut ? this.shut.next(st.along, fix.speed) : null;
     if (this.alerts && !st.arrived) this.alerts.fill(st.along);
+    if (this.shut && !st.arrived && !this.ctx.net.offline) this.shut.fill(st.along);
+    // One at a time: what has not been said yet first, then the nearer one.
+    const a = near && shut ? (shut.say && !near.say ? shut : near.say && !shut.say ? near : shut.dist < near.dist ? shut : near) : near || shut;
     ui.alert.hidden = !a;
     if (!a) return;
-    const [name, text] = {
+    const [name, text] = a === shut ? [closureIcon(a.kind), closureName(a.kind)] : {
       crossing: ['crossing', t('Railway crossing')], toll: ['ticket', t('Toll plaza')],
       breaker: ['bump', a.count > 1 ? t('Speed breakers') : t('Speed breaker')], rumble: ['bump', t('Rumble strips')],
     }[a.kind];
     ui.alert.replaceChildren(ic(name, { size: 24 }), h('span', { class: 'a-text' }, text), h('span', { class: 'a-dist' }, a.dist > 15 ? fmtDistance(a.dist, this.units) : t('now')));
     // Turns come first: wait until what is being said is over.
     if (!a.say || this.voice.speaking || Date.now() - this.promptAt < 3500) return;
-    this.alerts.said(a);
-    const words = spokenAlert(a, this.session.lang, this.units);
+    (a === shut ? this.shut : this.alerts).said(a);
+    const words = (a === shut ? spokenClosure : spokenAlert)(a, this.session.lang, this.units);
     if (words) this.voice.speak(words, { interrupt: false });
   }
 
